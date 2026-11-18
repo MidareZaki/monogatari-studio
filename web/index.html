@@ -27,6 +27,9 @@
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></symbol>
   <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M7 3v6h8V3"/><path d="M7 21v-7h10v7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -116,6 +119,21 @@
           <div class="tab on">001.txt <span class="x">×</span></div>
           <div class="tab">Re：无职转生 作者：乱崎 .txt <span class="x">×</span></div>
           <div class="tab plus">＋</div>
+          <div class="toolbar">
+            <button class="tbtn-ico" id="btnUndo" title="撤销 (Ctrl+Z)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
+            </button>
+            <button class="tbtn-ico" id="btnRedo" title="重做 (Ctrl+Y)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
+            </button>
+            <span class="tbsep"></span>
+            <button class="tbtn-ico" id="btnSave" title="保存 (Ctrl+S)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
+            </button>
+            <button class="tbtn-ico wide" id="btnFileMenu" title="文件">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span>文件</span>
+            </button>
+          </div>
         </div>
         <div class="editorwrap">
           <div class="editor">
@@ -480,6 +498,44 @@
   <button data-act="export">导出此章</button>
   <div class="ctxsep"></div>
   <button data-act="delete" class="danger">删除（进回收）</button>
+</div>
+
+<!-- ============ 文件菜单（编辑器工具栏的「文件」） ============ -->
+<div class="ctxmenu" id="fileMenu" hidden>
+  <button data-act="new">新建文件<span class="kbd">Ctrl+N</span></button>
+  <button data-act="open">打开…<span class="kbd">Ctrl+O</span></button>
+  <button data-act="save">保存<span class="kbd">Ctrl+S</span></button>
+  <button data-act="saveas">另存为…<span class="kbd">Ctrl+Shift+S</span></button>
+  <div class="ctxsep"></div>
+  <button data-act="export">导出为 txt</button>
+  <button data-act="recent">最近打开</button>
+</div>
+
+<!-- ============ 模拟系统文件对话框（打开 / 另存为） ============ -->
+<div class="modal" id="fileDialog" hidden>
+  <div class="modalbox">
+    <h3 id="fdTitle">打开文件</h3>
+    <p class="modalnote" id="fdNote">原型：模拟系统文件对话框，确认后只改界面。</p>
+    <div class="fd-path">
+      <span class="fd-dir">D:\aiwriting\</span>
+      <input id="fdName" value="Re：无职转生 作者：乱崎 .txt" spellcheck="false">
+    </div>
+    <div class="picklist" id="fdList">
+      <button class="pick" data-name="Re：无职转生 作者：乱崎 .txt">
+        <span class="fname">Re：无职转生 作者：乱崎 .txt</span><span class="fsize">2.9 MB</span>
+      </button>
+      <button class="pick" data-name="1115.txt">
+        <span class="fname">1115.txt</span><span class="fsize">21 KB</span>
+      </button>
+      <button class="pick" data-name="无职转生原文.txt">
+        <span class="fname">无职转生原文.txt</span><span class="fsize">12.2 MB</span>
+      </button>
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="fdCancel">取消</button>
+      <button class="btn accent" id="fdOk">确定</button>
+    </div>
+  </div>
 </div>
 
 <script src="anim.js"></script>

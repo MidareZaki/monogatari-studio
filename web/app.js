@@ -690,4 +690,154 @@
       if (menuOpen) closeChapMenu();
     }
   });
+
+  /* ================================================================
+     编辑器工具栏：撤销 / 重做 / 保存 / 文件菜单（新建、打开、另存为、导出、最近）
+     原型阶段只做界面与状态反馈，不读写真实文件。
+     ================================================================ */
+  var fileMenu = $("#fileMenu");
+  var fileMenuOpen = false;
+
+  function openFileMenu() {
+    var r = $("#btnFileMenu").getBoundingClientRect();
+    fileMenu.hidden = false;
+    fileMenu.style.left = Math.min(r.left, window.innerWidth - 210) + "px";
+    fileMenu.style.top = (r.bottom + 6) + "px";
+    requestAnimationFrame(function () { fileMenu.classList.add("open"); });
+    fileMenuOpen = true;
+  }
+  function closeFileMenu() {
+    if (!fileMenuOpen) return;
+    fileMenuOpen = false;
+    fileMenu.classList.remove("open");
+    setTimeout(function () { if (!fileMenuOpen) fileMenu.hidden = true; }, 160);
+  }
+
+  $("#btnFileMenu").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (fileMenuOpen) closeFileMenu(); else openFileMenu();
+  });
+  document.addEventListener("click", function (e) {
+    if (fileMenuOpen && !e.target.closest("#fileMenu") && !e.target.closest("#btnFileMenu")) {
+      closeFileMenu();
+    }
+  });
+
+  /* 状态栏反馈 */
+  var stSave = $("#stSave");
+  function flashStatus(text, kind) {
+    stSave.textContent = text;
+    var dot = stSave.parentElement.querySelector(".dot");
+    if (dot) dot.className = "dot " + (kind || "ok");
+  }
+  function saveNow() {
+    flashStatus("保存中…", "warn");
+    setTimeout(function () { flashStatus("已保存", "ok"); }, 450);
+  }
+
+  /* 撤销 / 重做（正文是占位块，只给状态反馈） */
+  $("#btnUndo").addEventListener("click", function () { flashStatus("已撤销", "ok"); });
+  $("#btnRedo").addEventListener("click", function () { flashStatus("已重做", "ok"); });
+  $("#btnSave").addEventListener("click", saveNow);
+
+  /* 模拟文件对话框：打开 / 另存为 */
+  var fd = $("#fileDialog");
+  var fdMode = "open";
+
+  function openFileDialog(mode) {
+    fdMode = mode;
+    $("#fdTitle").textContent = mode === "saveas" ? "另存为" : "打开文件";
+    $("#fdNote").textContent = mode === "saveas"
+      ? "原型：模拟系统保存对话框，确认后只改界面。"
+      : "原型：模拟系统文件对话框，确认后只改界面。";
+    $("#fdName").value = mode === "saveas"
+      ? "无职转生 第4卷.txt"
+      : "Re：无职转生 作者：乱崎 .txt";
+    closeFileMenu();
+    fd.hidden = false;
+  }
+
+  $("#fdCancel").addEventListener("click", function () { fd.hidden = true; });
+  fd.addEventListener("click", function (e) { if (e.target === fd) fd.hidden = true; });
+  $$("#fdList .pick").forEach(function (b) {
+    b.addEventListener("click", function () { $("#fdName").value = b.dataset.name; });
+  });
+  $("#fdOk").addEventListener("click", function () {
+    var name = ($("#fdName").value || "").trim() || "未命名.txt";
+    fd.hidden = true;
+    if (fdMode === "open") {
+      addTab(name);
+      flashStatus("已打开 " + name, "ok");
+    } else {
+      renameCurrentTab(name);
+      flashStatus("已另存为 " + name, "ok");
+    }
+  });
+
+  /* 标签页：切换 / 关闭 / 新建 */
+  function addTab(name) {
+    var tabs = $("#view-daily .tabs");
+    var plus = tabs.querySelector(".tab.plus");
+    var t = document.createElement("div");
+    t.className = "tab";
+    t.innerHTML = name + ' <span class="x">×</span>';
+    tabs.insertBefore(t, plus);
+    bindTab(t);
+    selectTab(t);
+  }
+
+  function renameCurrentTab(name) {
+    var cur = $("#view-daily .tab.on");
+    if (cur && cur.childNodes[0]) cur.childNodes[0].nodeValue = name + " ";
+  }
+
+  function selectTab(t) {
+    $$("#view-daily .tab").forEach(function (x) { x.classList.remove("on"); });
+    t.classList.add("on");
+    $("#wintitle").textContent = "日常 · " + t.textContent.replace("×", "").trim();
+  }
+
+  function bindTab(t) {
+    t.addEventListener("click", function (e) {
+      if (e.target.classList.contains("x")) { t.remove(); return; }
+      selectTab(t);
+    });
+  }
+  $$("#view-daily .tab").forEach(function (t) {
+    if (!t.classList.contains("plus")) bindTab(t);
+  });
+
+  /* 文件菜单项 */
+  fileMenu.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    var act = b.dataset.act;
+    closeFileMenu();
+    if (act === "new") {
+      addTab("未命名 " + ($$("#view-daily .tab").length) + ".txt");
+      flashStatus("新建文件", "ok");
+    } else if (act === "open") {
+      openFileDialog("open");
+    } else if (act === "save") {
+      saveNow();
+    } else if (act === "saveas") {
+      openFileDialog("saveas");
+    } else if (act === "export") {
+      flashStatus("已导出为 txt", "ok");
+    } else if (act === "recent") {
+      openFileDialog("open");
+    }
+  });
+
+  /* 快捷键：Ctrl+S / Ctrl+Shift+S / Ctrl+O / Ctrl+N / Ctrl+Z / Ctrl+Y */
+  document.addEventListener("keydown", function (e) {
+    if (!e.ctrlKey) return;
+    var k = (e.key || "").toLowerCase();
+    if (k === "s" && e.shiftKey) { e.preventDefault(); openFileDialog("saveas"); return; }
+    if (k === "s") { e.preventDefault(); saveNow(); return; }
+    if (k === "o") { e.preventDefault(); openFileDialog("open"); return; }
+    if (k === "n") { e.preventDefault(); addTab("未命名.txt"); return; }
+    if (k === "z") { e.preventDefault(); flashStatus("已撤销", "ok"); return; }
+    if (k === "y") { e.preventDefault(); flashStatus("已重做", "ok"); }
+  });
 })();
