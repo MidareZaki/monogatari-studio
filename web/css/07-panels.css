@@ -26,6 +26,14 @@
 }
 .findbar[hidden] { display: none; }
 .findbar.open { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* 阅读模式下靠右，别压住章标题 */
+body[data-mode="read"] .findbar {
+  left: auto;
+  right: 24px;
+  width: 380px;
+  transform: translateY(-6px);
+}
+body[data-mode="read"] .findbar.open { transform: none; }
 body.dark .findbar { background: rgba(22, 26, 33, .97); }
 
 .fb-row { display: flex; align-items: center; gap: 6px; }
@@ -325,8 +333,19 @@ body.dark .mpill { background: rgba(22, 26, 33, .96); }
 }
 .wb-meta { font-size: 11.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
 
-/* 右侧仪表可收起 */
-.cols.gauge-off .gauge { display: none; }
+/* 右侧仪表可收起（用与目录一致的宽度+透明度过渡，而不是 display:none 硬切） */
+.cols.gauge-off .gauge {
+  flex-basis: 0;
+  opacity: 0;
+  overflow: hidden;
+  border-left-color: transparent;
+  pointer-events: none;
+}
+
+/* 连载模式只保留「文件」：查找 / 历史 / 专注 属日常与阅读的能力 */
+body[data-mode="serial"] #btnFind,
+body[data-mode="serial"] #btnHistory,
+body[data-mode="serial"] #btnFocus { display: none; }
 
 /* ============================ 底部工具条（照番茄作家助手） ============================ */
 .bottomtools {

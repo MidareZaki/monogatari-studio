@@ -561,8 +561,13 @@
     findbar.classList.remove("open");
     setTimeout(function () { if (!fbOpen) findbar.hidden = true; }, 200);
   }
+  function activeEditor() {
+    return document.body.dataset.mode === "read"
+      ? $("#readerView .rtext")
+      : $("#view-daily .editor");
+  }
   function editorText() {
-    var ed = $("#view-daily .editor");
+    var ed = activeEditor();
     return ed ? ed.textContent : "";
   }
   function updateFindCount() {
@@ -573,6 +578,8 @@
   }
 
   $("#btnFind").addEventListener("click", function () { fbOpen ? closeFind() : openFind(); });
+  var btnFindRead = $("#btnFindRead");
+  if (btnFindRead) btnFindRead.addEventListener("click", function () { fbOpen ? closeFind() : openFind(); });
   $("#fbClose").addEventListener("click", closeFind);
   $("#fbFind").addEventListener("input", updateFindCount);
   $("#fbFind").addEventListener("keydown", function (e) {
@@ -585,7 +592,7 @@
   $("#fbPrev").addEventListener("click", function () { updateFindCount(); });
   $("#fbReplaceOne").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
-    var ed = $("#view-daily .editor");
+    var ed = activeEditor();
     if (!kw || !ed) return;
     var to = $("#fbReplace").value || "（已替换）";
     if (ed.innerHTML.indexOf(kw) >= 0) {
@@ -595,7 +602,7 @@
   });
   $("#fbReplaceAll").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
-    var ed = $("#view-daily .editor");
+    var ed = activeEditor();
     if (!kw || !ed) return;
     var to = $("#fbReplace").value || "（已替换）";
     ed.innerHTML = ed.innerHTML.split(kw).join(to);
@@ -838,22 +845,7 @@
     this.title = (off ? "展开仪表" : "收起仪表") + " (Ctrl+])";
   });
 
-  /* ---------- 连载底部工具栏：字号循环 / 导出 ---------- */
-  var bbFontSizes = [16, 18, 20, 22];
-  var bbFontIdx = 1;
-
-  $("#bbFont").addEventListener("click", function () {
-    bbFontIdx = (bbFontIdx + 1) % bbFontSizes.length;
-    var size = bbFontSizes[bbFontIdx];
-    var ed = $("#view-serial .editor");
-    if (ed) ed.style.fontSize = size + "px";
-    this.title = "字号 " + size;
-    flashStatus("字号 " + size, "ok");
-  });
-
-  $("#bbExport").addEventListener("click", function () {
-    flashStatus("已导出为 txt", "ok");
-  });
+  /* ---------- 连载底部工具栏已并入页面底部工具条（见文件末尾的 #btnFontCycle） ---------- */
 
   /* 标签页：切换 / 关闭 / 新建 */
   function addTab(name) {
