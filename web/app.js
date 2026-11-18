@@ -29,12 +29,11 @@
     if (!views[name] || name === current) return;
     var from = views[current];
     current = name;
+    document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
     ANIM.switchView(from, views[name]);
 
-    $$(".mode").forEach(function (b) {
-      var on = b.dataset.mode === name;
-      b.classList.toggle("on", on);
-      b.setAttribute("aria-selected", on ? "true" : "false");
+    $$(".modeitem").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.mode === name);
     });
     $("#wintitle").textContent = titles[name];
 
@@ -46,9 +45,6 @@
     }
   }
 
-  $$(".mode").forEach(function (b) {
-    b.addEventListener("click", function () { setMode(b.dataset.mode); });
-  });
   $$(".navitem[data-mode]").forEach(function (b) {
     b.addEventListener("click", function () { setMode(b.dataset.mode); });
   });
@@ -231,6 +227,17 @@
   }
 
   $("#btnBack").addEventListener("click", backToLibrary);
+
+  /* 阅读器里收起 / 展开章节栏（只影响阅读器内部，不动外层侧栏） */
+  var readerCols = $("#readerView .cols");
+  var sideOpen = true;
+  $("#btnToggleSide").addEventListener("click", function () {
+    sideOpen = !sideOpen;
+    readerCols.classList.toggle("collapsed", !sideOpen);
+    $("#readerView").classList.toggle("collapsed", !sideOpen);
+    this.title = sideOpen ? "收起目录" : "展开目录";
+    this.setAttribute("aria-label", this.title);
+  });
   $("#libSearch").addEventListener("input", function () { renderLibrary(this.value); });
 
   /* 网格 / 列表视图切换 */

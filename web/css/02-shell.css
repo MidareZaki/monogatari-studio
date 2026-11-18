@@ -270,6 +270,27 @@ body.dark .dock {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), var(--shadow);
 }
 
+/* ============================ 模式即导航 ============================
+   日常 / 阅读 / 连载 是三个「页面」，各自一个导航项（不再是顶部 pill）。
+   阅读模式下只保留页面导航：工作台与偏好的整组隐藏。
+   ==================================================================== */
+body[data-mode="read"] .workonly,
+body[data-mode="read"] .railfoot { display: none; }
+.navitem.modeitem.on { color: var(--accent); background: var(--accent-soft); }
+
+/* 阅读器顶部栏的小图标按钮（收起目录） */
+.iconbtn { padding: 5px 8px; }
+.iconbtn .ico {
+  width: 16px; height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-slow) cubic-bezier(.16, 1, .3, 1);
+}
+#readerView.collapsed #btnToggleSide .ico { transform: rotate(180deg); }
+
 /* ============================ 浮条 dock ============================ */
 .dock {
   position: fixed;
