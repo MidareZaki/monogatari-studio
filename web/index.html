@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/02-shell.css">
 <link rel="stylesheet" href="css/03-modes.css">
 <link rel="stylesheet" href="css/04-anim.css">
+<link rel="stylesheet" href="css/05-library.css">
 </head>
 <body class="dark">
 
@@ -120,55 +121,86 @@
 
       <!-- ---------- 阅读模式 ---------- -->
       <section class="view" id="view-read" data-view="read">
-        <div class="cols">
-          <aside class="side">
-            <div class="sidehead">
-              <div class="ptitle">无职转生</div>
-              <div class="psub">42 章 · 18.6 万字</div>
-            </div>
-            <div class="tree" id="readTree">
-              <div class="vol">卷一 幼年期</div>
-              <button class="chap read">序章</button>
-              <button class="chap read">第一章 回溯</button>
-              <button class="chap read">第二章 莉莉雅的不安</button>
-              <div class="vol">卷二 少年期</div>
-              <button class="chap read">第一章 启程</button>
-              <button class="chap">第二章 夜行</button>
-              <div class="vol">卷三 进行中</div>
-              <button class="chap cur">第七章 启程</button>
-              <button class="chap">第八章 未命名</button>
-            </div>
-            <div class="sidefoot">
-              <button class="btn ghost">＋ 新章</button>
-              <button class="btn ghost">导出</button>
-            </div>
-          </aside>
 
-          <div class="reader">
-            <div class="readerhead">
-              <span>第三卷 · 第七章 启程</span>
-              <span class="badge">只读</span>
+        <!-- ============ 书库（点卡片进入阅读器） ============ -->
+        <div class="library" id="library">
+          <div class="libhead">
+            <div class="libtitle">书库 <span class="libcount" id="libCount">4 本</span></div>
+            <div class="libtools">
+              <input class="libsearch" id="libSearch" placeholder="搜索书名 / 章节…" aria-label="搜索书库">
+              <button class="btn ghost" id="btnImport">＋ 导入 txt</button>
+              <div class="viewtoggle" role="group" aria-label="视图">
+                <button class="vt on" data-vt="grid" title="网格视图">▦</button>
+                <button class="vt" data-vt="list" title="列表视图">≡</button>
+              </div>
             </div>
-            <article class="rtext">
-              <p>雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
-              <p>我站在队伍最后，看着远处那座还没醒来的城。</p>
-              <p>这是我第三次离开这里，前两次都以为自己不会回来。</p>
-              <p class="dim">……（阅读区 · 20pt / 行距 1.85 / 43 字宽）</p>
-            </article>
           </div>
 
-          <aside class="gauge">
-            <div class="ring" aria-label="阅读进度 17%">
-              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:94"/></svg>
-              <span>7/42</span>
+          <div class="chapterizing" id="chapterizing" hidden>
+            <i class="spin"></i><span id="chapText">正在识别章节…</span>
+          </div>
+
+          <div class="thumbgrid" id="thumbgrid"></div>
+        </div>
+
+        <!-- ============ 阅读器 ============ -->
+        <div class="reader-view" id="readerView" hidden>
+          <div class="readerbar">
+            <button class="btn ghost" id="btnBack">← 书库</button>
+            <span class="rb-name" id="rbName">无职转生</span>
+            <span class="rb-meta" id="rbMeta">42 章 · 18.6 万字</span>
+          </div>
+
+          <div class="cols">
+            <aside class="side">
+              <div class="sidehead">
+                <div class="ptitle" id="bookTitle">无职转生</div>
+                <div class="psub" id="bookMeta">42 章 · 18.6 万字</div>
+              </div>
+              <div class="tree" id="readTree">
+                <div class="vol">卷一 幼年期</div>
+                <button class="chap read">序章</button>
+                <button class="chap read">第一章 回溯</button>
+                <button class="chap read">第二章 莉莉雅的不安</button>
+                <div class="vol">卷二 少年期</div>
+                <button class="chap read">第一章 启程</button>
+                <button class="chap">第二章 夜行</button>
+                <div class="vol">卷三 进行中</div>
+                <button class="chap cur">第七章 启程</button>
+                <button class="chap">第八章 未命名</button>
+              </div>
+              <div class="sidefoot">
+                <button class="btn ghost">＋ 新章</button>
+                <button class="btn ghost">导出</button>
+              </div>
+            </aside>
+
+            <div class="reader">
+              <div class="readerhead">
+                <span>第三卷 · 第七章 启程</span>
+                <span class="badge">只读</span>
+              </div>
+              <article class="rtext">
+                <p>雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
+                <p>我站在队伍最后，看着远处那座还没醒来的城。</p>
+                <p>这是我第三次离开这里，前两次都以为自己不会回来。</p>
+                <p class="dim">……（阅读区 · 20pt / 行距 1.85 / 43 字宽）</p>
+              </article>
             </div>
-            <div class="gline"><span>已读章节</span><b>7</b></div>
-            <div class="gline"><span>全书字数</span><b>18.6 万</b></div>
-            <div class="gnav">
-              <button class="btn ghost">← 上一章</button>
-              <button class="btn ghost">下一章 →</button>
-            </div>
-          </aside>
+
+            <aside class="gauge">
+              <div class="ring" aria-label="阅读进度 17%">
+                <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:94"/></svg>
+                <span>7/42</span>
+              </div>
+              <div class="gline"><span>已读章节</span><b>7</b></div>
+              <div class="gline"><span>全书字数</span><b>18.6 万</b></div>
+              <div class="gnav">
+                <button class="btn ghost">← 上一章</button>
+                <button class="btn ghost">下一章 →</button>
+              </div>
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -238,6 +270,26 @@
   <button class="btn ghost">合并</button>
   <button class="btn ghost danger">删除</button>
   <button class="dockclose" id="dockClose" aria-label="关闭">✕</button>
+</div>
+
+<!-- 导入 txt 弹层（原型：模拟选择文件 → 自动分章 → 入书架） -->
+<div class="modal" id="importModal" hidden>
+  <div class="modalbox">
+    <h3>导入 txt</h3>
+    <p class="modalnote">导入后自动识别「第 X 章 / 序章 / 卷」并分章；原文件不改动、不搬走。</p>
+    <div class="picklist" id="pickList">
+      <button class="pick" data-title="无职转生 第4卷" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">
+        <span class="fname">无职转生 第4卷.txt</span><span class="fsize">128 KB</span>
+      </button>
+      <button class="pick" data-title="无职转生 第5卷" data-ch="21" data-words="4.8 万" data-c1="#3a2f5e" data-c2="#201a33">
+        <span class="fname">无职转生 第5卷.txt</span><span class="fsize">142 KB</span>
+      </button>
+      <button class="pick" data-title="1115 草稿" data-ch="4" data-words="2.1 万" data-c1="#274a3d" data-c2="#16261f">
+        <span class="fname">1115.txt</span><span class="fsize">21 KB</span>
+      </button>
+    </div>
+    <div class="modalfoot"><button class="btn ghost" id="importCancel">取消</button></div>
+  </div>
 </div>
 
 <script src="anim.js"></script>

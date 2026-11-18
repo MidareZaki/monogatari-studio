@@ -1,0 +1,271 @@
+/* ============================================================================
+   05-library.css —— 阅读模式的书库（对应 MangaNest 的 02-library.css）
+   结构：书库（网格卡片）↔ 阅读器（目录 + 正文 + 仪表），点卡片进入阅读器。
+   卡片不做 backdrop-filter：只用半透明底 + 1px 描边 + 内高光（MangaNest 的性能取舍）。
+   ============================================================================ */
+
+.library {
+  display: flex; flex-direction: column;
+  height: 100%; min-height: 0;
+}
+/* 注意：作者样式的 display:flex 会盖掉 hidden 属性的 UA display:none，必须显式补一条 */
+.library[hidden] { display: none; }
+
+/* ============================ 库头 ============================ */
+.libhead {
+  flex: none;
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.libtitle {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 15px; font-weight: 650; color: var(--text);
+}
+.libcount { font-size: 11.5px; font-weight: 400; color: var(--sub); }
+.libtools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.libsearch {
+  width: 200px;
+  padding: 6px 10px;
+  font: inherit; font-size: 12.5px;
+  color: var(--text);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+.libsearch::placeholder { color: var(--sub); }
+.libsearch:focus { border-color: var(--accent); background: var(--face-3); }
+
+.viewtoggle {
+  display: flex; gap: 2px;
+  padding: 2px;
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.vt {
+  width: 28px; height: 26px;
+  display: grid; place-items: center;
+  font-size: 13px;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+}
+.vt:hover { color: var(--text); background: var(--hover); }
+.vt.on { color: var(--accent); background: var(--accent-soft); }
+
+/* ============================ 书架网格 ============================ */
+.thumbgrid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 18px 16px;
+  padding: 18px 20px 40px;
+  align-content: start;
+}
+
+.bookcard {
+  display: flex; flex-direction: column; gap: 8px;
+  cursor: pointer;
+  border: 0; background: none; padding: 0;
+  text-align: left;
+}
+
+/* 封面 3:4，用渐变 + 竖排书名伪造"实体书"的观感 */
+.cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, .14);
+  background:
+    linear-gradient(160deg, var(--c1, #2b3a67) 0%, var(--c2, #1b2233) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18),
+              inset 0 0 0 .5px rgba(255, 255, 255, .08),
+              0 6px 18px rgba(0, 0, 0, .22);
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color var(--t-fast), transform var(--t-mid) cubic-bezier(.16, 1, .3, 1);
+}
+.bookcard:hover .cover { border-color: var(--accent); transform: translateY(-2px); }
+.bookcard:focus-visible .cover { border-color: var(--accent); }
+
+/* 书脊高光 */
+.cover::before {
+  content: "";
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 6px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0));
+}
+
+.cv-top {
+  position: absolute; top: 10px; left: 14px;
+  font-size: 10px; letter-spacing: .22em;
+  color: rgba(255, 255, 255, .62);
+}
+.cv-title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;          /* 竖排时不让空格/长标题折成多列 */
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: .16em;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, .94);
+  max-height: 78%;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+}
+.cv-meta {
+  position: absolute; bottom: 12px; left: 14px; right: 14px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, .66);
+  font-variant-numeric: tabular-nums;
+}
+.cv-progress {
+  position: absolute; left: 0; bottom: 0; height: 3px;
+  background: var(--accent);
+  opacity: .9;
+}
+
+/* hover 遮罩：只出现"继续阅读"，不做位移 */
+.cvhover {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  background: rgba(8, 10, 14, .46);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.bookcard:hover .cvhover { opacity: 1; }
+
+/* 卡片下方信息 */
+.cardmeta { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+.cardmeta b {
+  font-size: 13px; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cardmeta span { font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; }
+
+/* 空态 */
+.libempty {
+  grid-column: 1 / -1;
+  padding: 60px 0;
+  text-align: center;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+/* ============================ 列表视图 ============================ */
+.thumbgrid.list {
+  display: flex; flex-direction: column;
+  gap: 6px;
+  padding: 14px 20px 40px;
+}
+.thumbgrid.list .bookcard {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+.thumbgrid.list .bookcard:hover {
+  background: var(--face-2);
+  border-color: var(--accent);
+}
+.thumbgrid.list .cover {
+  width: 44px; height: 58px;
+  aspect-ratio: auto;
+  border-radius: var(--radius-xs);
+  transform: none !important;
+}
+.thumbgrid.list .cover::before,
+.thumbgrid.list .cv-top,
+.thumbgrid.list .cv-title,
+.thumbgrid.list .cv-meta { display: none; }
+.thumbgrid.list .cvhover { font-size: 0; }
+.thumbgrid.list .cv-progress { height: 2px; }
+.thumbgrid.list .cardmeta { flex-direction: row; align-items: baseline; gap: 10px; }
+.thumbgrid.list .cardmeta b { font-size: 13.5px; }
+.thumbgrid.list .cardmeta span { font-size: 11.5px; }
+
+/* ============================ 阅读器（点卡片后） ============================ */
+.reader-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.reader-view[hidden] { display: none; }
+.reader-view .cols { flex: 1 1 auto; min-height: 0; }
+
+.readerbar {
+  flex: none;
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.readerbar .btn { padding: 5px 10px; font-size: 12.5px; }
+.rb-name { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.rb-meta { font-size: 11.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+
+/* ============================ 导入弹层 ============================ */
+.modal {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center;
+  background: rgba(6, 8, 12, .54);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.modal[hidden] { display: none; }
+
+.modalbox {
+  width: 420px; max-width: calc(100vw - 48px);
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--face-3);
+  box-shadow: var(--shadow);
+}
+.modalbox h3 { font-size: 14px; font-weight: 650; margin-bottom: 4px; }
+.modalnote { font-size: 11.5px; color: var(--sub); margin-bottom: 12px; }
+
+.picklist { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--face-2);
+}
+.pick:hover { border-color: var(--accent); background: var(--face-3); }
+.pick .fname { color: var(--text); }
+.pick .fsize { font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; }
+
+.modalfoot { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 分章进度提示（书库顶部临时条） */
+.chapterizing {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 20px;
+  font-size: 12px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+.chapterizing[hidden] { display: none; }
+.chapterizing .spin {
+  width: 12px; height: 12px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: libSpin 700ms linear infinite;
+}
+@keyframes libSpin { to { transform: rotate(360deg); } }
+body.no-anim .chapterizing .spin { animation: none; }

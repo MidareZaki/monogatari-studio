@@ -90,6 +90,9 @@
   color: var(--sub);
   border-radius: var(--radius-xs);
   white-space: nowrap;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: 0;
 }
 .mode:hover { color: var(--text); background: var(--hover); }
 .mode.on {
