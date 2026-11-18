@@ -369,7 +369,7 @@ body.no-anim .chapterizing .spin { animation: none; }
 /* 目录抽屉（覆盖正文，不挤压宽度） */
 .drawer-mask {
   position: absolute; inset: 0; z-index: 8;
-  background: rgba(6, 8, 12, .42);
+  background: rgba(6, 8, 12, .55);
   opacity: 0;
   transition: opacity var(--t-mid) ease-out;
 }

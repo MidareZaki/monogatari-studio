@@ -50,7 +50,19 @@
     b.addEventListener("click", function () { setMode(b.dataset.mode); });
   });
   $$(".navsub").forEach(function (b) {
-    b.addEventListener("click", function () { setMode(b.dataset.open || "daily"); });
+    b.addEventListener("click", function () {
+      var name = b.textContent.replace("参考", "").trim();
+      var mode = b.dataset.open || "daily";
+      if (mode === "read") {
+        /* 参考书：跳阅读模式（书库这一屏），不进日常标签 */
+        setMode("read");
+        flashStatus("已切到阅读：" + name, "ok");
+      } else {
+        setMode("daily");
+        addTab(name);
+        flashStatus("已打开 " + name, "ok");
+      }
+    });
   });
 
   /* ---------------------------------------------------------- 侧栏折叠 */
@@ -96,7 +108,38 @@
     chapEls.forEach(function (el, i) { el.classList.toggle("cur", i === chapIdx); });
     $("#readerBody").scrollTop = 0;
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
+    renderBookmarks();
   }
+
+  /* ---------- 书签：当前章切换，目录抽屉里列出 ---------- */
+  var bookmarks = new Set();
+
+  function renderBookmarks() {
+    var box = $("#bmList");
+    if (!box) return;
+    var list = [];
+    bookmarks.forEach(function (i) { list.push(i); });
+    list.sort(function (a, b) { return a - b; });
+    box.innerHTML = list.map(function (i) {
+      return '<button class="chap bm" data-i="' + i + '">' + (chapters[i] || "") + "</button>";
+    }).join("");
+    $("#bmBlock").hidden = list.length === 0;
+    $("#btnBookmark").classList.toggle("on", bookmarks.has(chapIdx));
+    $$("#bmList .chap").forEach(function (b) {
+      b.addEventListener("click", function () {
+        chapIdx = Number(b.dataset.i);
+        renderChapter();
+        closeDrawer();
+      });
+    });
+  }
+
+  $("#btnBookmark").addEventListener("click", function () {
+    var on = bookmarks.has(chapIdx);
+    if (on) bookmarks.delete(chapIdx); else bookmarks.add(chapIdx);
+    renderBookmarks();
+    flashStatus(on ? "已移除书签" : "已加书签", "ok");
+  });
 
   var drawer = $("#readerDrawer");
   var mask = $("#drawerMask");
@@ -795,6 +838,23 @@
     this.title = (off ? "展开仪表" : "收起仪表") + " (Ctrl+])";
   });
 
+  /* ---------- 连载底部工具栏：字号循环 / 导出 ---------- */
+  var bbFontSizes = [16, 18, 20, 22];
+  var bbFontIdx = 1;
+
+  $("#bbFont").addEventListener("click", function () {
+    bbFontIdx = (bbFontIdx + 1) % bbFontSizes.length;
+    var size = bbFontSizes[bbFontIdx];
+    var ed = $("#view-serial .editor");
+    if (ed) ed.style.fontSize = size + "px";
+    this.title = "字号 " + size;
+    flashStatus("字号 " + size, "ok");
+  });
+
+  $("#bbExport").addEventListener("click", function () {
+    flashStatus("已导出为 txt", "ok");
+  });
+
   /* 标签页：切换 / 关闭 / 新建 */
   function addTab(name) {
     var tabs = $("#view-daily .tabs");
@@ -862,5 +922,22 @@
     if (k === "n") { e.preventDefault(); addTab("未命名.txt"); return; }
     if (k === "z") { e.preventDefault(); flashStatus("已撤销", "ok"); return; }
     if (k === "y") { e.preventDefault(); flashStatus("已重做", "ok"); }
+  });
+  /* ================================================================
+     底部工具条：A 按钮循环正文字号 16 / 18 / 20 / 22
+     ================================================================ */
+  var fontSizes = [16, 18, 20, 22];
+  var fontIdx = 1;
+
+  $("#btnFontCycle").addEventListener("click", function () {
+    fontIdx = (fontIdx + 1) % fontSizes.length;
+    var v = fontSizes[fontIdx];
+    $$(".editor").forEach(function (e) { e.style.fontSize = v + "px"; });
+    var slider = $("#setFontSize");
+    if (slider) {
+      slider.value = v;
+      $("#setFontSizeVal").textContent = v;
+    }
+    flashStatus("正文字号 " + v + "px", "ok");
   });
 })();
