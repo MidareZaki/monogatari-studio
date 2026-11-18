@@ -279,7 +279,7 @@ body[data-mode="read"] .railfoot { display: none; }
 .navitem.modeitem.on { color: var(--accent); background: var(--accent-soft); }
 
 /* 阅读器顶部栏的小图标按钮（收起目录） */
-.iconbtn { padding: 5px 8px; }
+.iconbtn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; }
 .iconbtn .ico {
   width: 16px; height: 16px;
   fill: none;

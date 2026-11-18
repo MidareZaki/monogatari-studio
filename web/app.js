@@ -84,13 +84,86 @@
   });
   $("#dockClose").addEventListener("click", function () { ANIM.dockOut(dock); });
 
-  /* ---------------------------------------------------------- 章节点击演示 */
-  $$("#readTree .chap").forEach(function (b) {
-    b.addEventListener("click", function () {
-      $$("#readTree .chap").forEach(function (x) { x.classList.remove("cur"); });
-      b.classList.add("cur");
-      $("#wintitle").textContent = "阅读 · " + b.textContent.replace(/^✓\s*/, "");
+  /* ---------------------------------------------------------- 阅读器：章节 / 抽屉 / 底色
+     版式照主流网文阅读器：单章一页 + 底部翻章 + 覆盖式目录抽屉 + 三档底色。 */
+  var chapEls = $$("#readTree .chap");
+  var chapters = chapEls.map(function (el) { return el.textContent.trim(); });
+  var chapIdx = Math.max(0, chapters.indexOf("第七章 启程"));
+  var currentBook = null;
+
+  function renderChapter() {
+    var name = chapters[chapIdx] || "";
+    var total = (currentBook && currentBook.ch) || chapters.length;
+    $("#rtitle").textContent = "第三卷 · " + name;
+    $("#rbMeta").textContent = "第三卷 · " + name + " · 2,140 字";
+    $("#chapPos").textContent = (chapIdx + 1) + " / " + total;
+    $("#readProgress").style.width =
+      (((chapIdx + 1) / chapters.length) * 100).toFixed(1) + "%";
+    chapEls.forEach(function (el, i) { el.classList.toggle("cur", i === chapIdx); });
+    $("#readerBody").scrollTop = 0;
+    $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
+  }
+
+  var drawer = $("#readerDrawer");
+  var mask = $("#drawerMask");
+  var drawerOpen = false;
+
+  function openDrawer() {
+    if (drawerOpen) return;
+    drawerOpen = true;
+    drawer.hidden = false;
+    mask.hidden = false;
+    requestAnimationFrame(function () {
+      drawer.classList.add("open");
+      mask.classList.add("show");
     });
+  }
+
+  function closeDrawer() {
+    if (!drawerOpen) return;
+    drawerOpen = false;
+    drawer.classList.remove("open");
+    mask.classList.remove("show");
+    setTimeout(function () {
+      if (!drawerOpen) { drawer.hidden = true; mask.hidden = true; }
+    }, 300);
+  }
+
+  $("#btnToggleSide").addEventListener("click", function () {
+    if (drawerOpen) closeDrawer(); else openDrawer();
+  });
+  $("#drawerClose").addEventListener("click", closeDrawer);
+  mask.addEventListener("click", closeDrawer);
+
+  chapEls.forEach(function (el, i) {
+    el.addEventListener("click", function () {
+      chapIdx = i;
+      renderChapter();
+      closeDrawer();
+    });
+  });
+
+  $("#btnPrev").addEventListener("click", function () {
+    if (chapIdx > 0) { chapIdx--; renderChapter(); }
+  });
+  $("#btnNext").addEventListener("click", function () {
+    if (chapIdx < chapters.length - 1) { chapIdx++; renderChapter(); }
+  });
+
+  /* 阅读底色：纸 / 米黄 / 夜间 */
+  $$(".tbtn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$(".tbtn").forEach(function (x) { x.classList.toggle("on", x === b); });
+      $("#readerView").dataset.bg = b.dataset.bg;
+    });
+  });
+
+  /* ← / → 翻章，Esc 关抽屉（只在阅读器可见时生效） */
+  document.addEventListener("keydown", function (e) {
+    if ($("#readerView").hidden) return;
+    if (e.key === "Escape") { closeDrawer(); return; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); $("#btnPrev").click(); }
+    if (e.key === "ArrowRight") { e.preventDefault(); $("#btnNext").click(); }
   });
   $$("#serialList .citem").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -212,13 +285,14 @@
     var b = null, i;
     for (i = 0; i < books.length; i++) if (books[i].id === id) b = books[i];
     if (!b) return;
+    currentBook = b;
     $("#rbName").textContent = b.title;
     $("#rbMeta").textContent = b.ch + " 章 · " + b.words + " 字";
     $("#bookTitle").textContent = b.title;
     $("#bookMeta").textContent = b.ch + " 章 · " + b.words + " 字";
     swapBlocks($("#library"), $("#readerView"));
     ANIM.listIn($("#readTree"), ".chap");
-    $("#wintitle").textContent = "阅读 · " + b.title;
+    renderChapter();
   }
 
   function backToLibrary() {
@@ -227,17 +301,6 @@
   }
 
   $("#btnBack").addEventListener("click", backToLibrary);
-
-  /* 阅读器里收起 / 展开章节栏（只影响阅读器内部，不动外层侧栏） */
-  var readerCols = $("#readerView .cols");
-  var sideOpen = true;
-  $("#btnToggleSide").addEventListener("click", function () {
-    sideOpen = !sideOpen;
-    readerCols.classList.toggle("collapsed", !sideOpen);
-    $("#readerView").classList.toggle("collapsed", !sideOpen);
-    this.title = sideOpen ? "收起目录" : "展开目录";
-    this.setAttribute("aria-label", this.title);
-  });
   $("#libSearch").addEventListener("input", function () { renderLibrary(this.value); });
 
   /* 网格 / 列表视图切换 */

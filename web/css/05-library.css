@@ -269,3 +269,139 @@
 }
 @keyframes libSpin { to { transform: rotate(360deg); } }
 body.no-anim .chapterizing .spin { animation: none; }
+
+/* ============================================================================
+   阅读器 · A 式版式（照主流网文阅读器）
+   - 单章一页：正文居中 760px，章末是「上一章 / 下一章」
+   - 目录是覆盖式抽屉（280px），正文宽度不重排
+   - 三档阅读底色：纸 / 米黄 / 夜间
+   ============================================================================ */
+.reader-view[data-bg="paper"] { --read-bg: #f7f5f0; --read-fg: #26261f; --read-dim: #8a8676; --read-line: rgba(0, 0, 0, .10); }
+.reader-view[data-bg="sepia"] { --read-bg: #f3e9d2; --read-fg: #3b3226; --read-dim: #8d7f63; --read-line: rgba(80, 60, 30, .16); }
+.reader-view[data-bg="night"] { --read-bg: #12161c; --read-fg: #cfd6e4; --read-dim: #6c7688; --read-line: rgba(255, 255, 255, .10); }
+
+/* 顶部栏右侧的阅读底色切换 */
+.rb-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.tbtn {
+  min-width: 26px; height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--sub);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+}
+.tbtn:hover { color: var(--text); background: var(--hover); }
+.tbtn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+/* 正文区 */
+.reader-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+  background: var(--read-bg);
+  color: var(--read-fg);
+  transition: background-color var(--t-slow), color var(--t-slow);
+}
+
+/* 本章进度：2px 细线，滚到哪算哪 */
+.progress-line {
+  position: sticky; top: 0; z-index: 3;
+  height: 2px;
+  background: var(--read-line);
+}
+.progress-line i {
+  display: block; height: 100%;
+  background: var(--accent);
+  transition: width var(--t-mid) ease-out;
+}
+
+/* 正文：760px 居中，20pt / 行高 1.9 / 首行缩进 2 字 */
+.rtext {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 44px 26px 28px;
+  font-size: 20px;
+  line-height: 1.9;
+  color: var(--read-fg);
+}
+.rtitle {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  margin-bottom: 6px;
+  color: var(--read-fg);
+}
+.rmeta {
+  font-size: 12px;
+  color: var(--read-dim);
+  margin-bottom: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.rtext p { margin: 0 0 1em; text-indent: 2em; }
+.rtext p.dim { color: var(--read-dim); font-size: 15px; }
+
+/* 章末导航：贴在正文区底部 */
+.chapnav {
+  position: sticky;
+  bottom: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px;
+  padding: 12px 26px;
+  background: linear-gradient(to top, var(--read-bg) 62%, transparent);
+  border-top: 1px solid var(--read-line);
+}
+.chapnav .btn { min-width: 118px; height: 38px; font-size: 14px; }
+.chapnav-mid { font-size: 12px; color: var(--read-dim); font-variant-numeric: tabular-nums; }
+/* 内容不满一屏时，翻章条贴在正文区底部 */
+.reader-body > .chapnav { margin-top: auto; }
+
+/* 阅读区里的 ghost 按钮跟阅读底色走，别沿用暗色主题的描边与灰字 */
+.reader-body .btn.ghost {
+  color: var(--read-fg);
+  border-color: var(--read-line);
+  opacity: .88;
+}
+.reader-body .btn.ghost:hover { opacity: 1; background: var(--read-line); }
+
+/* 目录抽屉（覆盖正文，不挤压宽度） */
+.drawer-mask {
+  position: absolute; inset: 0; z-index: 8;
+  background: rgba(6, 8, 12, .42);
+  opacity: 0;
+  transition: opacity var(--t-mid) ease-out;
+}
+.drawer-mask.show { opacity: 1; }
+.drawer-mask[hidden] { display: none; }
+
+.drawer {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 9;
+  width: 280px; max-width: 84%;
+  display: flex; flex-direction: column;
+  background: var(--face-3);
+  border-right: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  transform: translateX(-100%);
+  transition: transform var(--t-slow) cubic-bezier(.16, 1, .3, 1);
+}
+.drawer[hidden] { display: none; }
+.drawer.open { transform: translateX(0); }
+/* 抽屉要够实，别让正文透出来干扰阅读目录 */
+body.dark .drawer { background: rgba(22, 26, 33, .97); }
+
+.drawerhead {
+  flex: none;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.drawerclose {
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+}
+.drawerclose:hover { background: var(--hover); color: var(--text); }

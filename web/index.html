@@ -150,66 +150,70 @@
         </div>
 
         <!-- ============ 阅读器 ============ -->
-        <div class="reader-view" id="readerView" hidden>
+        <div class="reader-view" id="readerView" hidden data-bg="night">
           <div class="readerbar">
             <button class="btn ghost" id="btnBack">← 书库</button>
-            <button class="btn ghost iconbtn" id="btnToggleSide" title="收起目录" aria-label="收起目录">
-              <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg>
+            <button class="btn ghost iconbtn" id="btnToggleSide" title="目录">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg><span>目录</span>
             </button>
             <span class="rb-name" id="rbName">无职转生</span>
-            <span class="rb-meta" id="rbMeta">42 章 · 18.6 万字</span>
+            <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
+            <span class="rb-tools">
+              <button class="tbtn" data-bg="paper" title="纸色">纸</button>
+              <button class="tbtn" data-bg="sepia" title="米黄">米</button>
+              <button class="tbtn on" data-bg="night" title="夜间">夜</button>
+            </span>
           </div>
 
-          <div class="cols">
-            <aside class="side">
-              <div class="sidehead">
+          <!-- 单章一页：正文居中，底部固定上一章/下一章 -->
+          <div class="reader-body" id="readerBody">
+            <div class="progress-line"><i id="readProgress" style="width:16%"></i></div>
+
+            <article class="rtext" id="rtext">
+              <h2 class="rtitle" id="rtitle">第三卷 · 第七章 启程</h2>
+              <p class="rmeta" id="rmeta">本章 2,140 字 · 全书 42 章</p>
+              <p>雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
+              <p>我站在队伍最后，看着远处那座还没醒来的城。</p>
+              <p>这是我第三次离开这里，前两次都以为自己不会回来。</p>
+              <p>风从城墙的方向吹过来，把火把吹得歪向一边。</p>
+              <p>我伸手按住剑柄，指节因为用力而泛白。</p>
+              <p class="dim">……（阅读区 · 20pt / 行距 1.9 / 43 字宽 · 单章一页）</p>
+            </article>
+
+            <div class="chapnav">
+              <button class="btn ghost" id="btnPrev">← 上一章</button>
+              <span class="chapnav-mid" id="chapPos">7 / 42</span>
+              <button class="btn ghost" id="btnNext">下一章 →</button>
+            </div>
+          </div>
+
+          <!-- 目录抽屉：覆盖在正文上，正文宽度不变 -->
+          <div class="drawer-mask" id="drawerMask" hidden></div>
+          <aside class="drawer" id="readerDrawer" hidden>
+            <div class="drawerhead">
+              <div>
                 <div class="ptitle" id="bookTitle">无职转生</div>
                 <div class="psub" id="bookMeta">42 章 · 18.6 万字</div>
               </div>
-              <div class="tree" id="readTree">
-                <div class="vol">卷一 幼年期</div>
-                <button class="chap read">序章</button>
-                <button class="chap read">第一章 回溯</button>
-                <button class="chap read">第二章 莉莉雅的不安</button>
-                <div class="vol">卷二 少年期</div>
-                <button class="chap read">第一章 启程</button>
-                <button class="chap">第二章 夜行</button>
-                <div class="vol">卷三 进行中</div>
-                <button class="chap cur">第七章 启程</button>
-                <button class="chap">第八章 未命名</button>
-              </div>
-              <div class="sidefoot">
-                <button class="btn ghost">＋ 新章</button>
-                <button class="btn ghost">导出</button>
-              </div>
-            </aside>
-
-            <div class="reader">
-              <div class="readerhead">
-                <span>第三卷 · 第七章 启程</span>
-                <span class="badge">只读</span>
-              </div>
-              <article class="rtext">
-                <p>雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
-                <p>我站在队伍最后，看着远处那座还没醒来的城。</p>
-                <p>这是我第三次离开这里，前两次都以为自己不会回来。</p>
-                <p class="dim">……（阅读区 · 20pt / 行距 1.85 / 43 字宽）</p>
-              </article>
+              <button class="drawerclose" id="drawerClose" aria-label="关闭目录">✕</button>
             </div>
-
-            <aside class="gauge">
-              <div class="ring" aria-label="阅读进度 17%">
-                <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:94"/></svg>
-                <span>7/42</span>
-              </div>
-              <div class="gline"><span>已读章节</span><b>7</b></div>
-              <div class="gline"><span>全书字数</span><b>18.6 万</b></div>
-              <div class="gnav">
-                <button class="btn ghost">← 上一章</button>
-                <button class="btn ghost">下一章 →</button>
-              </div>
-            </aside>
-          </div>
+            <div class="tree" id="readTree">
+              <div class="vol">卷一 幼年期</div>
+              <button class="chap read">序章</button>
+              <button class="chap read">第一章 回溯</button>
+              <button class="chap read">第二章 莉莉雅的不安</button>
+              <div class="vol">卷二 少年期</div>
+              <button class="chap read">第一章 启程</button>
+              <button class="chap">第二章 夜行</button>
+              <div class="vol">卷三 进行中</div>
+              <button class="chap cur">第七章 启程</button>
+              <button class="chap">第八章 未命名</button>
+            </div>
+            <div class="sidefoot">
+              <button class="btn ghost">＋ 新章</button>
+              <button class="btn ghost">导出</button>
+            </div>
+          </aside>
         </div>
       </section>
 
