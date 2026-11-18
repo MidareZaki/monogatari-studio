@@ -243,9 +243,10 @@
         <!-- 连载书库：点书卡进入下面的写作界面 -->
         <div class="library" id="serialLibrary">
           <div class="libhead">
-            <div class="libtitle">连载 <span class="libcount" id="serialCount">4 本</span></div>
+            <div class="libtitle">项目库 <span class="libcount" id="serialCount">4 个</span></div>
             <div class="libtools">
-              <input class="libsearch" id="serialSearch" placeholder="搜索书名…" aria-label="搜索连载">
+              <input class="libsearch" id="serialSearch" placeholder="搜索项目…" aria-label="搜索项目">
+              <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
             </div>
           </div>
           <div class="thumbgrid" id="serialGrid"></div>
@@ -554,6 +555,26 @@
   <div class="ctxsep"></div>
   <button data-act="export">导出为 txt</button>
   <button data-act="recent">最近打开</button>
+</div>
+
+<!-- ============ 新建项目（连载） ============ -->
+<div class="modal" id="projectDialog" hidden>
+  <div class="modalbox">
+    <h3>新建项目</h3>
+    <p class="modalnote">一个项目 = 一个文件夹（project.json + 章节/）。原型阶段只建卡片、不落盘。</p>
+    <div class="fd-path">
+      <span class="fd-dir">D:\aiwriting\</span>
+      <input id="pdName" value="未命名新书" spellcheck="false">
+    </div>
+    <div class="pd-row">
+      <span>每章目标</span>
+      <span class="pd-goal"><input class="sd-num" id="pdGoal" type="number" value="3000"><b>字</b></span>
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="pdCancel">取消</button>
+      <button class="btn accent" id="pdOk">创建并开始写</button>
+    </div>
+  </div>
 </div>
 
 <!-- ============ 模拟系统文件对话框（打开 / 另存为） ============ -->

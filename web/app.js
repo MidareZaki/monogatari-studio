@@ -21,7 +21,7 @@
   var titles = {
     daily: "日常 · Re：无职转生 作者：乱崎 .txt",
     read: "阅读 · 书库",
-    serial: "连载 · 书库"
+    serial: "连载 · 项目库"
   };
 
   /* ---------------------------------------------------------- 模式切换 */
@@ -934,46 +934,69 @@
   });
 
   /* ================================================================
-     连载书库：与阅读同一套书卡，点卡进入写作界面（默认展开目录与仪表）
+     连载项目库：与阅读书库是两套数据（阅读=导入的 txt，连载=写作项目）
      ================================================================ */
+  var projects = [
+    { id: 1, title: "无职转生", sub: "同人 · 卷三", ch: 42, done: 12, words: "18.6", c1: "#2b3a67", c2: "#1b2233" },
+    { id: 2, title: "Re：无职转生", sub: "回溯篇", ch: 12, done: 5, words: "2.9", c1: "#3a2f5e", c2: "#201a33" },
+    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, done: 3, words: "0.77", c1: "#274a3d", c2: "#16261f" },
+    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, done: 5, words: "0.18", c1: "#4a3a2a", c2: "#241d15" }
+  ];
+  var nextProjectId = 5;
   var serialGrid = $("#serialGrid");
+
+  function projectCardHTML(p) {
+    var pct = p.ch ? Math.round((p.done / p.ch) * 100) : 0;
+    return '<button class="bookcard" data-id="' + p.id + '" aria-label="打开项目 ' + esc(p.title) + '">' +
+      '<span class="cover" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
+        '<span class="cv-top">' + esc(p.sub) + '</span>' +
+        '<span class="cv-title">' + esc(p.title) + '</span>' +
+        '<span class="cv-meta">已写 ' + p.done + ' / ' + p.ch + ' 章</span>' +
+        '<i class="cv-progress" style="width:' + pct + '%"></i>' +
+        '<span class="cvhover">继续写 →</span>' +
+      '</span>' +
+      '<span class="cardmeta"><b>' + esc(p.title) + '</b>' +
+        '<span>连载 ' + pct + '% · ' + p.done + '/' + p.ch + ' 章 · ' + p.words + ' 万字</span></span>' +
+    '</button>';
+  }
 
   function renderSerialLibrary(filter) {
     if (!serialGrid) return;
     var kw = (filter || "").trim();
-    var list = books.filter(function (b) {
-      return !kw || b.title.indexOf(kw) >= 0;
+    var list = projects.filter(function (p) {
+      return !kw || p.title.indexOf(kw) >= 0 || p.sub.indexOf(kw) >= 0;
     });
     serialGrid.innerHTML = list.length
-      ? list.map(cardHTML).join("")
-      : '<div class="libempty">没有匹配的书</div>';
+      ? list.map(projectCardHTML).join("")
+      : '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
     var cnt = $("#serialCount");
-    if (cnt) cnt.textContent = list.length + " 本";
+    if (cnt) cnt.textContent = list.length + " 个";
     $$(".bookcard", serialGrid).forEach(function (el) {
       el.addEventListener("click", function () { openSerialBook(Number(el.dataset.id)); });
     });
   }
 
   function openSerialBook(id) {
-    var b = null, i;
-    for (i = 0; i < books.length; i++) if (books[i].id === id) b = books[i];
-    if (!b) return;
-    $("#wbTitle").textContent = b.title + " · " + (chapters[chapIdx] || "");
-    $("#wbMeta").textContent = b.ch + " 章 · " + b.words + " 字 · 今日目标 3,000";
+    var p = null, i;
+    for (i = 0; i < projects.length; i++) if (projects[i].id === id) p = projects[i];
+    if (!p) return;
+    $("#wbTitle").textContent = p.title + " · " + (chapters[chapIdx] || "");
+    $("#wbMeta").textContent =
+      "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 万字 · 今日目标 3,000";
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     /* 每次进入都从「目录 + 仪表都展开」开始 */
     serialCols.classList.remove("collapsed", "gauge-off");
     $("#btnSerialSide").classList.remove("on");
     $("#btnSerialGauge").classList.remove("on");
-    $("#wintitle").textContent = "连载 · " + b.title;
+    $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
   }
 
   function backToSerialLibrary() {
     $("#serialEditor").hidden = true;
     $("#serialLibrary").hidden = false;
-    $("#wintitle").textContent = "连载 · 书库";
+    $("#wintitle").textContent = "连载 · 项目库";
   }
 
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
@@ -981,5 +1004,37 @@
   if (serialSearch) {
     serialSearch.addEventListener("input", function () { renderSerialLibrary(this.value); });
   }
+
+  /* 新建项目 */
+  var pd = $("#projectDialog");
+  $("#btnNewProject").addEventListener("click", function () {
+    $("#pdName").value = "未命名新书";
+    pd.hidden = false;
+    $("#pdName").focus();
+    $("#pdName").select();
+  });
+  $("#pdCancel").addEventListener("click", function () { pd.hidden = true; });
+  pd.addEventListener("click", function (e) { if (e.target === pd) pd.hidden = true; });
+
+  $("#pdOk").addEventListener("click", function () {
+    var name = ($("#pdName").value || "").trim() || "未命名新书";
+    var palette = [
+      ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
+      ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
+    ];
+    var c = palette[nextProjectId % palette.length];
+    var p = {
+      id: nextProjectId++,
+      title: name, sub: "新项目",
+      ch: 1, done: 0, words: "0",
+      c1: c[0], c2: c[1]
+    };
+    projects.unshift(p);
+    renderSerialLibrary($("#serialSearch").value);
+    pd.hidden = true;
+    openSerialBook(p.id);
+    flashStatus("已创建项目：" + name, "ok");
+  });
+
   renderSerialLibrary("");
 })();
