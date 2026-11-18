@@ -404,6 +404,18 @@ body[data-mode="read"] .bottomtools { display: none; }
 .bm-item:hover { background: var(--accent-soft); }
 .bm-empty { padding: 2px 8px 4px; font-size: 11.5px; line-height: 1.6; color: var(--sub); }
 
+/* ============================ 连载：书库 → 写作界面 ============================ */
+.serial-editor {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.serial-editor[hidden] { display: none; }
+.serial-editor .cols { flex: 1 1 auto; min-height: 0; }
+
+/* 连载模式不需要底部工具条里的「文件」 */
+body[data-mode="serial"] .bottomtools .js-filemenu { display: none; }
+
 /* ============================ 连载：编辑列 + 底部工具栏 ============================ */
 .editcol {
   flex: 1 1 auto;

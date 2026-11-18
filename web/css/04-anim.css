@@ -23,8 +23,10 @@
 .enter-up { animation: fadeUp var(--t-mid) cubic-bezier(.16, 1, .3, 1) both; }
 .enter-fade { animation: fadeIn var(--t-slow) ease-out both; }
 
-/* 主题切换时的整体过渡（避免亮暗硬切） */
-.shell, .rail, .stage, .statusbar, .side, .gauge, .dock {
+/* 主题切换时的整体过渡（避免亮暗硬切）
+   注意：不要包含 .side / .gauge —— 它们有自己的 flex-basis/opacity 过渡，
+   这条规则会把它覆盖成「只过渡颜色」，导致收起/展开变成硬切。 */
+.shell, .rail, .stage, .statusbar, .dock {
   transition-property: background-color, border-color, color, width, padding;
   transition-duration: var(--t-slow);
   transition-timing-function: cubic-bezier(.16, 1, .3, 1);

@@ -21,7 +21,7 @@
   var titles = {
     daily: "日常 · Re：无职转生 作者：乱崎 .txt",
     read: "阅读 · 书库",
-    serial: "连载 · 第七章 启程"
+    serial: "连载 · 书库"
   };
 
   /* ---------------------------------------------------------- 模式切换 */
@@ -932,4 +932,54 @@
     }
     flashStatus("正文字号 " + v + "px", "ok");
   });
+
+  /* ================================================================
+     连载书库：与阅读同一套书卡，点卡进入写作界面（默认展开目录与仪表）
+     ================================================================ */
+  var serialGrid = $("#serialGrid");
+
+  function renderSerialLibrary(filter) {
+    if (!serialGrid) return;
+    var kw = (filter || "").trim();
+    var list = books.filter(function (b) {
+      return !kw || b.title.indexOf(kw) >= 0;
+    });
+    serialGrid.innerHTML = list.length
+      ? list.map(cardHTML).join("")
+      : '<div class="libempty">没有匹配的书</div>';
+    var cnt = $("#serialCount");
+    if (cnt) cnt.textContent = list.length + " 本";
+    $$(".bookcard", serialGrid).forEach(function (el) {
+      el.addEventListener("click", function () { openSerialBook(Number(el.dataset.id)); });
+    });
+  }
+
+  function openSerialBook(id) {
+    var b = null, i;
+    for (i = 0; i < books.length; i++) if (books[i].id === id) b = books[i];
+    if (!b) return;
+    $("#wbTitle").textContent = b.title + " · " + (chapters[chapIdx] || "");
+    $("#wbMeta").textContent = b.ch + " 章 · " + b.words + " 字 · 今日目标 3,000";
+    $("#serialLibrary").hidden = true;
+    $("#serialEditor").hidden = false;
+    /* 每次进入都从「目录 + 仪表都展开」开始 */
+    serialCols.classList.remove("collapsed", "gauge-off");
+    $("#btnSerialSide").classList.remove("on");
+    $("#btnSerialGauge").classList.remove("on");
+    $("#wintitle").textContent = "连载 · " + b.title;
+    ANIM.listIn($("#serialList"), ".citem");
+  }
+
+  function backToSerialLibrary() {
+    $("#serialEditor").hidden = true;
+    $("#serialLibrary").hidden = false;
+    $("#wintitle").textContent = "连载 · 书库";
+  }
+
+  $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
+  var serialSearch = $("#serialSearch");
+  if (serialSearch) {
+    serialSearch.addEventListener("input", function () { renderSerialLibrary(this.value); });
+  }
+  renderSerialLibrary("");
 })();

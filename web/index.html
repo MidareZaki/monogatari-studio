@@ -239,8 +239,22 @@
 
       <!-- ---------- 连载模式 ---------- -->
       <section class="view" id="view-serial" data-view="serial">
-        <div class="writerbar">
-          <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录 (Ctrl+[)">
+
+        <!-- 连载书库：点书卡进入下面的写作界面 -->
+        <div class="library" id="serialLibrary">
+          <div class="libhead">
+            <div class="libtitle">连载 <span class="libcount" id="serialCount">4 本</span></div>
+            <div class="libtools">
+              <input class="libsearch" id="serialSearch" placeholder="搜索书名…" aria-label="搜索连载">
+            </div>
+          </div>
+          <div class="thumbgrid" id="serialGrid"></div>
+        </div>
+
+        <div class="serial-editor" id="serialEditor" hidden>
+          <div class="writerbar">
+            <button class="btn ghost iconbtn" id="btnSerialBack" title="返回书库">← 书库</button>
+            <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录 (Ctrl+[)">
             <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg><span>目录</span>
           </button>
           <button class="btn ghost iconbtn js-toggle-gauge" id="btnSerialGauge" title="收起仪表 (Ctrl+])">
@@ -297,6 +311,7 @@
               <em>连更 7 天</em>
             </div>
           </aside>
+        </div>
         </div>
       </section>
 
