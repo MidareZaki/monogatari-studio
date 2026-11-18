@@ -405,3 +405,89 @@ body.dark .drawer { background: rgba(22, 26, 33, .97); }
   font-size: 12px;
 }
 .drawerclose:hover { background: var(--hover); color: var(--text); }
+
+/* ============================================================================
+   阅读时的悬浮音乐球（对应 MangaNest 的 BallPlayer：圆球 + 进度环，点开是面板）
+   ============================================================================ */
+.reader-view { position: relative; }
+
+.musicball {
+  position: absolute;
+  right: 26px;
+  bottom: 92px;
+  z-index: 7;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mball-panel {
+  width: 224px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--face-3);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  opacity: 0;
+  transform: translateY(8px) scale(.97);
+  transform-origin: right bottom;
+  transition: opacity var(--t-mid) ease-out, transform var(--t-mid) cubic-bezier(.16, 1, .3, 1);
+}
+.mball-panel[hidden] { display: none; }
+.mball-panel.open { opacity: 1; transform: none; }
+body.dark .mball-panel { background: rgba(22, 26, 33, .96); }
+
+.mb-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.mb-title {
+  font-size: 12.5px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mb-sub { font-size: 10.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+
+.mb-bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-bottom: 10px; }
+.mb-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+
+.mb-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mb-btn {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+  font-size: 13px;
+}
+.mb-btn:hover { background: var(--hover); color: var(--text); }
+.mb-btn.main {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+}
+.mb-btn.main:hover { background: var(--accent-h); color: #fff; }
+
+.mball {
+  position: relative;
+  width: 48px; height: 48px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--face-3);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--t-mid) cubic-bezier(.16, 1, .3, 1),
+              border-color var(--t-fast);
+}
+body.dark .mball { background: rgba(22, 26, 33, .96); }
+.mball:hover { transform: translateY(-2px); border-color: var(--accent); }
+.mball .mico { font-size: 16px; line-height: 1; }
+
+.mring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.mring circle { fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.mring .track { stroke: var(--line); }
+.mring .bar {
+  stroke: var(--accent);
+  stroke-dasharray: 119;          /* 2πr, r=19 */
+  transition: stroke-dashoffset var(--t-mid) linear;
+}

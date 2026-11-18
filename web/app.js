@@ -359,4 +359,92 @@
       }, 40 * i);
     });
   }
+
+  /* ================================================================
+     阅读器里的悬浮音乐球（原型：状态模拟，不接真实音频）
+     真实实现时把 playing / prog 换成 player.py 的 MCI 状态，走本地 API。
+     ================================================================ */
+  var tracks = [
+    { name: "与义妹的绫濑…", dur: "03:24" },
+    { name: "无职转生 OST · 旅路", dur: "04:12" },
+    { name: "夜行", dur: "02:58" }
+  ];
+  var trackIdx = 0;
+  var playing = false;
+  var modeIdx = 0;
+  var modes = ["单曲循环", "列表循环", "随机"];
+  var musicTimer = null;
+  var prog = 35;
+
+  function musicUI() {
+    var t = tracks[trackIdx];
+    $("#mbTitle").textContent = t.name;
+    $("#mbSub").textContent = modes[modeIdx] + " · " + t.dur;
+    $("#mbPlay").textContent = playing ? "❚❚" : "▶";
+    $("#musicTitle").textContent = "♪ " + t.name;
+    $("#musicState").textContent = modes[modeIdx];
+  }
+
+  function paintProgress() {
+    $("#mballRing").style.strokeDashoffset = (119 * (1 - prog / 100)).toFixed(1);
+    $("#mbProg").style.width = prog.toFixed(1) + "%";
+  }
+
+  function openMball() {
+    var p = $("#mballPanel");
+    p.hidden = false;
+    requestAnimationFrame(function () { p.classList.add("open"); });
+    $("#mball").setAttribute("aria-expanded", "true");
+  }
+
+  function closeMball() {
+    var p = $("#mballPanel");
+    p.classList.remove("open");
+    $("#mball").setAttribute("aria-expanded", "false");
+    setTimeout(function () {
+      if (!p.classList.contains("open")) p.hidden = true;
+    }, 240);
+  }
+
+  $("#mball").addEventListener("click", function () {
+    if ($("#mballPanel").hidden) openMball(); else closeMball();
+  });
+
+  $("#mballPanel").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var act = btn.dataset.act;
+    if (act === "play") {
+      playing = !playing;
+      if (playing) {
+        if (!musicTimer) {
+          musicTimer = setInterval(function () {
+            prog = (prog + 1.2) % 100;
+            paintProgress();
+          }, 400);
+        }
+      } else {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+      musicUI();
+    } else if (act === "next") {
+      trackIdx = (trackIdx + 1) % tracks.length;
+      prog = 0; paintProgress(); musicUI();
+    } else if (act === "prev") {
+      trackIdx = (trackIdx - 1 + tracks.length) % tracks.length;
+      prog = 0; paintProgress(); musicUI();
+    } else if (act === "mode") {
+      modeIdx = (modeIdx + 1) % modes.length;
+      musicUI();
+    }
+  });
+
+  /* 点正文空白处收起面板（点球本身不算） */
+  $("#readerBody").addEventListener("click", function (e) {
+    if (!$("#mballPanel").hidden && !e.target.closest("#musicball")) closeMball();
+  });
+
+  musicUI();
+  paintProgress();
 })();

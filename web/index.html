@@ -84,9 +84,9 @@
         <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim">/ 12,000 字</span></div>
         <div class="tcbar"><i style="width:10.3%"></i></div>
       </div>
-      <button class="musicblock">
-        <span class="mtitle">♪ 与义妹的绫濑…</span>
-        <span class="mstate">单曲循环</span>
+      <button class="musicblock" id="musicBlock">
+        <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
+        <span class="mstate" id="musicState">单曲循环</span>
       </button>
     </div>
   </aside>
@@ -214,6 +214,31 @@
               <button class="btn ghost">导出</button>
             </div>
           </aside>
+
+          <!-- 阅读时的悬浮音乐球（对应 MangaNest 的 BallPlayer：点开是面板） -->
+          <div class="musicball" id="musicball">
+            <div class="mball-panel" id="mballPanel" hidden>
+              <div class="mb-head">
+                <span class="mb-title" id="mbTitle">与义妹的绫濑…</span>
+                <span class="mb-sub" id="mbSub">单曲循环 · 03:24</span>
+              </div>
+              <div class="mb-bar"><i id="mbProg" style="width:35%"></i></div>
+              <div class="mb-actions">
+                <button class="mb-btn" data-act="prev" title="上一首">⏮</button>
+                <button class="mb-btn main" data-act="play" id="mbPlay" title="播放/暂停">▶</button>
+                <button class="mb-btn" data-act="next" title="下一首">⏭</button>
+                <button class="mb-btn" data-act="mode" id="mbMode" title="循环模式">↻</button>
+              </div>
+            </div>
+
+            <button class="mball" id="mball" aria-label="音乐" aria-expanded="false">
+              <svg class="mring" viewBox="0 0 44 44">
+                <circle class="track" cx="22" cy="22" r="19"/>
+                <circle class="bar" id="mballRing" cx="22" cy="22" r="19" style="stroke-dashoffset:78"/>
+              </svg>
+              <span class="mico">♪</span>
+            </button>
+          </div>
         </div>
       </section>
 
