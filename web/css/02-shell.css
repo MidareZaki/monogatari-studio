@@ -275,7 +275,7 @@ body.dark .dock {
    阅读模式下只保留页面导航：工作台与偏好的整组隐藏。
    ==================================================================== */
 body[data-mode="read"] .workonly,
-body[data-mode="read"] .railfoot { display: none; }
+body[data-mode="read"] .todaycard { display: none; }
 .navitem.modeitem.on { color: var(--accent); background: var(--accent-soft); }
 
 /* 阅读器顶部栏的小图标按钮（收起目录） */

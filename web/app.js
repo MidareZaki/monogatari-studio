@@ -386,18 +386,6 @@
     $("#musicTitle").textContent = "♪ " + t.name;
     $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
 
-    /* 阅读模式的音乐胶囊 */
-    $("#mpillName").textContent = t.name;
-    $("#mpill").classList.toggle("playing", playing);
-
-    /* 悬浮球面板 */
-    $("#mbTitle").textContent = t.name;
-    $("#mbSub").textContent = modes[modeIdx] + " · " + durText;
-    $("#mbPlay").textContent = playing ? "" : "▶";
-    $("#mbPlay").dataset.playing = playing ? "1" : "0";
-    $("#mballRing").style.strokeDashoffset = (119 * (1 - prog / 100)).toFixed(1);
-    $("#mbProg").style.width = prog.toFixed(2) + "%";
-
     /* 大面板 */
     $("#mpTitle").textContent = t.name;
     $("#mpSub").textContent = t.artist + " · " + durText;
@@ -503,40 +491,7 @@
     ANIM.dockIn($("#dock"));      /* 原型：用浮条代替"打开文件夹" */
   });
 
-  /* ---------- 悬浮球（阅读模式，共用同一状态） ---------- */
-  function openMball() {
-    var p = $("#mballPanel");
-    p.hidden = false;
-    requestAnimationFrame(function () { p.classList.add("open"); });
-    $("#mball").setAttribute("aria-expanded", "true");
-  }
-  function closeMball() {
-    var p = $("#mballPanel");
-    p.classList.remove("open");
-    $("#mball").setAttribute("aria-expanded", "false");
-    setTimeout(function () {
-      if (!p.classList.contains("open")) p.hidden = true;
-    }, 240);
-  }
-
-  $("#mball").addEventListener("click", function () {
-    if ($("#mballPanel").hidden) openMball(); else closeMball();
-  });
-
-  $("#mballPanel").addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-act]");
-    if (!btn) return;
-    var act = btn.dataset.act;
-    if (act === "play") setPlaying(!playing);
-    else if (act === "next") playIdx(trackIdx + 1);
-    else if (act === "prev") playIdx(trackIdx - 1);
-    else if (act === "mode") cycleMode();
-  });
-
-  /* 点正文空白处收起球面板（点球本身不算） */
-  $("#readerBody").addEventListener("click", function (e) {
-    if (!$("#mballPanel").hidden && !e.target.closest("#musicball")) closeMball();
-  });
+  /* ---------- 音乐面板入口（阅读模式也用同一个面板） ---------- */
 
   renderMusic();
 
@@ -721,11 +676,6 @@
       cur.style.opacity = "0";
       setTimeout(function () { cur.remove(); }, 160);
     }
-  });
-
-  /* ---------- 阅读模式的音乐胶囊 ---------- */
-  $("#mpill").addEventListener("click", function () {
-    if ($("#mballPanel").hidden) openMball(); else closeMball();
   });
 
   /* ---------- 快捷键补全 ---------- */
