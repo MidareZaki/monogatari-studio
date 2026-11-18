@@ -70,13 +70,6 @@
     ANIM.collapse($("#files"), filesOpen, filesOpen ? 180 : 120);
   });
 
-  /* ---------------------------------------------------------- 主题 */
-  $("#btnTheme").addEventListener("click", function () {
-    document.body.classList.toggle("dark");
-    var dark = document.body.classList.contains("dark");
-    this.querySelector(".ico").textContent = dark ? "☾" : "☀";
-  });
-
   /* ---------------------------------------------------------- 浮条 */
   var dock = $("#dock");
   $("#btnDock").addEventListener("click", function () {
@@ -393,6 +386,10 @@
     $("#musicTitle").textContent = "♪ " + t.name;
     $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
 
+    /* 阅读模式的音乐胶囊 */
+    $("#mpillName").textContent = t.name;
+    $("#mpill").classList.toggle("playing", playing);
+
     /* 悬浮球面板 */
     $("#mbTitle").textContent = t.name;
     $("#mbSub").textContent = modes[modeIdx] + " · " + durText;
@@ -542,4 +539,205 @@
   });
 
   renderMusic();
+
+  /* ================================================================
+     UI 补全：查找栏 / 设置抽屉 / 历史抽屉 / 章节右键菜单 / 专注模式 / 音乐胶囊
+     这一阶段只做界面与状态，不做真实读写。
+     ================================================================ */
+
+  /* ---------- 查找 / 替换 ---------- */
+  var findbar = $("#findbar");
+  var fbOpen = false;
+
+  function openFind() {
+    if (fbOpen) return;
+    fbOpen = true;
+    findbar.hidden = false;
+    requestAnimationFrame(function () { findbar.classList.add("open"); });
+    $("#fbFind").focus();
+    $("#fbFind").select();
+  }
+  function closeFind() {
+    if (!fbOpen) return;
+    fbOpen = false;
+    findbar.classList.remove("open");
+    setTimeout(function () { if (!fbOpen) findbar.hidden = true; }, 200);
+  }
+  function editorText() {
+    var ed = $("#view-daily .editor");
+    return ed ? ed.textContent : "";
+  }
+  function updateFindCount() {
+    var kw = $("#fbFind").value.trim();
+    var n = kw ? editorText().split(kw).length - 1 : 0;
+    $("#fbCount").textContent = (kw ? n : 0) + " 处";
+    return n;
+  }
+
+  $("#btnFind").addEventListener("click", function () { fbOpen ? closeFind() : openFind(); });
+  $("#fbClose").addEventListener("click", closeFind);
+  $("#fbFind").addEventListener("input", updateFindCount);
+  $("#fbFind").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.shiftKey) $("#fbPrev").click(); else $("#fbNext").click();
+    }
+  });
+  $("#fbNext").addEventListener("click", function () { updateFindCount(); });
+  $("#fbPrev").addEventListener("click", function () { updateFindCount(); });
+  $("#fbReplaceOne").addEventListener("click", function () {
+    var kw = $("#fbFind").value.trim();
+    var ed = $("#view-daily .editor");
+    if (!kw || !ed) return;
+    var to = $("#fbReplace").value || "（已替换）";
+    if (ed.innerHTML.indexOf(kw) >= 0) {
+      ed.innerHTML = ed.innerHTML.replace(kw, to);
+      updateFindCount();
+    }
+  });
+  $("#fbReplaceAll").addEventListener("click", function () {
+    var kw = $("#fbFind").value.trim();
+    var ed = $("#view-daily .editor");
+    if (!kw || !ed) return;
+    var to = $("#fbReplace").value || "（已替换）";
+    ed.innerHTML = ed.innerHTML.split(kw).join(to);
+    updateFindCount();
+  });
+
+  /* ---------- 设置 / 历史抽屉（共用遮罩） ---------- */
+  var panelMask = $("#panelMask");
+  var openDrawerEl = null;
+
+  function openSideDrawer(el) {
+    if (!el || openDrawerEl === el) return;
+    if (openDrawerEl) closeSideDrawer();
+    openDrawerEl = el;
+    el.hidden = false;
+    panelMask.hidden = false;
+    requestAnimationFrame(function () {
+      el.classList.add("open");
+      panelMask.classList.add("show");
+    });
+  }
+  function closeSideDrawer() {
+    if (!openDrawerEl) return;
+    var el = openDrawerEl;
+    openDrawerEl = null;
+    el.classList.remove("open");
+    panelMask.classList.remove("show");
+    setTimeout(function () {
+      if (!openDrawerEl) {
+        el.hidden = true;
+        panelMask.hidden = true;
+      }
+    }, 300);
+  }
+
+  $("#btnTheme").addEventListener("click", function () { openSideDrawer($("#settingsDrawer")); });
+  $("#btnHistory").addEventListener("click", function () { openSideDrawer($("#historyDrawer")); });
+  $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
+  panelMask.addEventListener("click", closeSideDrawer);
+
+  /* 设置：主题 */
+  $$("#segTheme .seg-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#segTheme .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
+      document.body.classList.toggle("dark", b.dataset.theme === "dark");
+    });
+  });
+
+  /* 设置：字号 / 行宽（直接作用到日常与连载的正文区） */
+  $("#setFontSize").addEventListener("input", function () {
+    var v = this.value;
+    $("#setFontSizeVal").textContent = v;
+    $$(".editor").forEach(function (e) { e.style.fontSize = v + "px"; });
+  });
+  $("#setLineWidth").addEventListener("input", function () {
+    var v = this.value;
+    $("#setLineWidthVal").textContent = v;
+    $$(".editor").forEach(function (e) { e.style.maxWidth = (v * 18) + "px"; });
+  });
+
+  /* 设置：阅读底色（与阅读器顶部三档联动） */
+  $$("#segReadBg .seg-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#segReadBg .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
+      $("#readerView").dataset.bg = b.dataset.readbg;
+      $$(".tbtn").forEach(function (x) { x.classList.toggle("on", x.dataset.bg === b.dataset.readbg); });
+    });
+  });
+
+  /* 历史：单选高亮 */
+  $$(".hist-item").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$(".hist-item").forEach(function (x) { x.classList.toggle("on", x === b); });
+    });
+  });
+
+  /* ---------- 专注模式 ---------- */
+  function toggleFocus() {
+    document.body.classList.toggle("focus");
+    $("#btnFocus").classList.toggle("on", document.body.classList.contains("focus"));
+  }
+  $("#btnFocus").addEventListener("click", toggleFocus);
+  $("#focusExit").addEventListener("click", toggleFocus);
+
+  /* ---------- 章节右键菜单（连载模式） ---------- */
+  var chapMenu = $("#chapMenu");
+  var menuOpen = false;
+
+  function openChapMenu(x, y) {
+    chapMenu.hidden = false;
+    chapMenu.style.left = Math.min(x, window.innerWidth - 190) + "px";
+    chapMenu.style.top = Math.min(y, window.innerHeight - 190) + "px";
+    requestAnimationFrame(function () { chapMenu.classList.add("open"); });
+    menuOpen = true;
+  }
+  function closeChapMenu() {
+    if (!menuOpen) return;
+    menuOpen = false;
+    chapMenu.classList.remove("open");
+    setTimeout(function () { if (!menuOpen) chapMenu.hidden = true; }, 160);
+  }
+
+  $$("#serialList .citem").forEach(function (item) {
+    item.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      $$("#serialList .citem").forEach(function (x) { x.classList.remove("cur"); });
+      item.classList.add("cur");
+      openChapMenu(e.clientX, e.clientY);
+    });
+  });
+  document.addEventListener("click", function (e) {
+    if (menuOpen && !e.target.closest("#chapMenu")) closeChapMenu();
+  });
+  chapMenu.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    var act = b.dataset.act;
+    var cur = $("#serialList .citem.cur");
+    closeChapMenu();
+    if (act === "delete" && cur) {
+      cur.style.opacity = "0";
+      setTimeout(function () { cur.remove(); }, 160);
+    }
+  });
+
+  /* ---------- 阅读模式的音乐胶囊 ---------- */
+  $("#mpill").addEventListener("click", function () {
+    if ($("#mballPanel").hidden) openMball(); else closeMball();
+  });
+
+  /* ---------- 快捷键补全 ---------- */
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "F9") { e.preventDefault(); toggleFocus(); return; }
+    if (e.ctrlKey && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+      e.preventDefault(); openFind(); return;
+    }
+    if (e.key === "Escape") {
+      if (fbOpen) closeFind();
+      if (openDrawerEl) closeSideDrawer();
+      if (menuOpen) closeChapMenu();
+    }
+  });
 })();

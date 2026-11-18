@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/04-anim.css">
 <link rel="stylesheet" href="css/05-library.css">
 <link rel="stylesheet" href="css/06-music.css">
+<link rel="stylesheet" href="css/07-panels.css">
 </head>
 <body class="dark" data-mode="daily">
 
@@ -64,10 +65,13 @@
         <button class="navsub" data-open="daily"><span class="subtxt">1115.txt</span></button>
         <button class="navsub" data-open="daily"><span class="subtxt">无职转生原文.txt</span><span class="tag">参考</span></button>
       </div>
-      <button class="navitem workonly">
+      <button class="navitem workonly" id="btnFind">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">查找</span>
       </button>
-      <button class="navitem workonly">
+      <button class="navitem workonly" id="btnHistory">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span class="lbl">历史</span>
+      </button>
+      <button class="navitem workonly" id="btnFocus">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span class="lbl">专注</span>
       </button>
 
@@ -239,6 +243,11 @@
               </svg>
               <span class="mico">♪</span>
             </button>
+            <!-- 胶囊：让读者一眼看到"正在放什么" -->
+            <button class="mpill" id="mpill" title="展开播放器">
+              <span class="mpill-dot"></span>
+              <span class="mpill-name" id="mpillName">与义妹的绫濑…</span>
+            </button>
           </div>
         </div>
       </section>
@@ -369,6 +378,138 @@
     <button class="mp-link" id="mpFolder">打开文件夹</button>
   </div>
   <div class="mp-list" id="mpList"></div>
+</div>
+
+<!-- 专注模式：右上角退出 -->
+<button class="focus-exit" id="focusExit">✕ 退出专注 (F9)</button>
+
+<!-- ============ 全局遮罩（设置 / 历史抽屉共用） ============ -->
+<div class="panel-mask" id="panelMask" hidden></div>
+
+<!-- ============ 查找 / 替换栏 ============ -->
+<div class="findbar" id="findbar" hidden>
+  <div class="fb-row">
+    <input id="fbFind" placeholder="查找…（Enter 下一个，Shift+Enter 上一个）">
+    <span class="fb-count" id="fbCount">0 处</span>
+    <button class="fb-btn" id="fbPrev" title="上一个">↑</button>
+    <button class="fb-btn" id="fbNext" title="下一个">↓</button>
+    <button class="fb-close" id="fbClose" title="关闭">✕</button>
+  </div>
+  <div class="fb-row">
+    <input id="fbReplace" placeholder="替换为…">
+    <button class="fb-btn wide" id="fbReplaceOne">替换</button>
+    <button class="fb-btn wide" id="fbReplaceAll">全部替换</button>
+  </div>
+</div>
+
+<!-- ============ 设置抽屉 ============ -->
+<aside class="sidedrawer" id="settingsDrawer" hidden>
+  <div class="sd-head">
+    <span>设置</span>
+    <button class="sd-close" data-close="settingsDrawer" aria-label="关闭">✕</button>
+  </div>
+  <div class="sd-body">
+    <div class="sd-group">外观</div>
+    <div class="sd-row">
+      <span>主题</span>
+      <div class="seg" id="segTheme">
+        <button class="seg-btn on" data-theme="dark">暗</button>
+        <button class="seg-btn" data-theme="light">亮</button>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>正文字号</span>
+      <div class="sd-val">
+        <input type="range" id="setFontSize" min="14" max="24" value="18">
+        <b id="setFontSizeVal">18</b>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>每行字数</span>
+      <div class="sd-val">
+        <input type="range" id="setLineWidth" min="30" max="60" value="43">
+        <b id="setLineWidthVal">43</b>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>阅读底色</span>
+      <div class="seg" id="segReadBg">
+        <button class="seg-btn" data-readbg="paper">纸</button>
+        <button class="seg-btn" data-readbg="sepia">米</button>
+        <button class="seg-btn on" data-readbg="night">夜</button>
+      </div>
+    </div>
+
+    <div class="sd-group">写作</div>
+    <div class="sd-row">
+      <span>自动保存</span>
+      <div class="seg">
+        <button class="seg-btn">15s</button>
+        <button class="seg-btn on">30s</button>
+        <button class="seg-btn">60s</button>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>今日目标</span>
+      <div class="sd-val">
+        <input type="number" id="setGoal" value="3000" class="sd-num">
+        <b>字</b>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>启动时</span>
+      <div class="seg">
+        <button class="seg-btn on">恢复上次</button>
+        <button class="seg-btn">空白</button>
+      </div>
+    </div>
+
+    <div class="sd-group">关于</div>
+    <div class="sd-note">
+      乱崎的无职工作台 · Web 原型 v0.1<br>
+      当前是 UI 阶段：所有开关只改界面，不落盘。
+    </div>
+  </div>
+</aside>
+
+<!-- ============ 历史版本抽屉 ============ -->
+<aside class="sidedrawer" id="historyDrawer" hidden>
+  <div class="sd-head">
+    <span>历史版本</span>
+    <button class="sd-close" data-close="historyDrawer" aria-label="关闭">✕</button>
+  </div>
+  <div class="sd-body">
+    <div class="hist-hint">每 30 秒自动存一份，内容相同则跳过；保留最近 50 份。</div>
+    <div class="hist-list" id="histList">
+      <button class="hist-item on">
+        <b>今天 02:38</b><span>2,140 字 · 自动保存</span>
+      </button>
+      <button class="hist-item">
+        <b>今天 02:08</b><span>2,036 字 · 自动保存</span>
+      </button>
+      <button class="hist-item">
+        <b>今天 01:38</b><span>1,982 字 · 手动保存</span>
+      </button>
+      <button class="hist-item">
+        <b>昨天 23:12</b><span>1,744 字 · 自动保存</span>
+      </button>
+      <button class="hist-item">
+        <b>昨天 22:40</b><span>1,610 字 · 自动保存</span>
+      </button>
+    </div>
+    <div class="hist-foot">
+      <button class="btn ghost">恢复这个版本</button>
+    </div>
+  </div>
+</aside>
+
+<!-- ============ 章节右键菜单 ============ -->
+<div class="ctxmenu" id="chapMenu" hidden>
+  <button data-act="rename">重命名…</button>
+  <button data-act="insert">在此后插入新章</button>
+  <button data-act="export">导出此章</button>
+  <div class="ctxsep"></div>
+  <button data-act="delete" class="danger">删除（进回收）</button>
 </div>
 
 <script src="anim.js"></script>
