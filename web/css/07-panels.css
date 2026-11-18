@@ -358,6 +358,8 @@ body[data-mode="serial"] #btnFocus { display: none; }
 }
 /* 阅读模式不需要编辑工具条 */
 body[data-mode="read"] .bottomtools { display: none; }
+/* 连载模式：只有进了写作界面才出现底部工具条（项目库列表页不显示） */
+body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 
 .bt-btn {
   width: 36px; height: 36px;

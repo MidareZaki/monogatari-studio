@@ -985,6 +985,7 @@
       "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 万字 · 今日目标 3,000";
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
+    document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
     /* 每次进入都从「目录 + 仪表都展开」开始 */
     serialCols.classList.remove("collapsed", "gauge-off");
     $("#btnSerialSide").classList.remove("on");
@@ -996,6 +997,7 @@
   function backToSerialLibrary() {
     $("#serialEditor").hidden = true;
     $("#serialLibrary").hidden = false;
+    document.body.classList.remove("writing-serial");
     $("#wintitle").textContent = "连载 · 项目库";
   }
 
