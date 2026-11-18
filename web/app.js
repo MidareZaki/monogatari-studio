@@ -698,8 +698,8 @@
   var fileMenu = $("#fileMenu");
   var fileMenuOpen = false;
 
-  function openFileMenu() {
-    var r = $("#btnFileMenu").getBoundingClientRect();
+  function openFileMenu(anchor) {
+    var r = (anchor || $("#btnFileMenu")).getBoundingClientRect();
     fileMenu.hidden = false;
     fileMenu.style.left = Math.min(r.left, window.innerWidth - 210) + "px";
     fileMenu.style.top = (r.bottom + 6) + "px";
@@ -713,9 +713,11 @@
     setTimeout(function () { if (!fileMenuOpen) fileMenu.hidden = true; }, 160);
   }
 
-  $("#btnFileMenu").addEventListener("click", function (e) {
-    e.stopPropagation();
-    if (fileMenuOpen) closeFileMenu(); else openFileMenu();
+  $$("#btnFileMenu, .js-filemenu").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (fileMenuOpen) closeFileMenu(); else openFileMenu(b);
+    });
   });
   document.addEventListener("click", function (e) {
     if (fileMenuOpen && !e.target.closest("#fileMenu") && !e.target.closest("#btnFileMenu")) {
@@ -735,10 +737,16 @@
     setTimeout(function () { flashStatus("已保存", "ok"); }, 450);
   }
 
-  /* 撤销 / 重做（正文是占位块，只给状态反馈） */
-  $("#btnUndo").addEventListener("click", function () { flashStatus("已撤销", "ok"); });
-  $("#btnRedo").addEventListener("click", function () { flashStatus("已重做", "ok"); });
-  $("#btnSave").addEventListener("click", saveNow);
+  /* 撤销 / 重做（日常与连载两套按钮共用） */
+  $$("#btnUndo, .js-undo").forEach(function (b) {
+    b.addEventListener("click", function () { flashStatus("已撤销", "ok"); });
+  });
+  $$("#btnRedo, .js-redo").forEach(function (b) {
+    b.addEventListener("click", function () { flashStatus("已重做", "ok"); });
+  });
+  $$("#btnSave, .js-save").forEach(function (b) {
+    b.addEventListener("click", saveNow);
+  });
 
   /* 模拟文件对话框：打开 / 另存为 */
   var fd = $("#fileDialog");
@@ -772,6 +780,19 @@
       renameCurrentTab(name);
       flashStatus("已另存为 " + name, "ok");
     }
+  });
+
+  /* ---------- 连载模式：收起目录 / 收起仪表 ---------- */
+  var serialCols = $("#view-serial .cols");
+  $("#btnSerialSide").addEventListener("click", function () {
+    var off = serialCols.classList.toggle("collapsed");
+    this.classList.toggle("on", off);
+    this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
+  });
+  $("#btnSerialGauge").addEventListener("click", function () {
+    var off = serialCols.classList.toggle("gauge-off");
+    this.classList.toggle("on", off);
+    this.title = (off ? "展开仪表" : "收起仪表") + " (Ctrl+])";
   });
 
   /* 标签页：切换 / 关闭 / 新建 */
@@ -833,6 +854,8 @@
   document.addEventListener("keydown", function (e) {
     if (!e.ctrlKey) return;
     var k = (e.key || "").toLowerCase();
+    if (e.key === "[") { e.preventDefault(); $("#btnSerialSide").click(); return; }
+    if (e.key === "]") { e.preventDefault(); $("#btnSerialGauge").click(); return; }
     if (k === "s" && e.shiftKey) { e.preventDefault(); openFileDialog("saveas"); return; }
     if (k === "s") { e.preventDefault(); saveNow(); return; }
     if (k === "o") { e.preventDefault(); openFileDialog("open"); return; }

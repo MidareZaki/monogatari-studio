@@ -120,17 +120,17 @@
           <div class="tab">Re：无职转生 作者：乱崎 .txt <span class="x">×</span></div>
           <div class="tab plus">＋</div>
           <div class="toolbar">
-            <button class="tbtn-ico" id="btnUndo" title="撤销 (Ctrl+Z)">
+            <button class="tbtn-ico js-undo" id="btnUndo" title="撤销 (Ctrl+Z)">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
             </button>
-            <button class="tbtn-ico" id="btnRedo" title="重做 (Ctrl+Y)">
+            <button class="tbtn-ico js-redo" id="btnRedo" title="重做 (Ctrl+Y)">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
             </button>
             <span class="tbsep"></span>
-            <button class="tbtn-ico" id="btnSave" title="保存 (Ctrl+S)">
+            <button class="tbtn-ico js-save" id="btnSave" title="保存 (Ctrl+S)">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
             </button>
-            <button class="tbtn-ico wide" id="btnFileMenu" title="文件">
+            <button class="tbtn-ico wide js-filemenu" id="btnFileMenu" title="文件">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span>文件</span>
             </button>
           </div>
@@ -242,6 +242,31 @@
 
       <!-- ---------- 连载模式 ---------- -->
       <section class="view" id="view-serial" data-view="serial">
+        <div class="writerbar">
+          <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录 (Ctrl+[)">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg><span>目录</span>
+          </button>
+          <button class="btn ghost iconbtn js-toggle-gauge" id="btnSerialGauge" title="收起仪表 (Ctrl+])">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span>仪表</span>
+          </button>
+          <span class="wb-title" id="wbTitle">第三卷 · 第七章 启程</span>
+          <span class="wb-meta" id="wbMeta">1,820 字 · 今日目标 3,000</span>
+          <div class="toolbar">
+            <button class="tbtn-ico js-undo" title="撤销 (Ctrl+Z)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
+            </button>
+            <button class="tbtn-ico js-redo" title="重做 (Ctrl+Y)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
+            </button>
+            <span class="tbsep"></span>
+            <button class="tbtn-ico js-save" title="保存 (Ctrl+S)">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
+            </button>
+            <button class="tbtn-ico wide js-filemenu" title="文件">
+              <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span>文件</span>
+            </button>
+          </div>
+        </div>
         <div class="cols">
           <aside class="side">
             <div class="sidehead">
