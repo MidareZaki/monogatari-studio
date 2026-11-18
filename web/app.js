@@ -30,6 +30,7 @@
     var from = views[current];
     current = name;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
+    if (typeof closePanel === "function") closePanel();   /* 切页时收起音乐面板，播放不中断 */
     ANIM.switchView(from, views[name]);
 
     $$(".modeitem").forEach(function (b) {
@@ -361,42 +362,157 @@
   }
 
   /* ================================================================
-     阅读器里的悬浮音乐球（原型：状态模拟，不接真实音频）
+     音乐（原型：状态模拟，不接真实音频）
+     三处 UI 共用一份状态：侧栏音乐块、大面板（歌单）、阅读模式的悬浮球。
      真实实现时把 playing / prog 换成 player.py 的 MCI 状态，走本地 API。
      ================================================================ */
   var tracks = [
-    { name: "与义妹的绫濑…", dur: "03:24" },
-    { name: "无职转生 OST · 旅路", dur: "04:12" },
-    { name: "夜行", dur: "02:58" }
+    { name: "与义妹的绫濑…", artist: "夜行", sec: 204 },
+    { name: "无职转生 OST · 旅路", artist: "OST", sec: 252 },
+    { name: "夜行", artist: "乱崎", sec: 178 }
   ];
   var trackIdx = 0;
   var playing = false;
   var modeIdx = 0;
-  var modes = ["单曲循环", "列表循环", "随机"];
+  var modes = ["列表", "单曲", "随机"];
   var musicTimer = null;
-  var prog = 35;
+  var prog = 35;      /* 本章进度：百分比 */
+  var volume = 75;
 
-  function musicUI() {
+  function fmt(sec) {
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function curSec() { return (prog / 100) * tracks[trackIdx].sec; }
+
+  function renderMusic() {
     var t = tracks[trackIdx];
-    $("#mbTitle").textContent = t.name;
-    $("#mbSub").textContent = modes[modeIdx] + " · " + t.dur;
-    $("#mbPlay").textContent = playing ? "❚❚" : "▶";
+    var durText = fmt(t.sec);
+
+    /* 侧栏音乐块 */
     $("#musicTitle").textContent = "♪ " + t.name;
-    $("#musicState").textContent = modes[modeIdx];
-  }
+    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
 
-  function paintProgress() {
+    /* 悬浮球面板 */
+    $("#mbTitle").textContent = t.name;
+    $("#mbSub").textContent = modes[modeIdx] + " · " + durText;
+    $("#mbPlay").textContent = playing ? "" : "▶";
+    $("#mbPlay").dataset.playing = playing ? "1" : "0";
     $("#mballRing").style.strokeDashoffset = (119 * (1 - prog / 100)).toFixed(1);
-    $("#mbProg").style.width = prog.toFixed(1) + "%";
+    $("#mbProg").style.width = prog.toFixed(2) + "%";
+
+    /* 大面板 */
+    $("#mpTitle").textContent = t.name;
+    $("#mpSub").textContent = t.artist + " · " + durText;
+    $("#mpPlay").textContent = playing ? "" : "▶";
+    $("#mpPlay").dataset.playing = playing ? "1" : "0";
+    $("#mpMode").textContent = modes[modeIdx];
+    $("#mpDur").textContent = durText;
+    $("#mpCur").textContent = fmt(curSec());
+    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
+    $("#mpCount").textContent = tracks.length;
+
+    /* 歌单：当前曲高亮，播放中显示 ● */
+    $("#mpList").innerHTML = tracks.map(function (x, i) {
+      return '<button class="mp-item' + (i === trackIdx ? " on" : "") + '" data-i="' + i + '">' +
+        '<span class="mp-idx">' + (i === trackIdx && playing ? "●" : String(i + 1)) + '</span>' +
+        '<span class="mp-name">' + x.name + '</span>' +
+        '<span class="mp-dur">' + fmt(x.sec) + '</span></button>';
+    }).join("");
   }
 
+  function setPlaying(v) {
+    playing = !!v;
+    if (playing) {
+      if (!musicTimer) {
+        musicTimer = setInterval(function () {
+          prog += 0.25;
+          if (prog >= 100) {
+            if (modeIdx === 1) {
+              prog = 0;                                     /* 单曲循环 */
+            } else {
+              trackIdx = (trackIdx + 1) % tracks.length;    /* 列表 / 随机（原型同列表） */
+              prog = 0;
+            }
+          }
+          renderMusic();
+        }, 400);
+      }
+    } else {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+    renderMusic();
+  }
+
+  function playIdx(i) {
+    trackIdx = (i + tracks.length) % tracks.length;
+    prog = 0;
+    renderMusic();
+    if (!playing) setPlaying(true);
+  }
+
+  function cycleMode() {
+    modeIdx = (modeIdx + 1) % modes.length;
+    renderMusic();
+  }
+
+  /* ---------- 大面板（侧栏音乐块展开） ---------- */
+  var panel = $("#musicPanel");
+
+  function openPanel() {
+    panel.hidden = false;
+    requestAnimationFrame(function () { panel.classList.add("open"); });
+  }
+  function closePanel() {
+    panel.classList.remove("open");
+    setTimeout(function () {
+      if (!panel.classList.contains("open")) panel.hidden = true;
+    }, 240);
+  }
+
+  $("#musicBlock").addEventListener("click", function () {
+    if (panel.hidden) openPanel(); else closePanel();
+  });
+  $("#mpClose").addEventListener("click", closePanel);
+
+  panel.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (btn) {
+      var act = btn.dataset.act;
+      if (act === "play") setPlaying(!playing);
+      else if (act === "next") playIdx(trackIdx + 1);
+      else if (act === "prev") playIdx(trackIdx - 1);
+      else if (act === "mode") cycleMode();
+      return;
+    }
+    var item = e.target.closest(".mp-item");
+    if (item) playIdx(Number(item.dataset.i));
+  });
+
+  /* 点进度条跳转 */
+  $("#mpSeek").addEventListener("click", function (e) {
+    var r = this.getBoundingClientRect();
+    prog = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    renderMusic();
+  });
+
+  $("#mpVol").addEventListener("input", function () {
+    volume = Number(this.value);
+    $("#mpVolNum").textContent = volume;
+  });
+
+  $("#mpFolder").addEventListener("click", function () {
+    ANIM.dockIn($("#dock"));      /* 原型：用浮条代替"打开文件夹" */
+  });
+
+  /* ---------- 悬浮球（阅读模式，共用同一状态） ---------- */
   function openMball() {
     var p = $("#mballPanel");
     p.hidden = false;
     requestAnimationFrame(function () { p.classList.add("open"); });
     $("#mball").setAttribute("aria-expanded", "true");
   }
-
   function closeMball() {
     var p = $("#mballPanel");
     p.classList.remove("open");
@@ -414,37 +530,16 @@
     var btn = e.target.closest("[data-act]");
     if (!btn) return;
     var act = btn.dataset.act;
-    if (act === "play") {
-      playing = !playing;
-      if (playing) {
-        if (!musicTimer) {
-          musicTimer = setInterval(function () {
-            prog = (prog + 1.2) % 100;
-            paintProgress();
-          }, 400);
-        }
-      } else {
-        clearInterval(musicTimer);
-        musicTimer = null;
-      }
-      musicUI();
-    } else if (act === "next") {
-      trackIdx = (trackIdx + 1) % tracks.length;
-      prog = 0; paintProgress(); musicUI();
-    } else if (act === "prev") {
-      trackIdx = (trackIdx - 1 + tracks.length) % tracks.length;
-      prog = 0; paintProgress(); musicUI();
-    } else if (act === "mode") {
-      modeIdx = (modeIdx + 1) % modes.length;
-      musicUI();
-    }
+    if (act === "play") setPlaying(!playing);
+    else if (act === "next") playIdx(trackIdx + 1);
+    else if (act === "prev") playIdx(trackIdx - 1);
+    else if (act === "mode") cycleMode();
   });
 
-  /* 点正文空白处收起面板（点球本身不算） */
+  /* 点正文空白处收起球面板（点球本身不算） */
   $("#readerBody").addEventListener("click", function (e) {
     if (!$("#mballPanel").hidden && !e.target.closest("#musicball")) closeMball();
   });
 
-  musicUI();
-  paintProgress();
+  renderMusic();
 })();

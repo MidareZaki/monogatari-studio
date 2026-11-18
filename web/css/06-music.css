@@ -1,0 +1,187 @@
+/* ============================================================================
+   06-music.css —— 音乐面板（侧栏音乐块展开的播放器）
+   卡片本身不做大范围 blur；面板是浮层，允许一层轻玻璃（同 MangaNest 的 dock）。
+   ============================================================================ */
+
+.musicpanel {
+  position: fixed;
+  left: 198px;          /* 贴在侧栏右侧，不遮挡底部的音乐块 */
+  bottom: 14px;
+  z-index: 55;
+  width: 300px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--face-3);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+  opacity: 0;
+  transform: translateY(10px) scale(.98);
+  transform-origin: left bottom;
+  transition: opacity var(--t-mid) ease-out,
+              transform var(--t-mid) cubic-bezier(.16, 1, .3, 1);
+}
+.musicpanel[hidden] { display: none; }
+.musicpanel.open { opacity: 1; transform: none; }
+body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
+
+/* ---------- 头部 ---------- */
+.mp-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.mp-label { font-size: 11px; letter-spacing: .08em; color: var(--sub); }
+.mp-close {
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+}
+.mp-close:hover { background: var(--hover); color: var(--text); }
+
+/* ---------- 当前曲目 ---------- */
+.mp-now { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.mp-cover {
+  flex: none;
+  width: 52px; height: 52px;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: linear-gradient(150deg, #3a2f5e 0%, #201a33 100%);
+  color: rgba(255, 255, 255, .86);
+  font-size: 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.mp-meta { min-width: 0; }
+.mp-title {
+  font-size: 13px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mp-sub { margin-top: 2px; font-size: 11px; color: var(--sub); }
+
+/* ---------- 进度 ---------- */
+.mp-seek { margin-bottom: 10px; cursor: pointer; }
+.mp-seek-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.mp-seek-bar i {
+  display: block; height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.mp-times {
+  display: flex; justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 控制 ---------- */
+.mp-controls {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mp-btn {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: 50%;
+  font-size: 13px;
+}
+.mp-btn:hover { background: var(--hover); color: var(--text); }
+.mp-btn.main {
+  width: 40px; height: 40px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+}
+.mp-btn.main:hover { background: var(--accent-h); color: #fff; }
+/* 暂停图标用 CSS 画，不依赖 ⏸ 这类字形（Windows 上会缺字体显示成小方块） */
+.mp-btn.main[data-playing="1"] { font-size: 0; }
+.mp-btn.main[data-playing="1"]::before {
+  content: "";
+  display: block;
+  width: 14px; height: 14px;
+  background: linear-gradient(90deg, #fff 0 35%, transparent 35% 65%, #fff 65% 100%);
+}
+.mb-btn.main[data-playing="1"] { font-size: 0; }
+.mb-btn.main[data-playing="1"]::before {
+  content: "";
+  display: block;
+  width: 11px; height: 11px;
+  background: linear-gradient(90deg, #fff 0 35%, transparent 35% 65%, #fff 65% 100%);
+}
+.mp-btn.mode {
+  width: auto;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+.mp-btn.mode:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- 音量 ---------- */
+.mp-vol {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+.mp-vol-ico { font-size: 11px; color: var(--sub); }
+.mp-vol input[type="range"] {
+  flex: 1;
+  height: 14px;
+  accent-color: var(--accent);
+  background: transparent;
+}
+.mp-vol-num {
+  width: 22px;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 歌单 ---------- */
+.mp-list-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 2px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--sub);
+}
+.mp-list-head b { color: var(--text); font-weight: 600; }
+.mp-link { font-size: 11px; color: var(--accent); }
+.mp-link:hover { text-decoration: underline; }
+
+.mp-list {
+  max-height: 132px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.mp-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  text-align: left;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  color: var(--sub);
+}
+.mp-item:hover { background: var(--hover); color: var(--text); }
+.mp-item.on { color: var(--accent); background: var(--accent-soft); }
+.mp-item .mp-idx {
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.mp-item .mp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-item .mp-dur { font-size: 10.5px; font-variant-numeric: tabular-nums; }

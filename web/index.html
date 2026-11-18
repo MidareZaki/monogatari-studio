@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/03-modes.css">
 <link rel="stylesheet" href="css/04-anim.css">
 <link rel="stylesheet" href="css/05-library.css">
+<link rel="stylesheet" href="css/06-music.css">
 </head>
 <body class="dark" data-mode="daily">
 
@@ -328,6 +329,46 @@
     </div>
     <div class="modalfoot"><button class="btn ghost" id="importCancel">取消</button></div>
   </div>
+</div>
+
+<!-- 音乐面板（侧栏音乐块展开；阅读模式的悬浮球共用同一份播放状态） -->
+<div class="musicpanel" id="musicPanel" hidden>
+  <div class="mp-head">
+    <span class="mp-label">正在播放</span>
+    <button class="mp-close" id="mpClose" aria-label="关闭">✕</button>
+  </div>
+
+  <div class="mp-now">
+    <div class="mp-cover"><span>♪</span></div>
+    <div class="mp-meta">
+      <div class="mp-title" id="mpTitle">与义妹的绫濑…</div>
+      <div class="mp-sub" id="mpSub">夜行 · 03:24</div>
+    </div>
+  </div>
+
+  <div class="mp-seek" id="mpSeek">
+    <div class="mp-seek-bar"><i id="mpSeekFill" style="width:35%"></i></div>
+    <div class="mp-times"><span id="mpCur">01:11</span><span id="mpDur">03:24</span></div>
+  </div>
+
+  <div class="mp-controls">
+    <button class="mp-btn" data-act="prev" title="上一首">⏮</button>
+    <button class="mp-btn main" data-act="play" id="mpPlay" title="播放/暂停">▶</button>
+    <button class="mp-btn" data-act="next" title="下一首">⏭</button>
+    <button class="mp-btn mode" data-act="mode" id="mpMode" title="切换循环模式">列表</button>
+  </div>
+
+  <div class="mp-vol">
+    <span class="mp-vol-ico">🔊</span>
+    <input type="range" id="mpVol" min="0" max="100" value="75" aria-label="音量">
+    <span class="mp-vol-num" id="mpVolNum">75</span>
+  </div>
+
+  <div class="mp-list-head">
+    <span>歌单 <b id="mpCount">3</b></span>
+    <button class="mp-link" id="mpFolder">打开文件夹</button>
+  </div>
+  <div class="mp-list" id="mpList"></div>
 </div>
 
 <script src="anim.js"></script>
