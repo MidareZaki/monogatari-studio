@@ -1,0 +1,288 @@
+/* ============================================================================
+   02-shell.css —— 壳层：标题栏 42 / 侧栏 184(56) / 状态栏 30 / 浮条
+   玻璃只做在壳层（侧栏、标题栏、状态栏、浮条），卡片一律不做 backdrop-filter
+   —— 这是 MangaNest 在 06-skin-final.css 里写下的性能取舍。
+   ============================================================================ */
+
+.shell {
+  position: relative; z-index: 2;
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ============================ 侧栏 ============================ */
+.rail {
+  flex: 0 0 auto;
+  width: var(--rail-w);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 10px;
+  border-right: 1px solid var(--line);
+  background: rgba(var(--glass-tint), var(--glass-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  transition: width var(--t-slow) cubic-bezier(.16, 1, .3, 1),
+              padding var(--t-slow) cubic-bezier(.16, 1, .3, 1);
+  overflow: hidden;
+}
+
+.railhead {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 2px 12px;
+  flex: none;
+}
+.brand {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: .06em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.railfold {
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+  font-size: 13px;
+}
+.railfold:hover { background: var(--hover); color: var(--text); }
+.railfold span { display: block; transition: transform var(--t-slow) cubic-bezier(.16,1,.3,1); }
+/* 收起态：56px，只留图标 */
+.shell.compact .rail { width: var(--rail-c); padding-left: 6px; padding-right: 6px; }
+.shell.compact .brand,
+.shell.compact .railfoot .mtitle,
+.shell.compact .railfoot .mstate,
+.shell.compact .todaycard .dim { display: none; }
+.shell.compact .navgroup {
+  width: 20px; height: 1px; padding: 0; margin: 12px auto 8px;
+  font-size: 0; color: transparent; background: var(--line-strong); overflow: hidden;
+}
+.shell.compact .navitem { justify-content: center; padding-left: 0; padding-right: 0; }
+.shell.compact .navitem .lbl { display: none; }
+.shell.compact .modes { flex-direction: column; gap: 4px; }
+.shell.compact .modes .mode { padding: 6px 0; font-size: 11px; }
+.shell.compact .files { display: none; }
+.shell.compact .railfold .ico { transform: rotate(180deg); }
+.shell.compact .todaycard { padding: 8px 2px; }
+.shell.compact .todaycard .tcrow { justify-content: center; font-size: 11px; }
+.shell.compact .todaycard .tcrow > span:first-child,
+.shell.compact .todaycard .tcbar { display: none; }
+.shell.compact .todaycard .tcrow b { font-size: 12px; }
+.shell.compact .musicblock { justify-content: center; padding: 8px 0; }
+.shell.compact .musicblock::before { content: "♪"; }
+
+/* 模式切换（三段 pill） */
+.modes {
+  display: flex; gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  flex: none;
+}
+.mode {
+  flex: 1;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--sub);
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+.mode:hover { color: var(--text); background: var(--hover); }
+.mode.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(122, 162, 247, .35);
+}
+
+/* 导航 */
+.nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+  padding-right: 2px;
+}
+.navgroup {
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  color: var(--sub);
+  letter-spacing: .08em;
+  flex: none;
+}
+.navitem {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+  font-size: 14px;
+  text-align: left;
+  flex: none;
+}
+.navitem:hover { background: var(--hover); color: var(--text); }
+.navitem.on { color: var(--accent); background: var(--accent-soft); }
+.navitem .ico,
+.railfold .ico {
+  width: 18px; height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .9;
+  transition: transform var(--t-slow) cubic-bezier(.16, 1, .3, 1);
+}
+
+/* 文件组：高度动画由 anim.js 驱动（0 → scrollHeight） */
+.files {
+  display: flex; flex-direction: column; gap: 2px;
+  overflow: hidden;
+  height: auto;
+}
+.navsub {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 10px 6px 32px;
+  font-size: 12.5px;
+  color: var(--sub);
+  text-align: left;
+  border-radius: var(--radius-xs);
+  white-space: nowrap; overflow: hidden;
+}
+.navsub:hover { background: var(--hover); color: var(--text); }
+.navsub .subtxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navsub .tag {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  opacity: .8;
+}
+
+/* 侧栏底部 */
+.railfoot { flex: none; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.todaycard {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--face-2);
+}
+.tcrow { display: flex; align-items: baseline; gap: 4px; font-size: 12px; color: var(--sub); }
+.tcrow b { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+.tcrow .dim { font-size: 11px; }
+.tcbar {
+  margin-top: 8px; height: 4px; border-radius: 2px;
+  background: var(--line); overflow: hidden;
+}
+.tcbar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width var(--t-mid); }
+
+.musicblock {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--face-2);
+}
+.musicblock:hover { border-color: var(--accent); background: var(--face-3); }
+.mtitle { font-size: 12.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mstate { font-size: 10.5px; color: var(--sub); }
+
+/* ============================ 主区 ============================ */
+.stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex; flex-direction: column;
+  height: 100%;
+  background: var(--face-2);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+}
+
+.titlebar {
+  flex: none;
+  height: var(--titlebar-h);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.wintitle { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winbtns { display: flex; gap: 2px; }
+.winbtn {
+  width: 30px; height: 26px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  font-size: 12px;
+  border-radius: var(--radius-xs);
+}
+.winbtn:hover { background: var(--hover); color: var(--text); }
+.winbtn.danger:hover { background: var(--danger); color: var(--bg); }
+
+/* 视图容器：绝对定位叠放，由 ANIM.switchView 控制透明度与位移 */
+.views { position: relative; flex: 1 1 auto; min-height: 0; }
+.view {
+  position: absolute; inset: 0;
+  display: none;
+  flex-direction: column;
+  min-height: 0;
+}
+.view.on { display: flex; }
+
+.statusbar {
+  flex: none;
+  height: var(--status-h);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--sub);
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) * .82));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+}
+.stmid { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.stright { font-variant-numeric: tabular-nums; }
+
+/* ============================ 暗色下的玻璃层 ============================
+   亮色主题里 --glass-tint 是白，直接叠在深背景上会变"灰白板"，白字读不清。
+   暗色下把壳层的玻璃换成深色底（MangaNest 也是这么处理的：body.dark .dock/.rail）。
+   ========================================================================= */
+body.dark .rail { background: rgba(16, 20, 26, .58); }
+body.dark .stage { background: rgba(18, 22, 28, .55); }
+body.dark .statusbar { background: rgba(16, 20, 26, .72); }
+body.dark .dock {
+  background: rgba(16, 20, 26, .94);
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), var(--shadow);
+}
+
+/* ============================ 浮条 dock ============================ */
+.dock {
+  position: fixed;
+  left: 50%; bottom: 46px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(var(--glass-tint), calc(var(--glass-alpha) * .95 + .30));
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), var(--shadow);
+}
+.dock[hidden] { display: none; }
+.docktext { font-size: 13px; color: var(--sub); margin-right: 4px; }
+.dockclose { width: 26px; height: 26px; color: var(--sub); border-radius: var(--radius-xs); }
+.dockclose:hover { background: var(--hover); color: var(--text); }

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乱崎的无职工作台 · Web 原型</title>
+<link rel="stylesheet" href="css/01-base.css">
+<link rel="stylesheet" href="css/02-shell.css">
+<link rel="stylesheet" href="css/03-modes.css">
+<link rel="stylesheet" href="css/04-anim.css">
+</head>
+<body class="dark">
+
+<!-- 内联图标 sprite（Lucide 风格，stroke 1.6 —— 与 MangaNest 的图标语言一致） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-dock" viewBox="0 0 24 24"><path d="M4 8h16M4 14h16"/><path d="M4 20h10"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+</svg>
+
+<!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
+<div id="bgLayer"></div>
+<div id="bgTint"></div>
+
+<div class="shell" id="shell">
+
+  <!-- ================= 侧栏 ================= -->
+  <aside class="rail" id="rail">
+    <div class="railhead">
+      <span class="brand">乱崎</span>
+      <button class="railfold" id="railfold" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+
+    <div class="modes" role="tablist" aria-label="模式">
+      <button class="mode on" data-mode="daily" role="tab" aria-selected="true">日常</button>
+      <button class="mode" data-mode="read"  role="tab" aria-selected="false">阅读</button>
+      <button class="mode" data-mode="serial" role="tab" aria-selected="false">连载</button>
+    </div>
+
+    <nav class="nav" id="nav">
+      <div class="navgroup"><span>工作台</span></div>
+      <button class="navitem" id="btnFiles">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span class="lbl">文件</span>
+      </button>
+      <div class="files" id="files">
+        <button class="navsub" data-open="daily"><span class="subtxt">Re：无职转生 作者：乱崎 .txt</span></button>
+        <button class="navsub" data-open="daily"><span class="subtxt">1115.txt</span></button>
+        <button class="navsub" data-open="daily"><span class="subtxt">无职转生原文.txt</span><span class="tag">参考</span></button>
+      </div>
+      <button class="navitem" data-mode="read">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span class="lbl">目录</span>
+      </button>
+      <button class="navitem">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">查找</span>
+      </button>
+      <button class="navitem">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span class="lbl">专注</span>
+      </button>
+
+      <div class="navgroup"><span>偏好</span></div>
+      <button class="navitem" id="btnTheme">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-moon"/></svg><span class="lbl">主题</span>
+      </button>
+      <button class="navitem" id="btnDock">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-dock"/></svg><span class="lbl">批量</span>
+      </button>
+    </nav>
+
+    <div class="railfoot">
+      <div class="todaycard">
+        <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim">/ 12,000 字</span></div>
+        <div class="tcbar"><i style="width:10.3%"></i></div>
+      </div>
+      <button class="musicblock">
+        <span class="mtitle">♪ 与义妹的绫濑…</span>
+        <span class="mstate">单曲循环</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ================= 主区 ================= -->
+  <main class="stage">
+
+    <header class="titlebar">
+      <span class="wintitle" id="wintitle">日常 · Re：无职转生 作者：乱崎 .txt</span>
+      <div class="winbtns">
+        <button class="winbtn" title="最小化">─</button>
+        <button class="winbtn" title="最大化">▢</button>
+        <button class="winbtn danger" title="关闭">✕</button>
+      </div>
+    </header>
+
+    <div class="views" id="views">
+
+      <!-- ---------- 日常模式 ---------- -->
+      <section class="view on" id="view-daily" data-view="daily">
+        <div class="tabs">
+          <div class="tab on">001.txt <span class="x">×</span></div>
+          <div class="tab">Re：无职转生 作者：乱崎 .txt <span class="x">×</span></div>
+          <div class="tab plus">＋</div>
+        </div>
+        <div class="editorwrap">
+          <div class="editor">
+            <p class="doc-p">第一卷 幼年期 「回溯篇」</p>
+            <p class="doc-p">序章 「在那之后的几十年」</p>
+            <p class="doc-p dim">「就算吃了败仗，人生还是得继续过下去。」</p>
+            <p class="doc-p">眼前是绘画着巨大魔法阵的房间。</p>
+            <p class="doc-p">墙壁上乱七八糟的钉了一大堆绘画着草稿的图纸，地上同样是凌乱一片。</p>
+            <p class="doc-p">我站在那魔法阵的前方，缓缓闭上眼睛。</p>
+            <p class="doc-p dim">……（编辑器区域 · 原型占位，真实版本这里放 CodeMirror）</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 阅读模式 ---------- -->
+      <section class="view" id="view-read" data-view="read">
+        <div class="cols">
+          <aside class="side">
+            <div class="sidehead">
+              <div class="ptitle">无职转生</div>
+              <div class="psub">42 章 · 18.6 万字</div>
+            </div>
+            <div class="tree" id="readTree">
+              <div class="vol">卷一 幼年期</div>
+              <button class="chap read">序章</button>
+              <button class="chap read">第一章 回溯</button>
+              <button class="chap read">第二章 莉莉雅的不安</button>
+              <div class="vol">卷二 少年期</div>
+              <button class="chap read">第一章 启程</button>
+              <button class="chap">第二章 夜行</button>
+              <div class="vol">卷三 进行中</div>
+              <button class="chap cur">第七章 启程</button>
+              <button class="chap">第八章 未命名</button>
+            </div>
+            <div class="sidefoot">
+              <button class="btn ghost">＋ 新章</button>
+              <button class="btn ghost">导出</button>
+            </div>
+          </aside>
+
+          <div class="reader">
+            <div class="readerhead">
+              <span>第三卷 · 第七章 启程</span>
+              <span class="badge">只读</span>
+            </div>
+            <article class="rtext">
+              <p>雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
+              <p>我站在队伍最后，看着远处那座还没醒来的城。</p>
+              <p>这是我第三次离开这里，前两次都以为自己不会回来。</p>
+              <p class="dim">……（阅读区 · 20pt / 行距 1.85 / 43 字宽）</p>
+            </article>
+          </div>
+
+          <aside class="gauge">
+            <div class="ring" aria-label="阅读进度 17%">
+              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:94"/></svg>
+              <span>7/42</span>
+            </div>
+            <div class="gline"><span>已读章节</span><b>7</b></div>
+            <div class="gline"><span>全书字数</span><b>18.6 万</b></div>
+            <div class="gnav">
+              <button class="btn ghost">← 上一章</button>
+              <button class="btn ghost">下一章 →</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ---------- 连载模式 ---------- -->
+      <section class="view" id="view-serial" data-view="serial">
+        <div class="cols">
+          <aside class="side">
+            <div class="sidehead">
+              <div class="ptitle">无职转生</div>
+              <div class="psub">42 章 · 18.6 万字</div>
+            </div>
+            <div class="chapbar"><i style="width:29%"></i><span>12 / 42</span></div>
+            <div class="chapters" id="serialList">
+              <button class="citem done"><span class="no">001</span><span class="ct">序章</span><span class="cw">2,140</span></button>
+              <button class="citem done"><span class="no">002</span><span class="ct">第一章 回溯</span><span class="cw">3,980</span></button>
+              <button class="citem done"><span class="no">003</span><span class="ct">第二章 莉莉雅的不安</span><span class="cw">2,760</span></button>
+              <button class="citem done"><span class="no">004</span><span class="ct">第三章 提前的准备</span><span class="cw">3,120</span></button>
+              <button class="citem cur"><span class="no">012</span><span class="ct">第七章 启程</span><span class="cw">1,820</span></button>
+              <button class="citem"><span class="no">013</span><span class="ct">第八章 未命名</span><span class="cw">0</span></button>
+              <button class="citem"><span class="no">014</span><span class="ct">第九章 未命名</span><span class="cw">0</span></button>
+            </div>
+            <div class="sidefoot">
+              <button class="btn ghost">＋ 新章</button>
+              <button class="btn ghost">导出</button>
+            </div>
+          </aside>
+
+          <div class="editorwrap">
+            <div class="editor">
+              <p class="doc-p">第三卷 · 第七章 启程</p>
+              <p class="doc-p">雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
+              <p class="doc-p">我站在队伍最后，看着远处那座还没醒来的城。</p>
+              <p class="doc-p dim">……（写作区 · 18pt / 43 字宽 / 光标在这里）</p>
+            </div>
+          </div>
+
+          <aside class="gauge">
+            <div class="ring small" aria-label="今日目标 61%">
+              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:42"/></svg>
+              <span>61%</span>
+            </div>
+            <div class="gline"><span>今日已写</span><b>1,820</b></div>
+            <div class="gline"><span>本章</span><b>1,820 / 3,000</b></div>
+            <div class="gline"><span>还差</span><b>1,180</b></div>
+            <div class="spark">
+              <i style="height:20%"></i><i style="height:45%"></i><i style="height:70%"></i>
+              <i style="height:35%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:100%"></i>
+              <em>连更 7 天</em>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+    </div>
+
+    <footer class="statusbar">
+      <span id="stLeft">1,234 字</span>
+      <span class="stmid"><i class="dot ok"></i><span id="stSave">已保存</span></span>
+      <span class="stright" id="stRight">12:34</span>
+    </footer>
+  </main>
+</div>
+
+<!-- 底部浮条（演示 dockRise） -->
+<div class="dock" id="dock" hidden>
+  <span class="docktext">已选 3 个文件</span>
+  <button class="btn ghost">合并</button>
+  <button class="btn ghost danger">删除</button>
+  <button class="dockclose" id="dockClose" aria-label="关闭">✕</button>
+</div>
+
+<script src="anim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
