@@ -220,11 +220,11 @@
     bookmarks.forEach(function (i) { list.push(i); });
     list.sort(function (a, b) { return a - b; });
     box.innerHTML = list.map(function (i) {
-      return '<button class="chap bm" data-i="' + i + '">' + (chapters[i] || "") + "</button>";
+      return '<button class="bm-item" data-i="' + i + '">' + (chapters[i] || "") + "</button>";
     }).join("");
     $("#bmBlock").hidden = list.length === 0;
     $("#btnBookmark").classList.toggle("on", bookmarks.has(chapIdx));
-    $$("#bmList .chap").forEach(function (b) {
+    $$("#bmList .bm-item").forEach(function (b) {
       b.addEventListener("click", function () {
         chapIdx = Number(b.dataset.i);
         renderChapter();

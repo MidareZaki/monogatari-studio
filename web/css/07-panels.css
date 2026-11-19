@@ -443,20 +443,36 @@ body.app-mode.dragging .titlebar { background: var(--hover); }
 #btnBookmark.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 #btnBookmark.on .bm-star { color: var(--accent); }
 
+/* 书签按钮：图标和文字都放大一点，方便一眼看清 */
+#btnBookmark { font-size: 13.5px; padding: 6px 12px; }
+#btnBookmark .ico { width: 18px; height: 18px; }
+
 .bm-block {
   flex: none;
   padding: 6px 8px 8px;
   border-bottom: 1px solid var(--line);
 }
-.bm-block .vol { padding: 4px 6px 6px; }
-#bmList { display: flex; flex-direction: column; gap: 2px; max-height: 118px; overflow-y: auto; }
-.bm-item {
-  padding: 6px 8px;
-  text-align: left;
+.bm-block .vol {
+  padding: 4px 6px 6px;
   font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: .02em;
+}
+#bmList { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow-y: auto; }
+.bm-item {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--accent);
   border-radius: var(--radius-xs);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bm-item::before {
+  content: "🔖";
+  margin-right: 6px;
+  font-size: 12px;
 }
 .bm-item:hover { background: var(--accent-soft); }
 .bm-empty { padding: 2px 8px 4px; font-size: 11.5px; line-height: 1.6; color: var(--sub); }
