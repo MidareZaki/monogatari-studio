@@ -2385,22 +2385,15 @@ def main():
         x=x,
         y=y,
         min_size=(980, 640),
-        frameless=False,                      # 用系统边框（可缩放），标题栏稍后去掉
+        frameless=not framed,
         easy_drag=False,                      # 自己实现标题栏拖动，避免干扰正文选择
         background_color="#12161c",
         js_api=Api(),
     )
     window  # noqa: B018 - 持有引用，防止被回收
 
-    # 窗口边框：shown 事件里在 GUI 线程把 FormBorderStyle 设成 None；
-    # 另起后台线程持续校正（WinForms 会在激活/缩放时把标题栏加回来）。
     try:
-        window.events.shown += lambda: _strip_caption(window)
-    except Exception as exc:
-        _boot_log("注册 shown 事件失败: %s" % exc)
-
-    try:
-        webview.start(_watch_caption, (window,), debug=bool(os.environ.get("WS_DEBUG")))
+        webview.start(debug=bool(os.environ.get("WS_DEBUG")))
     finally:
         httpd.shutdown()
     return 0
