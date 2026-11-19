@@ -2050,6 +2050,39 @@ class Api:
         self.maxed = not self.maxed
         return self.maxed
 
+    def window_rect(self):
+        """当前窗口的位置与尺寸（无边框窗口自绘缩放的起点）。"""
+        w = self._win()
+        if not w:
+            return {"ok": False, "error": "窗口不可用"}
+        try:
+            return {"ok": True, "x": w.x, "y": w.y,
+                    "width": w.width, "height": w.height}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def window_resize(self, width, height):
+        """无边框窗口的边缘拖拽缩放：四周都能拉。"""
+        w = self._win()
+        if not w:
+            return {"ok": False, "error": "窗口不可用"}
+        try:
+            w.resize(max(900, int(width)), max(600, int(height)))
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def window_move(self, x, y):
+        """拖左右/上下边缘时窗口本身也要跟着移动。"""
+        w = self._win()
+        if not w:
+            return {"ok": False, "error": "窗口不可用"}
+        try:
+            w.move(int(x), int(y))
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def close(self):
         w = self._win()
         if w:

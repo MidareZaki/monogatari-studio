@@ -183,10 +183,29 @@ body.batch-mode .cover-tags { right: 30px; }
 }
 
 /* 书卡大小滑块 */
-.cardzoom { display: inline-flex; align-items: center; }
+.cardzoom {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
 .cardzoom input[type="range"] { width: 84px; accent-color: var(--accent); }
-.rb-range { display: inline-flex; align-items: center; }
+.rb-range {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
 .rb-range input[type="range"] { width: 62px; accent-color: var(--accent); }
+/* 滑块上方的说明文字 */
+.rb-lab {
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--sub);
+  letter-spacing: .02em;
+  user-select: none;
+  white-space: nowrap;
+}
 
 .bookcard {
   display: flex; flex-direction: column; gap: 8px;
