@@ -847,13 +847,13 @@
       flashStatus("未连接本地服务，无法导入", "err");
       return;
     }
-    var total = paths.length, done = 0, ok = 0, fail = 0;
+    var total = paths.length, done = 0, ok = 0, fail = 0, firstErr = "";
     flashStatus("正在导入 0/" + total + " …", "warn");
 
     function step() {
       if (!paths.length) {
-        flashStatus("批量导入完成：" + ok + " 本成功" + (fail ? "，" + fail + " 本失败" : ""),
-                    (fail && !ok) ? "err" : "ok");
+        var tail = fail ? ("，" + fail + " 本失败" + (firstErr ? "（" + firstErr + "）" : "")) : "";
+        flashStatus("批量导入完成：" + ok + " 本成功" + tail, (fail && !ok) ? "err" : "ok");
         return window.WSAPI.library().then(function (r2) {
           if (r2 && r2.ok) {
             books = r2.books.map(mapBook);
@@ -863,9 +863,14 @@
       }
       var p = paths.shift();
       window.WSAPI.importTxt(p).then(function (r) {
-        if (r && r.ok) ok++; else fail++;
-      }).catch(function () {
+        if (r && r.ok) ok++;
+        else {
+          fail++;
+          if (!firstErr) firstErr = (r && r.error) || "导入失败";
+        }
+      }).catch(function (e) {
         fail++;
+        if (!firstErr) firstErr = e.message || "导入失败";
       }).then(function () {
         done++;
         flashStatus("正在导入 " + done + "/" + total + " …", "warn");

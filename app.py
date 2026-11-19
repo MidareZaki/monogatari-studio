@@ -547,6 +547,25 @@ def music_list():
     return d, items
 
 
+# 可导入的文本文件
+TEXT_EXTS = (".txt", ".md", ".markdown")
+
+
+def import_path_ok(path):
+    """导入用的路径校验：只读源文件，不受 ALLOW_ROOTS 限制。"""
+    try:
+        if not path or not os.path.isfile(path):
+            return False, "找不到文件：%s" % path
+        if os.path.splitext(path)[1].lower() not in TEXT_EXTS:
+            return False, "只支持导入 .txt / .md"
+        size = os.path.getsize(path)
+        if size > 64 * 1024 * 1024:
+            return False, "文件超过 64 MB（%.1f MB），请先拆分" % (size / 1048576.0)
+        return True, ""
+    except OSError as exc:
+        return False, str(exc)
+
+
 def path_allowed(path):
     """限制只能读写允许目录内的文件（跨盘比较不能直接用 commonpath）。"""
     try:
@@ -983,11 +1002,9 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": err}, 400)
             return
         path = payload.get("path") or ""
-        if not path or not os.path.isfile(path):
-            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
-            return
-        if not path_allowed(path):
-            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+        ok, msg = import_path_ok(path)
+        if not ok:
+            self._json({"ok": False, "error": msg}, 400)
             return
         try:
             text, enc, newline = read_text(path)
@@ -1592,11 +1609,9 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": err}, 400)
             return
         path = payload.get("path") or ""
-        if not path or not os.path.isfile(path):
-            self._json({"ok": False, "error": "找不到文件"}, 404)
-            return
-        if not path_allowed(path):
-            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+        ok, msg = import_path_ok(path)
+        if not ok:
+            self._json({"ok": False, "error": msg}, 400)
             return
         title = (payload.get("title") or "").strip() or \
             os.path.splitext(os.path.basename(path))[0]
