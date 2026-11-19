@@ -3011,8 +3011,9 @@
     if (!(window.WSAPI && window.WSAPI.available)) return;
     try {
       if (navigator.sendBeacon) {
+        /* 后端要求 {settings: {...}} 包装；直接发裸对象会被 400 拒绝 */
         navigator.sendBeacon("/api/settings",
-          new Blob([JSON.stringify(s)], { type: "application/json; charset=utf-8" }));
+          new Blob([JSON.stringify({ settings: s })], { type: "application/json; charset=utf-8" }));
         return;
       }
     } catch (e) { /* 退回普通请求 */ }
