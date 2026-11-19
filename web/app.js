@@ -212,7 +212,8 @@
       e.preventDefault();
       if (paged) {
         var rb = $("#readerBody");
-        rb.scrollLeft -= rb.clientWidth * 0.92;
+        var w = rb.clientWidth;
+        rb.scrollLeft = Math.max(0, Math.round((rb.scrollLeft - w) / w) * w);
       } else {
         $("#btnPrev").click();
       }
@@ -221,7 +222,8 @@
       e.preventDefault();
       if (paged) {
         var rb2 = $("#readerBody");
-        rb2.scrollLeft += rb2.clientWidth * 0.92;
+        var w2 = rb2.clientWidth;
+        rb2.scrollLeft = Math.round((rb2.scrollLeft + w2) / w2) * w2;
       } else {
         $("#btnNext").click();
       }
@@ -236,11 +238,14 @@
     var body = $("#readerBody");
     var text = $("#rtext");
     if (!body || !text) return;
+
+    /* 一屏 = 列宽 + 两侧留白；滚一屏正好落到下一列开头 */
     var w = body.clientWidth;
-    text.style.columnWidth = w + "px";
-    text.style.columnGap = "0px";
-    var pad = Math.max(26, Math.round((w - 700) / 2));
-    text.style.padding = "24px " + pad + "px";
+    var pad = Math.max(28, Math.round((w - 860) / 2));   // 正文目标宽度 860px ≈ 43 字
+    text.style.columnWidth = (w - pad * 2) + "px";
+    text.style.columnGap = pad * 2 + "px";
+    text.style.width = "auto";
+    text.style.padding = "0";
   }
 
   function setReadPaged(v) {
@@ -2420,6 +2425,15 @@
   if (window.pywebview && window.pywebview.api) {
     initShell();
   } else {
+  /* 桌面壳里 Ctrl+C 偶尔不触发原生复制：有选区时手动复制一次 */
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if ((e.key || "").toLowerCase() !== "c") return;
+    var sel = window.getSelection();
+    if (!sel || !sel.toString()) return;
+    try { document.execCommand("copy"); } catch (err) { /* 忽略 */ }
+  });
+
     window.addEventListener("pywebviewready", initShell, { once: true });
   }
 })();

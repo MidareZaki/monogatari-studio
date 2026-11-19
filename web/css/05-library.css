@@ -320,7 +320,7 @@ body.no-anim .chapterizing .spin { animation: none; }
 /* 正文：760px 居中，20pt / 行高 1.9 / 首行缩进 2 字 */
 .rtext {
   width: 100%;
-  max-width: 760px;
+  max-width: 912px;          /* 43 字宽（20px × 43 + 内边距） */
   margin: 0 auto;
   padding: 44px 26px 28px;
   font-size: 20px;
@@ -500,15 +500,15 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
 body.read-paged .reader-body {
   overflow-x: auto;
   overflow-y: hidden;
+  padding: 20px 0 0;
 }
 body.read-paged .rtext {
   max-width: none;
   width: auto;
-  height: calc(100vh - 240px);
+  height: calc(100vh - 250px);
   column-fill: auto;
-  column-gap: 0;
-  padding: 24px 60px;
-  /* 列宽由 JS 按容器实际宽度设置，保证一页正好一屏 */
+  padding: 0;
+  /* 列宽与列间距由 JS 按容器宽度算：列宽 + 间距 = 一屏宽 */
 }
 body.read-paged .chapnav { display: none; }
 
