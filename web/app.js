@@ -87,12 +87,22 @@
   });
 
   /* ---------------------------------------------------------- 侧栏折叠 */
+  var railAnimTimer = 0;
   function toggleRail() {
     shell.classList.toggle("compact");
     var folded = shell.classList.contains("compact");
     /* 音乐面板是 shell 外的固定定位元素，用 body 类同步侧栏状态 */
     document.body.classList.toggle("rail-compact", folded);
     $("#railfold").title = (folded ? "展开侧栏" : "收起侧栏") + " (Ctrl+B)";
+
+    /* 动画期间关掉毛玻璃、暂停正文分栏（见 02-shell.css 的 .rail-anim），
+       结束后移除并重新分栏，避免宽度过渡逐帧重排导致的卡顿 */
+    document.body.classList.add("rail-anim");
+    clearTimeout(railAnimTimer);
+    railAnimTimer = setTimeout(function () {
+      document.body.classList.remove("rail-anim");
+      if (typeof paginate === "function") paginate();
+    }, 240);
   }
   $("#railfold").addEventListener("click", toggleRail);
 
