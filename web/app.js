@@ -55,9 +55,29 @@
       var name = b.textContent.replace("参考", "").trim();
       var mode = b.dataset.open || "daily";
       if (mode === "read") {
-        /* 参考书：跳阅读模式（书库这一屏），不进日常标签 */
+        /* 参考书：切到阅读模式并直接打开《无职转生~到了异世界就拿出真本事~》 */
         setMode("read");
-        flashStatus("已切到阅读：" + name, "ok");
+        var tries = 0;
+        var openRef = function () {
+          var hit = null;
+          books.forEach(function (x) {
+            if (!hit && (x.title || "").indexOf("到了异世界就拿出真本事") >= 0) hit = x;
+          });
+          if (hit) {
+            openBook(hit.id);
+            flashStatus("已打开参考书：" + hit.title, "ok");
+            return;
+          }
+          /* 书库可能还在异步加载，稍等重试一次 */
+          if (!books.length && tries < 3) {
+            tries++;
+            loadLibrary();
+            setTimeout(openRef, 600);
+            return;
+          }
+          flashStatus("书库里没有《无职转生~到了异世界就拿出真本事~》，先导入", "warn");
+        };
+        openRef();
       } else {
         setMode("daily");
         addTab(name);
