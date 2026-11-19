@@ -1145,4 +1145,80 @@
 
   /* 调试钩子：压测脚本用它直接操作编辑器（不影响正常使用） */
   window.__WS_DEBUG__ = { daily: cmDaily, serial: cmSerial, CM6: window.CM6 };
+
+  /* ================================================================
+     桌面壳（pywebview）：自绘标题栏 → 最小化 / 最大化 / 关闭 / 拖动
+     浏览器里打开时这些按钮不起作用（没有 pywebview.api），保持无害。
+     ================================================================ */
+  function initShell() {
+    if (!window.pywebview || !window.pywebview.api) return;
+    document.body.classList.add("app-mode");
+
+    function api() { return window.pywebview.api; }
+
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-win]");
+      if (!b) return;
+      e.preventDefault();
+      var act = b.dataset.win;
+      if (act === "min") {
+        api().minimize();
+      } else if (act === "max") {
+        api().toggle_max().then(function (maxed) {
+          document.body.classList.toggle("winmax", !!maxed);
+        });
+      } else if (act === "close") {
+        api().close();
+      }
+    });
+
+    var bar = $("#titlebar");
+    if (!bar) return;
+
+    var drag = null;
+    var pending = null;
+    var raf = 0;
+
+    bar.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) return;
+      if (e.target.closest("[data-win]")) return;
+      api().pos().then(function (p) {
+        drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
+        document.body.classList.add("dragging");
+      });
+      e.preventDefault();
+    });
+
+    window.addEventListener("mousemove", function (e) {
+      if (!drag) return;
+      pending = { x: drag.wx + (e.screenX - drag.px), y: drag.wy + (e.screenY - drag.py) };
+      if (!raf) {
+        raf = requestAnimationFrame(function () {
+          raf = 0;
+          if (pending) api().move(pending.x, pending.y);
+          pending = null;
+        });
+      }
+    });
+
+    window.addEventListener("mouseup", function () {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove("dragging");
+    });
+
+    /* 双击标题栏 = 最大化 / 还原 */
+    bar.addEventListener("dblclick", function (e) {
+      if (e.target.closest("[data-win]")) return;
+      api().toggle_max().then(function (maxed) {
+        document.body.classList.toggle("winmax", !!maxed);
+      });
+    });
+  }
+
+  if (window.pywebview && window.pywebview.api) {
+    initShell();
+  } else {
+    window.addEventListener("pywebviewready", initShell, { once: true });
+  }
 })();

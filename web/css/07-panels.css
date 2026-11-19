@@ -383,7 +383,15 @@ body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 }
 .bt-sep { width: 1px; height: 20px; background: var(--line); margin: 0 12px; }
 
-/* ============================ 阅读书签 ============================ */
+/* ============================ 桌面壳（pywebview）适配 ============================ */
+/* 打包/壳里运行时 body 会加 .app-mode：窗口已无系统边框，页面自己撑满圆角 */
+body.app-mode .shell { border-radius: 0; }
+body.app-mode .titlebar { cursor: default; user-select: none; }
+body.app-mode .titlebar .wintitle { pointer-events: none; }
+
+/* 标题栏拖动时给一点视觉反馈 */
+body.app-mode.dragging { cursor: grabbing; }
+body.app-mode.dragging .titlebar { background: var(--hover); }
 #btnBookmark .bm-star { font-size: 14px; line-height: 1; color: var(--sub); }
 #btnBookmark.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 #btnBookmark.on .bm-star { color: var(--accent); }
