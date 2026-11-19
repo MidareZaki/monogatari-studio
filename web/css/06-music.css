@@ -24,6 +24,8 @@
 }
 .musicpanel[hidden] { display: none; }
 .musicpanel.open { opacity: 1; transform: none; }
+/* 侧栏收起时播放面板跟着左移，保持贴在侧栏右侧 */
+body.rail-compact .musicpanel { left: calc(var(--rail-c) + 14px); }
 body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 
 /* ---------- 头部 ---------- */

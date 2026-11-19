@@ -70,6 +70,8 @@
   function toggleRail() {
     shell.classList.toggle("compact");
     var folded = shell.classList.contains("compact");
+    /* 音乐面板是 shell 外的固定定位元素，用 body 类同步侧栏状态 */
+    document.body.classList.toggle("rail-compact", folded);
     $("#railfold").title = (folded ? "展开侧栏" : "收起侧栏") + " (Ctrl+B)";
   }
   $("#railfold").addEventListener("click", toggleRail);

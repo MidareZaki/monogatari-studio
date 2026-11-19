@@ -70,7 +70,12 @@
 .shell.compact .todaycard .tcrow > span:first-child,
 .shell.compact .todaycard .tcbar { display: none; }
 .shell.compact .todaycard .tcrow b { font-size: 12px; }
-.shell.compact .musicblock { justify-content: center; padding: 8px 0; }
+.shell.compact .musicblock {
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+  text-align: center;
+} 
 .shell.compact .musicblock::before { content: "♪"; }
 
 /* 模式切换（三段 pill） */
