@@ -1386,6 +1386,8 @@ class AppHandler(QuietHandler):
             i = 0
         text, title = "", ""
         if chaps:
+            if i < 0:
+                i = len(chaps) - 1          # 负数表示「最后一章」
             i = max(0, min(i, len(chaps) - 1))
             title = chaps[i]["name"]
             fp = os.path.join(d, "章节", chaps[i]["file"])
@@ -1931,6 +1933,26 @@ class Api:
         except Exception:
             return ""
         return res[0] if res else ""
+
+    def pick_files(self):
+        """原生「打开文件」对话框，允许多选（批量导入 txt）。"""
+        w = self._win()
+        if not w:
+            return []
+        try:
+            res = w.create_file_dialog(
+                webview.OPEN_DIALOG,
+                directory=os.path.dirname(MAIN_DOC),
+                allow_multiple=True,
+                file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return []
+        if not res:
+            return []
+        if isinstance(res, str):
+            return [res]
+        return list(res)
 
     def pick_save(self, default_name):
         """原生「另存为」对话框；取消返回空串。"""

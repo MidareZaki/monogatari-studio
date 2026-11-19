@@ -841,19 +841,61 @@
     });
   }
 
+  /* 批量导入：串行调用，避免 library.json 并发写 */
+  function importMany(paths) {
+    if (!window.WSAPI || !window.WSAPI.available) {
+      flashStatus("未连接本地服务，无法导入", "err");
+      return;
+    }
+    var total = paths.length, done = 0, ok = 0, fail = 0;
+    flashStatus("正在导入 0/" + total + " …", "warn");
+
+    function step() {
+      if (!paths.length) {
+        flashStatus("批量导入完成：" + ok + " 本成功" + (fail ? "，" + fail + " 本失败" : ""),
+                    (fail && !ok) ? "err" : "ok");
+        return window.WSAPI.library().then(function (r2) {
+          if (r2 && r2.ok) {
+            books = r2.books.map(mapBook);
+            renderLibrary($("#libSearch").value);
+          }
+        }).catch(function () {});
+      }
+      var p = paths.shift();
+      window.WSAPI.importTxt(p).then(function (r) {
+        if (r && r.ok) ok++; else fail++;
+      }).catch(function () {
+        fail++;
+      }).then(function () {
+        done++;
+        flashStatus("正在导入 " + done + "/" + total + " …", "warn");
+        step();
+      });
+    }
+    step();
+  }
+
   $("#btnImport").addEventListener("click", function () {
-    if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_file &&
-        window.WSAPI && window.WSAPI.available) {
-      window.pywebview.api.pick_file().then(function (p) { if (p) doImport(p); });
+    if (window.WSAPI && window.WSAPI.available &&
+        window.pywebview && window.pywebview.api && window.pywebview.api.pick_files) {
+      window.pywebview.api.pick_files().then(function (list) {
+        if (!list || !list.length) return;
+        if (list.length === 1) return doImport(list[0]);
+        importMany(list);
+      });
       return;
     }
     modal.hidden = false;
   });
 
   $("#importByPath").addEventListener("click", function () {
-    var p = ($("#importPath").value || "").trim();
-    if (!p) { flashStatus("先填一个 txt 路径", "warn"); return; }
-    doImport(p);
+    var raw = ($("#importPath").value || "").trim();
+    if (!raw) { flashStatus("先填一个 txt 路径", "warn"); return; }
+    /* 支持一次粘贴多行路径 */
+    var paths = raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    modal.hidden = true;
+    if (paths.length > 1) importMany(paths);
+    else doImport(paths[0]);
   });
   $("#importCancel").addEventListener("click", function () { modal.hidden = true; });
   modal.addEventListener("click", function (e) { if (e.target === modal) modal.hidden = true; });
@@ -2428,9 +2470,9 @@
     }
     if (!p) return;
 
-    /* 真实项目：先拉 project.json 与首章正文 */
+    /* 真实项目：先拉 project.json 与最后一章正文（-1 = 最后一章） */
     if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.project(p.dir, 0).then(function (r) {
+      window.WSAPI.project(p.dir, -1).then(function (r) {
         if (!r || !r.ok) {
           flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
           return;
@@ -2612,11 +2654,13 @@
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
-    /* 每次进入都从「目录 + 仪表都展开」开始 */
-    serialCols.classList.add("collapsed");
-    serialCols.classList.remove("gauge-off");
-    $("#btnSerialSide").classList.add("on");
-    $("#btnSerialGauge").classList.remove("on");
+    /* 进入项目默认：目录展开、仪表收起 */
+    serialCols.classList.remove("collapsed");
+    serialCols.classList.add("gauge-off");
+    $("#btnSerialSide").classList.remove("on");
+    $("#btnSerialSide").title = "收起目录 (Ctrl+[)";
+    $("#btnSerialGauge").classList.add("on");
+    $("#btnSerialGauge").title = "展开仪表 (Ctrl+])";
     $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
   }

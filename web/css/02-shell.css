@@ -296,6 +296,36 @@ body[data-mode="read"] .todaycard { display: none; }
 }
 #readerView.collapsed #btnToggleSide .ico { transform: rotate(180deg); }
 
+/* 纯图标按钮：悬停时浮出文字（data-label） */
+.iconbtn.icononly {
+  position: relative;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.iconbtn.icononly::after {
+  content: attr(data-label);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--face-3);
+  color: var(--text);
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 40;
+  transition: opacity var(--t-fast) ease-out, transform var(--t-fast) ease-out;
+}
+.iconbtn.icononly:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 /* ============================ 浮条 dock ============================ */
 .dock {
   position: fixed;
