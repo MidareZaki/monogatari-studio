@@ -148,6 +148,12 @@ def covers_dir():
     return d
 
 
+def project_cover_name(d):
+    """连载项目封面的文件名前缀（按项目目录路径取短哈希）。"""
+    h = hashlib.sha1(os.path.normcase(os.path.abspath(d)).encode("utf-8")).hexdigest()[:12]
+    return "proj-" + h
+
+
 # --------------------------------------------------------------------------- #
 # 「用写作工作台打开 txt」：启动参数接收文件；已有实例时落盘转交
 # --------------------------------------------------------------------------- #
@@ -686,6 +692,9 @@ class AppHandler(QuietHandler):
         if route == "/api/openfile":
             self._api_openfile()
             return
+        if route == "/api/project/cover":
+            self._api_project_cover()
+            return
         if route == "/api/book":
             self._api_book()
             return
@@ -754,6 +763,9 @@ class AppHandler(QuietHandler):
             return
         if route == "/api/project/import":
             self._api_project_import()
+            return
+        if route == "/api/project/cover":
+            self._api_project_cover_set()
             return
         if route == "/api/export":
             self._api_export()
@@ -1132,6 +1144,86 @@ class AppHandler(QuietHandler):
             EXTRA_ALLOWED.add(os.path.normcase(path))
         self._json({"ok": True, "path": path})
 
+    def _api_project_cover(self):
+        """返回连载项目封面图；没有就 404，前端回落到文字封面。"""
+        qs = parse_qs(urlparse(self.path).query)
+        d = (qs.get("dir") or [""])[0]
+        if not d:
+            self._json({"ok": False, "error": "缺少项目目录"}, 400)
+            return
+        try:
+            meta, _ = self._project_meta(d)
+        except Exception:
+            meta = None
+        name = (meta or {}).get("cover") or ""
+        if not name or "/" in name or "\\" in name or ".." in name:
+            self._json({"ok": False, "error": "没有封面"}, 404)
+            return
+        p = os.path.join(covers_dir(), name)
+        if not os.path.isfile(p):
+            self._json({"ok": False, "error": "没有封面"}, 404)
+            return
+        ctype = {
+            ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
+        }
+        try:
+            with open(p, "rb") as f:
+                data = f.read()
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype.get(os.path.splitext(name)[1].lower(),
+                                                   "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _api_project_cover_set(self):
+        """设置 / 清除连载项目封面：src 为空表示恢复默认文字封面。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        src = (payload.get("src") or "").strip().strip('"')
+        meta, pj = None, None
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            base = project_cover_name(d)
+            for ext in COVER_EXTS:
+                old = os.path.join(covers_dir(), base + ext)
+                if os.path.isfile(old):
+                    try:
+                        os.remove(old)
+                    except OSError:
+                        pass
+            if not src:
+                meta.pop("cover", None)
+                self._save_meta(meta, pj)
+                self._json({"ok": True, "cover": ""})
+                return
+            if not os.path.isfile(src):
+                self._json({"ok": False, "error": "找不到图片：%s" % src}, 404)
+                return
+            ext = os.path.splitext(src)[1].lower()
+            if ext not in COVER_EXTS:
+                self._json({"ok": False, "error": "只支持 jpg / png / webp / gif"}, 400)
+                return
+            dst = os.path.join(covers_dir(), base + ext)
+            shutil.copy2(src, dst)
+            meta["cover"] = os.path.basename(dst)
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "cover": meta["cover"]})
+
     def _api_cover(self):
         """返回书卡封面图片；没有就 404，前端回落到文字封面。"""
         qs = parse_qs(urlparse(self.path).query)
@@ -1233,6 +1325,7 @@ class AppHandler(QuietHandler):
                     "chapters": len(chaps),
                     "done": sum(1 for c in chaps if int(c.get("chars") or 0) > 0),
                     "chars": sum(int(c.get("chars") or 0) for c in chaps),
+                    "cover": meta.get("cover") or "",
                     "updated": meta.get("updated") or meta.get("created") or "",
                 })
         except Exception as exc:

@@ -178,6 +178,15 @@
       });
     },
 
+    /* 连载项目封面：src 为空表示恢复默认文字封面 */
+    setProjectCover: function (dir, src) {
+      return req("/api/project/cover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, src: src || "" })
+      });
+    },
+
     /* 导出：index 省略为整本；opts 可带 mode/path 表示覆盖上次导出 */
     exportBook: function (dir, index, opts) {
       var body = { dir: dir, index: index };

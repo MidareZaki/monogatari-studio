@@ -2111,7 +2111,10 @@
     return {
       id: p.dir, dir: p.dir, title: p.title, sub: "连载项目",
       ch: p.chapters, done: p.done, words: fmtWords(p.chars),
-      c1: c[0], c2: c[1], real: true
+      c1: c[0], c2: c[1], real: true,
+      cover: p.cover
+        ? "/api/project/cover?dir=" + encodeURIComponent(p.dir) + "&v=" + encodeURIComponent(p.cover)
+        : ""
     };
   }
 
@@ -2306,13 +2309,18 @@
 
   function projectCardHTML(p) {
     var pct = p.ch ? Math.round((p.done / p.ch) * 100) : 0;
-    return '<button class="bookcard" data-id="' + esc(String(p.id)) + '" aria-label="打开项目 ' + esc(p.title) + '">' +
-      '<span class="cover" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
-        '<span class="cv-top">' + esc(p.sub) + '</span>' +
+    var inner = p.cover
+      ? '<img class="cover-img" src="' + esc(p.cover) + '" alt="">' +
+        '<i class="cv-progress" style="width:' + pct + '%"></i>' +
+        '<span class="cvhover">继续写 →</span>'
+      : '<span class="cv-top">' + esc(p.sub) + '</span>' +
         '<span class="cv-title">' + esc(p.title) + '</span>' +
         '<span class="cv-meta">已写 ' + p.done + ' / ' + p.ch + ' 章</span>' +
         '<i class="cv-progress" style="width:' + pct + '%"></i>' +
-        '<span class="cvhover">继续写 →</span>' +
+        '<span class="cvhover">继续写 →</span>';
+    return '<button class="bookcard" data-id="' + esc(String(p.id)) + '" aria-label="打开项目 ' + esc(p.title) + '">' +
+      '<span class="cover' + (p.cover ? " has-img" : "") + '" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
+        inner +
       '</span>' +
       '<span class="cardmeta"><b>' + esc(p.title) + '</b>' +
         '<span>连载 ' + pct + '% · ' + p.done + '/' + p.ch + ' 章 · ' + p.words + '字</span></span>' +
@@ -2332,6 +2340,84 @@
     if (cnt) cnt.textContent = list.length + " 个";
     $$(".bookcard", serialGrid).forEach(function (el) {
       el.addEventListener("click", function () { openSerialBook(el.dataset.id); });
+    });
+  }
+
+  /* ---------- 项目卡右键：更换 / 恢复封面 ---------- */
+  var projCtx = $("#projCtx");
+  var projCtxDir = "";
+
+  function closeProjCtx() {
+    if (!projCtx) return;
+    projCtx.classList.remove("open");
+    setTimeout(function () {
+      if (!projCtx.classList.contains("open")) projCtx.hidden = true;
+    }, 140);
+  }
+
+  if (projCtx && serialGrid) {
+    serialGrid.addEventListener("contextmenu", function (e) {
+      var card = e.target.closest(".bookcard");
+      if (!card || !window.WSAPI || !window.WSAPI.available) return;
+      var hit = null;
+      projects.forEach(function (p) { if (String(p.id) === String(card.dataset.id)) hit = p; });
+      if (!hit || !hit.real) return;
+      e.preventDefault();
+      projCtxDir = hit.dir;
+      projCtx.style.left = Math.min(e.clientX, window.innerWidth - 200) + "px";
+      projCtx.style.top = Math.min(e.clientY, window.innerHeight - 130) + "px";
+      projCtx.hidden = false;
+      requestAnimationFrame(function () { projCtx.classList.add("open"); });
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!projCtx || projCtx.hidden) return;
+      if (e.target.closest && e.target.closest("#projCtx")) return;
+      closeProjCtx();
+    });
+
+    projCtx.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act]");
+      if (!b) return;
+      e.stopPropagation();
+      closeProjCtx();
+      var proj = null;
+      projects.forEach(function (p) { if (p.dir === projCtxDir) proj = p; });
+      if (!proj) return;
+      var act = b.dataset.act;
+
+      if (act === "cover") {
+        if (!(window.pywebview && window.pywebview.api && window.pywebview.api.pick_image)) {
+          flashStatus("桌面版才能选择封面图片", "warn");
+          return;
+        }
+        window.pywebview.api.pick_image().then(function (p) {
+          if (!p) return null;
+          return window.WSAPI.setProjectCover(proj.dir, p);
+        }).then(function (r) {
+          if (!r) return;
+          if (!r.ok) throw new Error(r.error || "设置封面失败");
+          proj.cover = r.cover
+            ? "/api/project/cover?dir=" + encodeURIComponent(proj.dir) + "&v=" + encodeURIComponent(r.cover)
+            : "";
+          renderSerialLibrary($("#serialSearch").value);
+          flashStatus("封面已更新", "ok");
+        }).catch(function (err) {
+          flashStatus("设置封面失败：" + err.message, "err");
+        });
+        return;
+      }
+
+      if (act === "cover-reset") {
+        window.WSAPI.setProjectCover(proj.dir, "").then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "恢复默认封面失败");
+          proj.cover = "";
+          renderSerialLibrary($("#serialSearch").value);
+          flashStatus("已恢复默认封面", "ok");
+        }).catch(function (err) {
+          flashStatus("恢复默认封面失败：" + err.message, "err");
+        });
+      }
     });
   }
 
@@ -2429,8 +2515,11 @@
   }
 
   /* ---------- 打字速度：从本次会话第一次输入开始累计 ---------- */
-  var speedChars = 0;
+  /* ---------- 打字速度：最近 60 秒滑动窗口，输入即刷新 ---------- */
+  var speedLog = [];                 /* [{ t, n }] 每次输入的净增量 */
   var speedStart = 0;
+  var SPEED_WINDOW = 60000;          /* 统计窗口：最近 60 秒 */
+  var speedPaintTimer = 0;
 
   function trackTyping(u) {
     if (loadingDoc) return;          /* 打开文件 / 切章节不算打字 */
@@ -2439,25 +2528,34 @@
       add += inserted.length - (toA - fromA);
     });
     if (add <= 0) return;
-    speedChars += add;
-    if (!speedStart) speedStart = Date.now();
+    var now = Date.now();
+    if (!speedStart) speedStart = now;
+    speedLog.push({ t: now, n: add });
+    if (speedLog.length > 800) speedLog.splice(0, speedLog.length - 800);
+    /* 打字时立即刷新（防抖 400ms），不用等定时器 */
+    clearTimeout(speedPaintTimer);
+    speedPaintTimer = setTimeout(paintSpeed, 400);
   }
 
   function paintSpeed() {
     var el = $("#gaugeSpeed");
     if (!el) return;
-    if (!speedStart || speedChars <= 0) {
-      el.textContent = "—";
+    var now = Date.now();
+    while (speedLog.length && now - speedLog[0].t > SPEED_WINDOW) speedLog.shift();
+
+    var chars = 0;
+    for (var i = 0; i < speedLog.length; i++) chars += speedLog[i].n;
+
+    if (!speedStart || !chars) {
+      el.textContent = (speedStart && now - speedStart < SPEED_WINDOW) ? "…" : "—";
       return;
     }
-    var hours = (Date.now() - speedStart) / 3600000;
-    if (hours < 0.0015) {            /* 不满 ~5 秒先别给离谱数字 */
-      el.textContent = "计算中…";
-      return;
-    }
-    el.textContent = Math.round(speedChars / hours).toLocaleString("zh-CN") + " 字/时";
+    /* 窗口内从最早一次输入算到现在；不足 1.5 秒按 1.5 秒算，避免刚敲两个字就爆表 */
+    var firstT = speedLog.length ? speedLog[0].t : now;
+    var dur = Math.max(1500, now - firstT);
+    el.textContent = Math.round(chars / dur * 3600000).toLocaleString("zh-CN") + " 字/时";
   }
-  setInterval(paintSpeed, 3000);
+  setInterval(paintSpeed, 1000);
 
   /* 程序性整篇替换（打开文件 / 切标签 / 切章节）不算打字速度 */
   var loadingDoc = false;
