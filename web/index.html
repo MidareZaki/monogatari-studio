@@ -117,12 +117,18 @@
       <!-- ---------- 日常模式 ---------- -->
       <section class="view on" id="view-daily" data-view="daily">
         <div class="tabs">
-          <div class="tab on">001.txt <span class="x">×</span></div>
-          <div class="tab">Re：无职转生 作者：乱崎 .txt <span class="x">×</span></div>
           <div class="tab plus">＋</div>
         </div>
         <div class="editorwrap">
           <div class="editor" id="dailyEditor"></div>
+          <div class="daily-empty" id="dailyEmpty">
+            <div class="de-title">还没有打开的文件</div>
+            <div class="de-actions">
+              <button class="btn accent" id="deNew">新建文件</button>
+              <button class="btn ghost" id="deOpen">打开 txt</button>
+            </div>
+            <div class="de-hint">或者点上面的「＋」新建标签，写作稿在连载项目里</div>
+          </div>
         </div>
       </section>
 

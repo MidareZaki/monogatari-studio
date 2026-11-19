@@ -133,6 +133,26 @@ def split_chapters(text, rx=None):
     return out
 
 
+def book_chapters(text):
+    """阅读模式的分章：按章切，并把卷名拆出来（卷章同行也能处理）。"""
+    raw = split_chapters(text)
+    out = []
+    cur_vol = ""
+    for c in raw:
+        vol, name = split_title_vol(c["title"])
+        if vol:
+            cur_vol = vol
+        if not name:
+            name = "卷首"
+        out.append({
+            "title": name,
+            "volume": cur_vol,
+            "start": c["start"],
+            "end": c["end"],
+        })
+    return out
+
+
 def split_volumes(text):
     """按「第X卷」切分；没有卷标题就整篇算一个无卷区。"""
     marks = list(VOLUME_RE.finditer(text))
@@ -522,9 +542,13 @@ class AppHandler(QuietHandler):
 
     # ---------- 具体接口 ----------
     def _api_doc(self):
-        path = MAIN_DOC
-        if not os.path.isfile(path):
-            self._json({"ok": False, "error": "找不到主稿：%s" % path}, 404)
+        qs = parse_qs(urlparse(self.path).query)
+        path = (qs.get("path") or [MAIN_DOC])[0]
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
+            return
+        if not path_allowed(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
             return
         try:
             text, enc, newline = read_text(path)
@@ -670,7 +694,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        chaps = split_chapters(text)
+        chaps = book_chapters(text)
         bid = book_id(path)
         lib = load_library()
         entry = {
@@ -706,7 +730,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        chaps = split_chapters(text)
+        chaps = book_chapters(text)
         try:
             i = int((qs.get("i") or ["0"])[0])
         except ValueError:
@@ -718,6 +742,7 @@ class AppHandler(QuietHandler):
             "path": path,
             "encoding": enc,
             "titles": [x["title"] for x in chaps],
+            "volumes": [x["volume"] for x in chaps],
             "index": i,
             "title": c["title"],
             "chars": count_chars(text),

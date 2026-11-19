@@ -497,15 +497,18 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
 }
 
 /* ============================ 阅读：翻页模式 / 纯净全屏 ============================ */
-body.read-paged .reader-body { overflow-x: auto; overflow-y: hidden; }
+body.read-paged .reader-body {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 body.read-paged .rtext {
   max-width: none;
   width: auto;
-  column-width: calc(100vw - 300px);
-  column-gap: 90px;
-  height: calc(100vh - 250px);
+  height: calc(100vh - 240px);
   column-fill: auto;
+  column-gap: 0;
   padding: 24px 60px;
+  /* 列宽由 JS 按容器实际宽度设置，保证一页正好一屏 */
 }
 body.read-paged .chapnav { display: none; }
 
@@ -535,3 +538,9 @@ body.pure-read .rtext { max-width: 820px; padding-top: 56px; }
 }
 .vol.vtoggle:hover { color: var(--text); }
 .vol.vtoggle .vcaret { font-size: 9px; opacity: .7; }
+
+/* 阅读区整块允许选择复制（含对话式选择） */
+.reader-body, .reader-body .rtext, .reader-body .rtext p {
+  user-select: text;
+  -webkit-user-select: text;
+}

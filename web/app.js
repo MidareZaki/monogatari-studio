@@ -231,6 +231,18 @@
   /* ---------- 阅读方式：上下滚动 / 左右翻页 + 纯净全屏 ---------- */
   var readPaged = false;
 
+  function layoutPaged() {
+    if (!document.body.classList.contains("read-paged")) return;
+    var body = $("#readerBody");
+    var text = $("#rtext");
+    if (!body || !text) return;
+    var w = body.clientWidth;
+    text.style.columnWidth = w + "px";
+    text.style.columnGap = "0px";
+    var pad = Math.max(26, Math.round((w - 700) / 2));
+    text.style.padding = "24px " + pad + "px";
+  }
+
   function setReadPaged(v) {
     readPaged = !!v;
     document.body.classList.toggle("read-paged", readPaged);
@@ -240,7 +252,10 @@
       b.title = readPaged ? "当前左右翻页（← → 翻屏），点击切成上下滚动"
                           : "当前上下滚动，点击切成左右翻页";
     }
+    layoutPaged();
   }
+
+  window.addEventListener("resize", layoutPaged);
 
   function setPureRead(v) {
     var on = !!v;
@@ -402,13 +417,23 @@
   }
 
   /* 用真实章节标题重建目录树 */
+  var chapterVols = [];
+
   function renderTree() {
     var tree = $("#readTree");
     if (!tree) return;
-    tree.innerHTML = chapters.map(function (t, i) {
-      return '<div class="chap' + (i === chapIdx ? " cur" : "") + '" data-i="' + i + '">' +
+    var html = "";
+    var lastVol = null;
+    chapters.forEach(function (t, i) {
+      var v = chapterVols[i] || "";
+      if (v !== lastVol) {
+        html += '<div class="vol">' + (v ? esc(v) : "未分卷") + "</div>";
+        lastVol = v;
+      }
+      html += '<div class="chap' + (i === chapIdx ? " cur" : "") + '" data-i="' + i + '">' +
         esc(t) + "</div>";
-    }).join("");
+    });
+    tree.innerHTML = html;
     chapEls = $$("#readTree .chap");
     chapEls.forEach(function (el) {
       el.addEventListener("click", function () {
@@ -500,6 +525,7 @@
         }
         currentBook = b;
         chapters = r.titles;
+        chapterVols = r.volumes || [];
         chapIdx = r.index;
         bookmarks = new Set((b.bookmarks || []).map(Number));
         renderTree();
@@ -1318,6 +1344,53 @@
   /* ---------- 连载底部工具栏已并入页面底部工具条（见文件末尾的 #btnFontCycle） ---------- */
 
   /* 标签页：切换 / 关闭 / 新建 */
+  /* ---------- 日常空态：没有任何标签时显示「新建 / 打开」 ---------- */
+  function updateDailyEmpty() {
+    var el = $("#dailyEmpty");
+    if (!el) return;
+    el.hidden = $$("#view-daily .tab:not(.plus)").length > 0;
+  }
+
+  function openDailyFile(path) {
+    if (!window.WSAPI || !window.WSAPI.available) {
+      flashStatus("浏览器模式不能打开本地文件", "warn");
+      return;
+    }
+    window.WSAPI.doc(path).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || "打不开");
+      if (!cmDaily) return;
+      currentDoc = d.path;
+      cmDaily.dispatch({
+        changes: { from: 0, to: cmDaily.state.doc.length, insert: d.text },
+        selection: { anchor: 0 }
+      });
+      var name = d.path.split("\\").pop();
+      addTab(name);
+      setSaveState("已打开 " + d.mtime);
+      flashStatus("已打开 " + name, "ok");
+      updateDailyEmpty();
+    }).catch(function (e) {
+      flashStatus("打不开：" + e.message, "err");
+    });
+  }
+
+  if ($("#deNew")) {
+    $("#deNew").addEventListener("click", function () {
+      var n = $$("#view-daily .tab:not(.plus)").length + 1;
+      addTab("未命名 " + n + ".txt");
+      updateDailyEmpty();
+    });
+  }
+  if ($("#deOpen")) {
+    $("#deOpen").addEventListener("click", function () {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_file) {
+        window.pywebview.api.pick_file().then(function (p) { if (p) openDailyFile(p); });
+      } else {
+        flashStatus("桌面版才能选文件；浏览器里请用阅读模式的导入", "warn");
+      }
+    });
+  }
+
   function addTab(name) {
     var tabs = $("#view-daily .tabs");
     var plus = tabs.querySelector(".tab.plus");
@@ -1328,6 +1401,7 @@
     bindTab(t);
     selectTab(t);
     setTimeout(function () { t.classList.remove("enter"); }, 260);
+    updateDailyEmpty();
   }
 
   function renameCurrentTab(name) {
@@ -1407,6 +1481,7 @@
             if (rest.length) selectTab(rest[rest.length - 1]);
             else $("#wintitle").textContent = titles.daily;
           }
+          updateDailyEmpty();
         }, 140);
         return;
       }
@@ -1458,8 +1533,7 @@
     if (k === "s") { e.preventDefault(); saveNow(); return; }
     if (k === "o") { e.preventDefault(); openFileDialog("open"); return; }
     if (k === "n") { e.preventDefault(); addTab("未命名.txt"); return; }
-    if (k === "z") { e.preventDefault(); flashStatus("已撤销", "ok"); return; }
-    if (k === "y") { e.preventDefault(); flashStatus("已重做", "ok"); }
+    /* Ctrl+Z / Ctrl+Y 交给 CodeMirror 自己处理，不在这里拦 */
   });
   /* ================================================================
      底部工具条：A 按钮循环正文字号 16 / 18 / 20 / 22
@@ -2102,6 +2176,7 @@
   });
 
   renderSerialLibrary("");
+  updateDailyEmpty();
 
   /* ================================================================
      CodeMirror 6：日常与连载的真实编辑器（M0 技术验证）

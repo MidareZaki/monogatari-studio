@@ -25,8 +25,8 @@
     },
 
     /* 读主稿：{ ok, path, name, encoding, size, mtime, chars, text } */
-    doc: function () {
-      return req("/api/doc");
+    doc: function (path) {
+      return req("/api/doc" + (path ? "?path=" + encodeURIComponent(path) : ""));
     },
 
     /* 保存：原子写 + 保存前自动备份 */
