@@ -6,11 +6,6 @@
 (function () {
   "use strict";
 
-  function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
-  }
-
   var shell = $("#shell");
   var views = {
     daily: $("#view-daily"),
@@ -30,7 +25,7 @@
     var from = views[current];
     current = name;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
-    if (typeof closePanel === "function") closePanel();   /* 切页时收起音乐面板，播放不中断 */
+    if (window.WSMusic) window.WSMusic.close();   /* 切页时收起音乐面板，播放不中断 */
     if (typeof closeFind === "function") closeFind();     /* 查找栏不跨模式残留 */
     ANIM.switchView(from, views[name]);
 
@@ -497,11 +492,6 @@
   var nextId = 5;
   var grid = $("#thumbgrid");
 
-  function fmtWords(n) {
-    if (!n) return "0";
-    return n >= 10000 ? (n / 10000).toFixed(1) + " 万" : String(n);
-  }
-
   var COVERS = [
     ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
     ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
@@ -602,12 +592,6 @@
     var marks = [];
     bookmarks.forEach(function (i) { marks.push(i); });
     window.WSAPI.progress(currentBook.path, chapIdx, 0, marks).catch(function () {});
-  }
-
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-    });
   }
 
   function cardHTML(b) {
@@ -1173,393 +1157,6 @@
     });
   }
 
-  /* ================================================================
-     音乐（原型：状态模拟，不接真实音频）
-     三处 UI 共用一份状态：侧栏音乐块、大面板（歌单）、阅读模式的悬浮球。
-     真实实现时把 playing / prog 换成 player.py 的 MCI 状态，走本地 API。
-     ================================================================ */
-  var tracks = [
-    { name: "与义妹的绫濑…", artist: "夜行", sec: 204 },
-    { name: "无职转生 OST · 旅路", artist: "OST", sec: 252 },
-    { name: "夜行", artist: "乱崎", sec: 178 }
-  ];
-  var trackIdx = 0;
-  var playing = false;
-  var modeIdx = 0;
-  var modes = ["列表", "单曲", "随机"];
-
-  /* ---------- 随机播放：洗牌袋 ----------
-     每轮把所有曲目洗一遍再依次播完，因此一轮里不会重复，
-     每轮顺序都不同；播完当前曲目时也只取袋子里的下一首，
-     不会像 Math.random 那样反复撞到同一首。 */
-  var shuffleBag = [];        /* 本轮待播的曲目下标 */
-  var switching = false;      /* 播完判断每秒都会命中，用这个防连跳 */
-
-  function rnd(n) {
-    if (n <= 1) return 0;
-    try {
-      if (window.crypto && window.crypto.getRandomValues) {
-        var buf = new Uint32Array(1);
-        window.crypto.getRandomValues(buf);
-        return buf[0] % n;
-      }
-    } catch (e) { /* 忽略，退回 Math.random */ }
-    return Math.floor(Math.random() * n);
-  }
-
-  function reshuffle() {
-    shuffleBag = [];
-    var i;
-    /* 不把当前正在播的这首放进袋子：一轮里每首只出现一次，也不会立刻重播 */
-    for (i = 0; i < tracks.length; i++) {
-      if (i !== trackIdx) shuffleBag.push(i);
-    }
-    /* Fisher-Yates */
-    for (i = shuffleBag.length - 1; i > 0; i--) {
-      var k = rnd(i + 1);
-      var tmp = shuffleBag[i];
-      shuffleBag[i] = shuffleBag[k];
-      shuffleBag[k] = tmp;
-    }
-  }
-
-  function nextShuffleIndex() {
-    if (!tracks.length) return 0;
-    if (!shuffleBag.length) reshuffle();
-    var next = shuffleBag.pop();
-    if (next == null) next = rnd(tracks.length);
-    return next;
-  }
-  var musicTimer = null;
-  var prog = 35;      /* 本章进度：百分比 */
-  var volume = 75;
-
-  /* 有 /api/music 时接管成真实播放；没有就保持演示 */
-  var musicFiles = [];
-  var musicDir = "";
-  var musicReal = false;
-  var musicPoll = 0;
-
-  /* 重扫音乐目录：面板打开、点「刷新」、从资源管理器回来后都会走这里。
-     showMsg=true 时用状态栏反馈结果（手动刷新用），自动重扫保持安静。 */
-  function loadMusic(showMsg) {
-    if (!window.WSAPI || !window.WSAPI.available) return;
-    window.WSAPI.music().then(function (r) {
-      if (!r || !r.ok) return;
-      musicDir = r.dir || "";
-      musicFiles = r.items || [];
-      musicReal = musicFiles.length > 0;
-      if (!musicReal) {
-        tracks = [];
-        trackIdx = 0;
-        prog = 0;
-        playing = false;
-        renderMusic();
-        if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
-        return;
-      }
-      var oldPath = (tracks[trackIdx] || {}).path;
-      tracks = musicFiles.map(function (f) {
-        return { name: f.name, artist: "本地", sec: 0, path: f.path };
-      });
-      var keep = -1;
-      tracks.forEach(function (t, i) { if (t.path === oldPath) keep = i; });
-      trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
-      if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
-      renderMusic();
-      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
-    }).catch(function (e) {
-      if (showMsg) flashStatus("读取音乐失败：" + e.message, "err");
-    });
-  }
-
-  function musicAction(body) {
-    if (!window.WSAPI) return Promise.resolve(null);
-    return window.WSAPI.musicControl(body);
-  }
-
-  /* 每秒轮询只刷新「状态 + 进度 + 当前项高亮」，不重建歌单。
-     歌单可能有上千首，逐秒重建 innerHTML 会持续吃 CPU 和内存。 */
-  function paintMusicProgress() {
-    var t = tracks[trackIdx];
-    if (!t) return;
-    $("#mpPlay").textContent = playing ? "" : "▶";
-    $("#mpPlay").dataset.playing = playing ? "1" : "0";
-    $("#mpCur").textContent = fmt(curSec());
-    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
-    $("#mpDur").textContent = fmt(t.sec);
-    $("#mpSub").textContent = t.artist + " · " + fmt(t.sec);
-    $("#mpTitle").textContent = t.name;
-    $("#musicTitle").textContent = "♪ " + t.name;
-    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
-    $$("#mpList .mp-item").forEach(function (el, i) {
-      el.classList.toggle("on", i === trackIdx);
-      var idxEl = el.querySelector(".mp-idx");
-      if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
-    });
-  }
-
-  function startMusicPoll() {
-    if (musicPoll) return;
-    musicPoll = setInterval(function () {
-      if (!musicReal || !window.WSAPI) return;
-      window.WSAPI.musicState().then(function (r) {
-        if (!r || !r.ok) return;
-        var st = r.state || {};
-        var t = tracks[trackIdx];
-        if (t && st.length > 0) t.sec = st.length / 1000;      /* 真实时长 */
-        playing = !!st.playing;
-        if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
-        /* 这首放完了：按循环模式接下一首 */
-        if (playing && st.length > 0 && st.position >= st.length - 300) {
-          if (switching) return;
-          switching = true;
-          setTimeout(function () { switching = false; }, 1500);
-          if (modeIdx === 1) {
-            playIdx(trackIdx);                                  /* 单曲 */
-          } else if (modeIdx === 2 && tracks.length > 1) {
-            playIdx(nextShuffleIndex());                        /* 随机（洗牌袋） */
-          } else {
-            playIdx(trackIdx + 1);                              /* 列表 */
-          }
-          return;
-        }
-        paintMusicProgress();
-      }).catch(function () {});
-    }, 1000);
-  }
-
-  function fmt(sec) {
-    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
-  }
-  function curSec() { return (prog / 100) * tracks[trackIdx].sec; }
-
-  function renderMusic() {
-    /* 目录里没有音频：明确显示空态，不再用演示曲目冒充在播放 */
-    if (!tracks.length) {
-      var dirText = musicDir || "data\\music";
-      $("#musicTitle").textContent = "♪ 没有音频";
-      $("#musicState").textContent = "音乐目录是空的";
-      $("#mpTitle").textContent = "音乐目录是空的";
-      $("#mpSub").textContent = dirText;
-      $("#mpPlay").textContent = "▶";
-      $("#mpPlay").dataset.playing = "0";
-      $("#mpMode").textContent = modes[modeIdx];
-      $("#mpDur").textContent = "00:00";
-      $("#mpCur").textContent = "00:00";
-      $("#mpSeekFill").style.width = "0%";
-      $("#mpCount").textContent = "0";
-      $("#mpList").innerHTML = '<div class="mp-empty">把 mp3 / wav / wma / mid 放进<br>' +
-        '<b>' + esc(dirText) + '</b><br>然后点「刷新」</div>';
-      return;
-    }
-
-    var t = tracks[trackIdx];
-    var durText = fmt(t.sec);
-
-    /* 侧栏音乐块 */
-    $("#musicTitle").textContent = "♪ " + t.name;
-    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
-
-    /* 大面板 */
-    $("#mpTitle").textContent = t.name;
-    $("#mpSub").textContent = t.artist + " · " + durText;
-    $("#mpPlay").textContent = playing ? "" : "▶";
-    $("#mpPlay").dataset.playing = playing ? "1" : "0";
-    $("#mpMode").textContent = modes[modeIdx];
-    $("#mpDur").textContent = durText;
-    $("#mpCur").textContent = fmt(curSec());
-    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
-    $("#mpCount").textContent = tracks.length;
-
-    /* 歌单：当前曲高亮，播放中显示 ● */
-    $("#mpList").innerHTML = tracks.map(function (x, i) {
-      return '<button class="mp-item' + (i === trackIdx ? " on" : "") + '" data-i="' + i + '">' +
-        '<span class="mp-idx">' + (i === trackIdx && playing ? "●" : String(i + 1)) + '</span>' +
-        '<span class="mp-name">' + x.name + '</span>' +
-        '<span class="mp-dur">' + fmt(x.sec) + '</span></button>';
-    }).join("");
-  }
-
-  function setPlaying(v) {
-    if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
-      return;
-    }
-    playing = !!v;
-
-    /* 真实播放：交给后端 MCI */
-    if (musicReal && window.WSAPI) {
-      if (playing) {
-        var t = tracks[trackIdx];
-        if (t && t.path && prog === 0) {
-          musicAction({ action: "play", path: t.path });
-        } else {
-          musicAction({ action: "resume" });
-        }
-        startMusicPoll();
-      } else {
-        musicAction({ action: "pause" });
-      }
-      renderMusic();
-      return;
-    }
-
-    if (playing) {
-      if (!musicTimer) {
-        musicTimer = setInterval(function () {
-          prog += 0.25;
-          if (prog >= 100) {
-            if (modeIdx === 1) {
-              prog = 0;                                     /* 单曲循环 */
-            } else if (modeIdx === 2 && tracks.length > 1) {
-              trackIdx = nextShuffleIndex();                 /* 随机（洗牌袋） */
-              prog = 0;
-            } else {
-              trackIdx = (trackIdx + 1) % tracks.length;     /* 列表 */
-              prog = 0;
-            }
-          }
-          renderMusic();
-        }, 400);
-      }
-    } else {
-      clearInterval(musicTimer);
-      musicTimer = null;
-    }
-    renderMusic();
-  }
-
-  function playIdx(i) {
-    if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
-      return;
-    }
-    trackIdx = (i + tracks.length) % tracks.length;
-    prog = 0;
-
-    if (musicReal && window.WSAPI) {
-      var t = tracks[trackIdx];
-      renderMusic();
-      musicAction({ action: "play", path: t.path }).then(function (r) {
-        if (r && r.ok) {
-          playing = true;
-          startMusicPoll();
-        } else if (r && r.error) {
-          flashStatus(r.error, "err");
-        }
-        renderMusic();
-      }).catch(function (e) {
-        flashStatus("播放失败：" + e.message, "err");
-      });
-      return;
-    }
-
-    renderMusic();
-    if (!playing) setPlaying(true);
-  }
-
-  function cycleMode() {
-    modeIdx = (modeIdx + 1) % modes.length;
-    if (modeIdx === 2) shuffleBag = [];     /* 每次切进随机模式都重新洗牌 */
-    renderMusic();
-  }
-
-  /* ---------- 大面板（侧栏音乐块展开） ---------- */
-  var panel = $("#musicPanel");
-
-  function openPanel() {
-    panel.hidden = false;
-    requestAnimationFrame(function () { panel.classList.add("open"); });
-    loadMusic(false);        /* 外部往目录里放了音频，打开面板就重扫一次 */
-  }
-  function closePanel() {
-    panel.classList.remove("open");
-    setTimeout(function () {
-      if (!panel.classList.contains("open")) panel.hidden = true;
-    }, 240);
-  }
-
-  $("#musicBlock").addEventListener("click", function () {
-    if (panel.hidden) openPanel(); else closePanel();
-  });
-  $("#mpClose").addEventListener("click", closePanel);
-
-  /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算） */
-  document.addEventListener("click", function (e) {
-    if (!panel || panel.hidden) return;
-    var t = e.target;
-    if (t && t.closest && (t.closest("#musicPanel") || t.closest("#musicBlock"))) return;
-    closePanel();
-  });
-
-  panel.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-act]");
-    if (btn) {
-      var act = btn.dataset.act;
-      if (act === "play") setPlaying(!playing);
-      else if (act === "next") playIdx(trackIdx + 1);
-      else if (act === "prev") playIdx(trackIdx - 1);
-      else if (act === "mode") cycleMode();
-      return;
-    }
-    var item = e.target.closest(".mp-item");
-    if (item) playIdx(Number(item.dataset.i));
-  });
-
-  /* 点进度条跳转（真实播放时同步 seek 到后端） */
-  $("#mpSeek").addEventListener("click", function (e) {
-    var r = this.getBoundingClientRect();
-    prog = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
-    renderMusic();
-    if (musicReal && window.WSAPI) {
-      var t = tracks[trackIdx];
-      if (t && t.sec > 0) {
-        musicAction({ action: "seek", position: Math.round((prog / 100) * t.sec * 1000) })
-          .catch(function () {});
-      }
-    }
-  });
-
-  $("#mpVol").addEventListener("input", function () {
-    volume = Number(this.value);
-    $("#mpVolNum").textContent = volume;
-    if (musicReal) musicAction({ action: "volume", volume: volume });
-  });
-
-  $("#mpFolder").addEventListener("click", function (e) {
-    e.stopPropagation();
-    if (!window.WSAPI || !window.WSAPI.openFolder) {
-      flashStatus("浏览器模式打不开资源管理器", "warn");
-      return;
-    }
-    window.WSAPI.openFolder().then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || "打不开文件夹");
-      flashStatus("已打开音乐目录，放好音频后点「刷新」", "ok");
-      /* 从资源管理器回来通常已经放了新文件，稍等一拍自动重扫 */
-      setTimeout(function () { loadMusic(true); }, 1500);
-    }).catch(function () {
-      flashStatus("打不开文件夹", "err");
-    });
-  });
-
-  var mpRefresh = $("#mpRefresh");
-  if (mpRefresh) {
-    mpRefresh.addEventListener("click", function (e) {
-      e.stopPropagation();
-      loadMusic(true);
-    });
-  }
-
-  /* ---------- 音乐面板入口（阅读模式也用同一个面板） ---------- */
-
-  renderMusic();
-
-  /* ================================================================
-     UI 补全：查找栏 / 设置抽屉 / 历史抽屉 / 章节右键菜单 / 专注模式 / 音乐胶囊
-     这一阶段只做界面与状态，不做真实读写。
-     ================================================================ */
 
   /* ---------- 查找 / 替换 ---------- */
   var findbar = $("#findbar");
@@ -1916,11 +1513,6 @@
 
   /* 状态栏反馈 */
   var stSave = $("#stSave");
-  function flashStatus(text, kind) {
-    stSave.textContent = text;
-    var dot = stSave.parentElement.querySelector(".dot");
-    if (dot) dot.className = "dot " + (kind || "ok");
-  }
   function saveNow(auto) {
     if (!auto) flashStatus("保存中…", "warn");
 
@@ -3039,51 +2631,7 @@
   });
 
   /* ---------- 通用确认弹层 ---------- */
-  function askConfirm(title, note) {
-    return new Promise(function (resolve) {
-      var box = $("#confirmPrompt");
-      if (!box) { resolve(false); return; }
-      $("#cfTitle").textContent = title;
-      $("#cfNote").textContent = note || "";
-      box.hidden = false;
-      function cleanup() {
-        box.hidden = true;
-        $("#cfOk").removeEventListener("click", onOk);
-        $("#cfCancel").removeEventListener("click", onCancel);
-      }
-      function onOk() { cleanup(); resolve(true); }
-      function onCancel() { cleanup(); resolve(false); }
-      $("#cfOk").addEventListener("click", onOk);
-      $("#cfCancel").addEventListener("click", onCancel);
-    });
-  }
-
-  /* ---------- 通用输入弹层（新建 / 重命名章节） ---------- */
-  function askText(title, value) {
-    return new Promise(function (resolve) {
-      var box = $("#textPrompt");
-      if (!box) { resolve(null); return; }
-      $("#tpTitle").textContent = title;
-      $("#tpInput").value = value || "";
-      box.hidden = false;
-      $("#tpInput").focus();
-      $("#tpInput").select();
-
-      function cleanup() {
-        box.hidden = true;
-        $("#tpOk").removeEventListener("click", onOk);
-        $("#tpCancel").removeEventListener("click", onCancel);
-      }
-      function onOk() {
-        var v = ($("#tpInput").value || "").trim();
-        cleanup();
-        resolve(v || null);
-      }
-      function onCancel() { cleanup(); resolve(null); }
-      $("#tpOk").addEventListener("click", onOk);
-      $("#tpCancel").addEventListener("click", onCancel);
-    });
-  }
+  /* ---------- 通用输入弹层（新建 / 重命名章节）：askText 见 util.js ---------- */
 
   function currentChapterTitles() {
     var out = [];
@@ -3653,7 +3201,7 @@
       loadProjects();
       loadSettings();
       loadStats();
-      loadMusic();
+      if (window.WSMusic) window.WSMusic.load();
 
       if (blank) {
         /* 日常区留空：稿子以连载项目的形式保存 */
@@ -3950,19 +3498,6 @@
      滑块：界面缩放 / 翻页时长 / 行距 / 书卡大小 / 自动保存
      值存 localStorage，重启后保留
      ================================================================ */
-  function lsGet(key, fallback) {
-    try {
-      var v = localStorage.getItem(key);
-      return v == null ? fallback : v;
-    } catch (e) {
-      return fallback;
-    }
-  }
-
-  function lsSet(key, val) {
-    try { localStorage.setItem(key, String(val)); } catch (e) { /* 忽略 */ }
-  }
-
   function bindRange(sel, labelSel, fmt, onValue, key, def) {
     var el = $(sel);
     if (!el) return;

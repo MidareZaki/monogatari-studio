@@ -87,8 +87,11 @@ PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
 # 导出目录
 EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or r"D:\aiwriting\_exports"
 
-# 音乐目录（MCI 只支持 mp3 / wav / wma / mid）
-MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi")
+# 音乐目录（MCI 只支持 mp3 / wav / wma / mid；flac / ogg 走前端 <audio> 播放）
+MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi", ".flac", ".ogg")
+
+# 这两类 MCI 播不了，交给 WebView2（Chromium）自带解码
+BROWSER_AUDIO_EXTS = (".flac", ".ogg")
 
 # 书卡自定义封面支持的图片格式
 COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
@@ -209,15 +212,77 @@ def take_open_request():
     return ""
 
 
+LIB_VERSION = 2          # library.json 的结构版本；改动结构时加 1 并写迁移
+
+
+def book_registered(path):
+    """该路径是否是书库里登记过的书。
+
+    导入允许任意位置的 txt（不在写入白名单内），所以读章节时不能只认白名单，
+    否则导入到别处的书就读不出来；但也不能完全不校验，否则等于开放任意文件读取。
+    """
+    try:
+        target = os.path.normcase(os.path.abspath(path))
+        lib = load_library()
+    except Exception:
+        return False
+    for b in lib.get("books") or []:
+        p = b.get("path") or ""
+        if p and os.path.normcase(os.path.abspath(p)) == target:
+            return True
+    return False
+
+
+def migrate_library(data):
+    """把 library.json 升级到当前版本，需要时原地写回。
+
+    v1：只有 books；「喜欢」用 favorite 布尔字段
+    v2：加顶层 v 字段；喜欢同步进 tags（favorite 保留兼容，读取时由 book_tags 合并）
+    """
+    if not isinstance(data, dict):
+        return {"v": LIB_VERSION, "books": []}
+    if not isinstance(data.get("books"), list):
+        data["books"] = []
+
+    raw = data.get("v")
+    try:
+        v = int(raw) if raw is not None else 1
+    except (TypeError, ValueError):
+        v = 1
+
+    changed = False
+    if v < 2:
+        # v1 → v2：把 favorite 迁移成「喜欢」标签
+        for b in data["books"]:
+            if not isinstance(b, dict):
+                continue
+            if b.get("favorite") and "喜欢" not in (b.get("tags") or []):
+                tags = list(b.get("tags") or [])
+                tags.insert(0, "喜欢")
+                b["tags"] = tags
+                changed = True
+        v = 2
+        changed = True
+
+    data["v"] = v
+    if changed:
+        try:
+            save_library(data)
+            _boot_log("library.json 已升级到 v%d" % v)
+        except Exception as exc:
+            _boot_log("library.json 升级写回失败: %s" % exc)
+    return {"v": v, "books": data["books"]}
+
+
 def load_library():
     try:
         with open(lib_file(), "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict) and isinstance(data.get("books"), list):
-            return data
+            return migrate_library(data)
     except Exception:
         pass
-    return {"books": []}
+    return {"v": LIB_VERSION, "books": []}
 
 
 def book_tags(b):
@@ -747,6 +812,9 @@ class AppHandler(QuietHandler):
         if route == "/api/stats":
             self._json({"ok": True, "stats": compute_stats()})
             return
+        if route == "/api/audio":
+            self._api_audio()
+            return
         if route == "/api/music":
             d, items = music_list()
             self._json({"ok": True, "dir": d, "items": items,
@@ -824,8 +892,7 @@ class AppHandler(QuietHandler):
             return
         if route == "/api/music":
             self._api_music()
-            return
-        self._json({"ok": False, "error": "未知接口"}, 404)
+            return        self._json({"ok": False, "error": "未知接口"}, 404)
 
     # ---------- 具体接口 ----------
     def _api_openfolder(self):
@@ -841,11 +908,15 @@ class AppHandler(QuietHandler):
     def _api_doc(self):
         qs = parse_qs(urlparse(self.path).query)
         path = (qs.get("path") or [MAIN_DOC])[0]
-        if not path or not os.path.isfile(path):
-            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
+        if not path:
+            self._json({"ok": False, "error": "缺少 path"}, 400)
             return
+        # 先校验白名单再看文件在不在，避免通过 404/403 的差异探测任意路径是否存在
         if not path_allowed(path):
             self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        if not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
             return
         try:
             text, enc, newline = read_text(path)
@@ -1076,6 +1147,10 @@ class AppHandler(QuietHandler):
         path = (qs.get("path") or [""])[0]
         if not path or not os.path.isfile(path):
             self._json({"ok": False, "error": "找不到文件"}, 404)
+            return
+        # 白名单内的文件，或者书库里登记过的书（导入允许任意位置）
+        if not path_allowed(path) and not book_registered(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
             return
         try:
             text, enc, _ = read_text(path)
@@ -1901,6 +1976,80 @@ class AppHandler(QuietHandler):
         self._json({"ok": True})
 
     # ---------- 音乐 ----------
+    def _api_audio(self):
+        """把音乐目录里的音频流式返回给前端 <audio>。
+
+        MCI 播不了 flac / ogg，这两类交给 WebView2（Chromium）自带的解码，
+        需要支持 Range 请求，否则 <audio> 拖进度条会失效。
+        """
+        qs = parse_qs(urlparse(self.path).query)
+        path = (qs.get("path") or [""])[0]
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到音频文件"}, 404)
+            return
+
+        root = os.path.normcase(os.path.abspath(music_dir()))
+        target = os.path.normcase(os.path.abspath(path))
+        if not target.startswith(root):
+            self._json({"ok": False, "error": "只能播放音乐目录里的文件"}, 403)
+            return
+
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in MUSIC_EXTS:
+            self._json({"ok": False, "error": "不支持的音频格式"}, 400)
+            return
+
+        ctype = {
+            ".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac",
+            ".ogg": "audio/ogg", ".wma": "audio/x-ms-wma",
+            ".mid": "audio/midi", ".midi": "audio/midi",
+        }.get(ext, "application/octet-stream")
+
+        try:
+            size = os.path.getsize(path)
+        except Exception:
+            self._json({"ok": False, "error": "读不到文件大小"}, 500)
+            return
+
+        start, end, partial = 0, size - 1, False
+        rng = self.headers.get("Range") or ""
+        m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                if m.group(2):
+                    end = min(int(m.group(2)), size - 1)
+            else:                                   # bytes=-N：取末尾 N 字节
+                start = max(0, size - int(m.group(2)))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.end_headers()
+                return
+            partial = True
+
+        length = end - start + 1
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        if partial:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                left = length
+                while left > 0:
+                    chunk = f.read(min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except Exception:
+            pass                                  # 客户端断开是常态，不吵
+
     def _api_music(self):
         payload, err = self._body()
         if err:

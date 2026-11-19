@@ -1,0 +1,489 @@
+/* ============================================================================
+   music.js —— 音乐模块（侧栏胶囊 + 大面板 + 歌单 + MCI 播放控制）
+   状态与 UI 全部自包含；对 app.js 只通过 window.WSMusic 暴露入口。
+   ============================================================================ */
+(function () {
+  "use strict";
+
+  /* ================================================================
+     音乐（原型：状态模拟，不接真实音频）
+     三处 UI 共用一份状态：侧栏音乐块、大面板（歌单）、阅读模式的悬浮球。
+     真实实现时把 playing / prog 换成 player.py 的 MCI 状态，走本地 API。
+     ================================================================ */
+  var tracks = [
+    { name: "与义妹的绫濑…", artist: "夜行", sec: 204 },
+    { name: "无职转生 OST · 旅路", artist: "OST", sec: 252 },
+    { name: "夜行", artist: "乱崎", sec: 178 }
+  ];
+  var trackIdx = 0;
+  var playing = false;
+  var modeIdx = 0;
+  var modes = ["列表", "单曲", "随机"];
+
+  /* ---------- 随机播放：洗牌袋 ----------
+     每轮把所有曲目洗一遍再依次播完，因此一轮里不会重复，
+     每轮顺序都不同；播完当前曲目时也只取袋子里的下一首，
+     不会像 Math.random 那样反复撞到同一首。 */
+  var shuffleBag = [];        /* 本轮待播的曲目下标 */
+  var switching = false;      /* 播完判断每秒都会命中，用这个防连跳 */
+
+  function rnd(n) {
+    if (n <= 1) return 0;
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint32Array(1);
+        window.crypto.getRandomValues(buf);
+        return buf[0] % n;
+      }
+    } catch (e) { /* 忽略，退回 Math.random */ }
+    return Math.floor(Math.random() * n);
+  }
+
+  function reshuffle() {
+    shuffleBag = [];
+    var i;
+    /* 不把当前正在播的这首放进袋子：一轮里每首只出现一次，也不会立刻重播 */
+    for (i = 0; i < tracks.length; i++) {
+      if (i !== trackIdx) shuffleBag.push(i);
+    }
+    /* Fisher-Yates */
+    for (i = shuffleBag.length - 1; i > 0; i--) {
+      var k = rnd(i + 1);
+      var tmp = shuffleBag[i];
+      shuffleBag[i] = shuffleBag[k];
+      shuffleBag[k] = tmp;
+    }
+  }
+
+  function nextShuffleIndex() {
+    if (!tracks.length) return 0;
+    if (!shuffleBag.length) reshuffle();
+    var next = shuffleBag.pop();
+    if (next == null) next = rnd(tracks.length);
+    return next;
+  }
+  var musicTimer = null;
+  var prog = 35;      /* 本章进度：百分比 */
+  var volume = 75;
+
+  /* 有 /api/music 时接管成真实播放；没有就保持演示 */
+  var musicFiles = [];
+  var musicDir = "";
+  var musicReal = false;
+  var musicPoll = 0;
+
+  /* 重扫音乐目录：面板打开、点「刷新」、从资源管理器回来后都会走这里。
+     showMsg=true 时用状态栏反馈结果（手动刷新用），自动重扫保持安静。 */
+  function loadMusic(showMsg) {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.music().then(function (r) {
+      if (!r || !r.ok) return;
+      musicDir = r.dir || "";
+      musicFiles = r.items || [];
+      musicReal = musicFiles.length > 0;
+      if (!musicReal) {
+        tracks = [];
+        trackIdx = 0;
+        prog = 0;
+        playing = false;
+        renderMusic();
+        if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
+        return;
+      }
+      var oldPath = (tracks[trackIdx] || {}).path;
+      tracks = musicFiles.map(function (f) {
+        return { name: f.name, artist: "本地", sec: 0, path: f.path };
+      });
+      var keep = -1;
+      tracks.forEach(function (t, i) { if (t.path === oldPath) keep = i; });
+      trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
+      if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
+      renderMusic();
+      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
+    }).catch(function (e) {
+      if (showMsg) flashStatus("读取音乐失败：" + e.message, "err");
+    });
+  }
+
+  function musicAction(body) {
+    if (!window.WSAPI) return Promise.resolve(null);
+    return window.WSAPI.musicControl(body);
+  }
+
+  /* ---------- flac / ogg：MCI 播不了，用 WebView2 自带的解码 ---------- */
+  var audio = null;              /* 惰性创建的 <audio>，只服务 flac / ogg */
+
+  function isBrowserAudio(path) {
+    return /\.(flac|ogg)$/i.test(path || "");
+  }
+
+  function ensureAudio() {
+    if (audio) return audio;
+    audio = new Audio();
+    audio.preload = "auto";
+
+    /* 进度：由 <audio> 自己推进，不依赖后端轮询 */
+    audio.addEventListener("timeupdate", function () {
+      if (!audio.duration || !isFinite(audio.duration)) return;
+      prog = Math.min(100, (audio.currentTime / audio.duration) * 100);
+      var t = tracks[trackIdx];
+      if (t) t.sec = audio.duration;
+      paintMusicProgress();
+    });
+
+    /* 放完：与 MCI 分支同一套循环规则 */
+    audio.addEventListener("ended", function () {
+      if (switching) return;
+      switching = true;
+      setTimeout(function () { switching = false; }, 800);
+      if (modeIdx === 1) {
+        playIdx(trackIdx);
+      } else if (modeIdx === 2 && tracks.length > 1) {
+        playIdx(nextShuffleIndex());
+      } else {
+        playIdx(trackIdx + 1);
+      }
+    });
+
+    audio.addEventListener("error", function () {
+      flashStatus("这个音频解不开（编码可能不受支持）", "err");
+      playing = false;
+      renderMusic();
+    });
+
+    return audio;
+  }
+
+  function stopAudio() {
+    if (!audio) return;
+    try { audio.pause(); } catch (e) { /* 忽略 */ }
+    audio.removeAttribute("src");
+    try { audio.load(); } catch (e) { /* 忽略 */ }
+  }
+
+  /* 每秒轮询只刷新「状态 + 进度 + 当前项高亮」，不重建歌单。
+     歌单可能有上千首，逐秒重建 innerHTML 会持续吃 CPU 和内存。 */
+  function paintMusicProgress() {
+    var t = tracks[trackIdx];
+    if (!t) return;
+    $("#mpPlay").textContent = playing ? "" : "▶";
+    $("#mpPlay").dataset.playing = playing ? "1" : "0";
+    $("#mpCur").textContent = fmt(curSec());
+    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
+    $("#mpDur").textContent = fmt(t.sec);
+    $("#mpSub").textContent = t.artist + " · " + fmt(t.sec);
+    $("#mpTitle").textContent = t.name;
+    $("#musicTitle").textContent = "♪ " + t.name;
+    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
+    $$("#mpList .mp-item").forEach(function (el, i) {
+      el.classList.toggle("on", i === trackIdx);
+      var idxEl = el.querySelector(".mp-idx");
+      if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
+    });
+  }
+
+  function startMusicPoll() {
+    if (musicPoll) return;
+    musicPoll = setInterval(function () {
+      if (!musicReal || !window.WSAPI) return;
+      /* flac / ogg 由 <audio> 自己推进进度，别让 MCI 的空状态把它盖掉 */
+      var cur = tracks[trackIdx];
+      if (cur && isBrowserAudio(cur.path)) return;
+      window.WSAPI.musicState().then(function (r) {
+        if (!r || !r.ok) return;
+        var st = r.state || {};
+        var t = tracks[trackIdx];
+        if (t && st.length > 0) t.sec = st.length / 1000;      /* 真实时长 */
+        playing = !!st.playing;
+        if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
+        /* 这首放完了：按循环模式接下一首 */
+        if (playing && st.length > 0 && st.position >= st.length - 300) {
+          if (switching) return;
+          switching = true;
+          setTimeout(function () { switching = false; }, 1500);
+          if (modeIdx === 1) {
+            playIdx(trackIdx);                                  /* 单曲 */
+          } else if (modeIdx === 2 && tracks.length > 1) {
+            playIdx(nextShuffleIndex());                        /* 随机（洗牌袋） */
+          } else {
+            playIdx(trackIdx + 1);                              /* 列表 */
+          }
+          return;
+        }
+        paintMusicProgress();
+      }).catch(function () {});
+    }, 1000);
+  }
+
+  function curSec() { return (prog / 100) * tracks[trackIdx].sec; }
+
+  function renderMusic() {
+    /* 目录里没有音频：明确显示空态，不再用演示曲目冒充在播放 */
+    if (!tracks.length) {
+      var dirText = musicDir || "data\\music";
+      $("#musicTitle").textContent = "♪ 没有音频";
+      $("#musicState").textContent = "音乐目录是空的";
+      $("#mpTitle").textContent = "音乐目录是空的";
+      $("#mpSub").textContent = dirText;
+      $("#mpPlay").textContent = "▶";
+      $("#mpPlay").dataset.playing = "0";
+      $("#mpMode").textContent = modes[modeIdx];
+      $("#mpDur").textContent = "00:00";
+      $("#mpCur").textContent = "00:00";
+      $("#mpSeekFill").style.width = "0%";
+      $("#mpCount").textContent = "0";
+      $("#mpList").innerHTML = '<div class="mp-empty">把 mp3 / wav / wma / mid 放进<br>' +
+        '<b>' + esc(dirText) + '</b><br>然后点「刷新」</div>';
+      return;
+    }
+
+    var t = tracks[trackIdx];
+    var durText = fmt(t.sec);
+
+    /* 侧栏音乐块 */
+    $("#musicTitle").textContent = "♪ " + t.name;
+    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
+
+    /* 大面板 */
+    $("#mpTitle").textContent = t.name;
+    $("#mpSub").textContent = t.artist + " · " + durText;
+    $("#mpPlay").textContent = playing ? "" : "▶";
+    $("#mpPlay").dataset.playing = playing ? "1" : "0";
+    $("#mpMode").textContent = modes[modeIdx];
+    $("#mpDur").textContent = durText;
+    $("#mpCur").textContent = fmt(curSec());
+    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
+    $("#mpCount").textContent = tracks.length;
+
+    /* 歌单：当前曲高亮，播放中显示 ● */
+    $("#mpList").innerHTML = tracks.map(function (x, i) {
+      return '<button class="mp-item' + (i === trackIdx ? " on" : "") + '" data-i="' + i + '">' +
+        '<span class="mp-idx">' + (i === trackIdx && playing ? "●" : String(i + 1)) + '</span>' +
+        '<span class="mp-name">' + x.name + '</span>' +
+        '<span class="mp-dur">' + fmt(x.sec) + '</span></button>';
+    }).join("");
+  }
+
+  function setPlaying(v) {
+    if (!tracks.length) {
+      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      return;
+    }
+    playing = !!v;
+
+    /* 真实播放：交给后端 MCI */
+    if (musicReal && window.WSAPI) {
+      var cur = tracks[trackIdx];
+      /* flac / ogg：直接控制 <audio> */
+      if (cur && isBrowserAudio(cur.path)) {
+        var au = ensureAudio();
+        if (playing) {
+          au.play().catch(function () {});
+        } else {
+          try { au.pause(); } catch (e) { /* 忽略 */ }
+        }
+        renderMusic();
+        return;
+      }
+      if (playing) {
+        var t = tracks[trackIdx];
+        if (t && t.path && prog === 0) {
+          musicAction({ action: "play", path: t.path });
+        } else {
+          musicAction({ action: "resume" });
+        }
+        startMusicPoll();
+      } else {
+        musicAction({ action: "pause" });
+      }
+      renderMusic();
+      return;
+    }
+
+    if (playing) {
+      if (!musicTimer) {
+        musicTimer = setInterval(function () {
+          prog += 0.25;
+          if (prog >= 100) {
+            if (modeIdx === 1) {
+              prog = 0;                                     /* 单曲循环 */
+            } else if (modeIdx === 2 && tracks.length > 1) {
+              trackIdx = nextShuffleIndex();                 /* 随机（洗牌袋） */
+              prog = 0;
+            } else {
+              trackIdx = (trackIdx + 1) % tracks.length;     /* 列表 */
+              prog = 0;
+            }
+          }
+          renderMusic();
+        }, 400);
+      }
+    } else {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+    renderMusic();
+  }
+
+  function playIdx(i) {
+    if (!tracks.length) {
+      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      return;
+    }
+    trackIdx = (i + tracks.length) % tracks.length;
+    prog = 0;
+
+    if (musicReal && window.WSAPI) {
+      var t = tracks[trackIdx];
+      renderMusic();
+
+      /* flac / ogg：MCI 播不了，交给 <audio>；先停掉 MCI 免得两个一起响 */
+      if (isBrowserAudio(t.path)) {
+        musicAction({ action: "stop" });
+        var a = ensureAudio();
+        a.volume = volume / 100;
+        a.src = "/api/audio?path=" + encodeURIComponent(t.path);
+        a.play().then(function () {
+          playing = true;
+          renderMusic();
+        }).catch(function (e) {
+          flashStatus("播放失败：" + ((e && e.message) || e), "err");
+          playing = false;
+          renderMusic();
+        });
+        return;
+      }
+
+      stopAudio();                    /* 换回 MCI 时把 audio 停掉 */
+      musicAction({ action: "play", path: t.path }).then(function (r) {
+        if (r && r.ok) {
+          playing = true;
+          startMusicPoll();
+        } else if (r && r.error) {
+          flashStatus(r.error, "err");
+        }
+        renderMusic();
+      }).catch(function (e) {
+        flashStatus("播放失败：" + e.message, "err");
+      });
+      return;
+    }
+
+    renderMusic();
+    if (!playing) setPlaying(true);
+  }
+
+  function cycleMode() {
+    modeIdx = (modeIdx + 1) % modes.length;
+    if (modeIdx === 2) shuffleBag = [];     /* 每次切进随机模式都重新洗牌 */
+    renderMusic();
+  }
+
+  /* ---------- 大面板（侧栏音乐块展开） ---------- */
+  var panel = $("#musicPanel");
+
+  function openPanel() {
+    panel.hidden = false;
+    requestAnimationFrame(function () { panel.classList.add("open"); });
+    loadMusic(false);        /* 外部往目录里放了音频，打开面板就重扫一次 */
+  }
+  function closePanel() {
+    panel.classList.remove("open");
+    setTimeout(function () {
+      if (!panel.classList.contains("open")) panel.hidden = true;
+    }, 240);
+  }
+
+  $("#musicBlock").addEventListener("click", function () {
+    if (panel.hidden) openPanel(); else closePanel();
+  });
+  $("#mpClose").addEventListener("click", closePanel);
+
+  /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算） */
+  document.addEventListener("click", function (e) {
+    if (!panel || panel.hidden) return;
+    var t = e.target;
+    if (t && t.closest && (t.closest("#musicPanel") || t.closest("#musicBlock"))) return;
+    closePanel();
+  });
+
+  panel.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (btn) {
+      var act = btn.dataset.act;
+      if (act === "play") setPlaying(!playing);
+      else if (act === "next") playIdx(trackIdx + 1);
+      else if (act === "prev") playIdx(trackIdx - 1);
+      else if (act === "mode") cycleMode();
+      return;
+    }
+    var item = e.target.closest(".mp-item");
+    if (item) playIdx(Number(item.dataset.i));
+  });
+
+  /* 点进度条跳转（真实播放时同步 seek 到后端） */
+  $("#mpSeek").addEventListener("click", function (e) {
+    var r = this.getBoundingClientRect();
+    prog = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+    renderMusic();
+    if (musicReal && window.WSAPI) {
+      var t = tracks[trackIdx];
+      /* flac / ogg：直接改 <audio> 的播放位置 */
+      if (t && isBrowserAudio(t.path) && audio && isFinite(audio.duration)) {
+        audio.currentTime = (prog / 100) * audio.duration;
+        return;
+      }
+      if (t && t.sec > 0) {
+        musicAction({ action: "seek", position: Math.round((prog / 100) * t.sec * 1000) })
+          .catch(function () {});
+      }
+    }
+  });
+
+  $("#mpVol").addEventListener("input", function () {
+    volume = Number(this.value);
+    $("#mpVolNum").textContent = volume;
+    if (audio) audio.volume = volume / 100;      /* flac / ogg 用的是 <audio> */
+    if (musicReal) musicAction({ action: "volume", volume: volume });
+  });
+
+  $("#mpFolder").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!window.WSAPI || !window.WSAPI.openFolder) {
+      flashStatus("浏览器模式打不开资源管理器", "warn");
+      return;
+    }
+    window.WSAPI.openFolder().then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "打不开文件夹");
+      flashStatus("已打开音乐目录，放好音频后点「刷新」", "ok");
+      /* 从资源管理器回来通常已经放了新文件，稍等一拍自动重扫 */
+      setTimeout(function () { loadMusic(true); }, 1500);
+    }).catch(function () {
+      flashStatus("打不开文件夹", "err");
+    });
+  });
+
+  var mpRefresh = $("#mpRefresh");
+  if (mpRefresh) {
+    mpRefresh.addEventListener("click", function (e) {
+      e.stopPropagation();
+      loadMusic(true);
+    });
+  }
+
+  /* ---------- 音乐面板入口（阅读模式也用同一个面板） ---------- */
+
+  renderMusic();
+
+  /* ================================================================
+     UI 补全：查找栏 / 设置抽屉 / 历史抽屉 / 章节右键菜单 / 专注模式 / 音乐胶囊
+     这一阶段只做界面与状态，不做真实读写。
+     ================================================================ */
+
+  /* ---------------- 对外接口 ---------------- */
+  window.WSMusic = {
+    load: function (show) { loadMusic(show); },
+    open: openPanel,
+    close: closePanel
+  };
+})();
