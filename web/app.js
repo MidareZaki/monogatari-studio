@@ -1177,6 +1177,49 @@
   var playing = false;
   var modeIdx = 0;
   var modes = ["列表", "单曲", "随机"];
+
+  /* ---------- 随机播放：洗牌袋 ----------
+     每轮把所有曲目洗一遍再依次播完，因此一轮里不会重复，
+     每轮顺序都不同；播完当前曲目时也只取袋子里的下一首，
+     不会像 Math.random 那样反复撞到同一首。 */
+  var shuffleBag = [];        /* 本轮待播的曲目下标 */
+  var switching = false;      /* 播完判断每秒都会命中，用这个防连跳 */
+
+  function rnd(n) {
+    if (n <= 1) return 0;
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint32Array(1);
+        window.crypto.getRandomValues(buf);
+        return buf[0] % n;
+      }
+    } catch (e) { /* 忽略，退回 Math.random */ }
+    return Math.floor(Math.random() * n);
+  }
+
+  function reshuffle() {
+    shuffleBag = [];
+    var i;
+    /* 不把当前正在播的这首放进袋子：一轮里每首只出现一次，也不会立刻重播 */
+    for (i = 0; i < tracks.length; i++) {
+      if (i !== trackIdx) shuffleBag.push(i);
+    }
+    /* Fisher-Yates */
+    for (i = shuffleBag.length - 1; i > 0; i--) {
+      var k = rnd(i + 1);
+      var tmp = shuffleBag[i];
+      shuffleBag[i] = shuffleBag[k];
+      shuffleBag[k] = tmp;
+    }
+  }
+
+  function nextShuffleIndex() {
+    if (!tracks.length) return 0;
+    if (!shuffleBag.length) reshuffle();
+    var next = shuffleBag.pop();
+    if (next == null) next = rnd(tracks.length);
+    return next;
+  }
   var musicTimer = null;
   var prog = 35;      /* 本章进度：百分比 */
   var volume = 75;
@@ -1259,10 +1302,13 @@
         if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
         /* 这首放完了：按循环模式接下一首 */
         if (playing && st.length > 0 && st.position >= st.length - 300) {
+          if (switching) return;
+          switching = true;
+          setTimeout(function () { switching = false; }, 1500);
           if (modeIdx === 1) {
             playIdx(trackIdx);                                  /* 单曲 */
           } else if (modeIdx === 2 && tracks.length > 1) {
-            playIdx(Math.floor(Math.random() * tracks.length)); /* 随机 */
+            playIdx(nextShuffleIndex());                        /* 随机（洗牌袋） */
           } else {
             playIdx(trackIdx + 1);                              /* 列表 */
           }
@@ -1357,8 +1403,11 @@
           if (prog >= 100) {
             if (modeIdx === 1) {
               prog = 0;                                     /* 单曲循环 */
+            } else if (modeIdx === 2 && tracks.length > 1) {
+              trackIdx = nextShuffleIndex();                 /* 随机（洗牌袋） */
+              prog = 0;
             } else {
-              trackIdx = (trackIdx + 1) % tracks.length;    /* 列表 / 随机（原型同列表） */
+              trackIdx = (trackIdx + 1) % tracks.length;     /* 列表 */
               prog = 0;
             }
           }
@@ -1403,6 +1452,7 @@
 
   function cycleMode() {
     modeIdx = (modeIdx + 1) % modes.length;
+    if (modeIdx === 2) shuffleBag = [];     /* 每次切进随机模式都重新洗牌 */
     renderMusic();
   }
 
@@ -1665,11 +1715,23 @@
     $("#setFontSizeVal").textContent = v;
     $$(".editor").forEach(function (e) { e.style.fontSize = v + "px"; });
   });
-  $("#setLineWidth").addEventListener("input", function () {
-    var v = this.value;
-    $("#setLineWidthVal").textContent = v;
-    $$(".editor").forEach(function (e) { e.style.maxWidth = (v * 18) + "px"; });
-  });
+  /* 每行字数：设置抽屉与阅读器顶栏共用同一个值 */
+  function applyReadWidth(chars) {
+    chars = Math.max(28, Math.min(72, Number(chars) || 43));
+    document.documentElement.style.setProperty("--read-width", Math.round(chars * 20 + 52) + "px");
+    $$(".editor").forEach(function (e) { e.style.maxWidth = (chars * 18) + "px"; });
+    if ($("#setLineWidth")) {
+      $("#setLineWidth").value = chars;
+      $("#setLineWidthVal").textContent = chars;
+    }
+    if ($("#readLineWidth")) $("#readLineWidth").value = chars;
+    try { localStorage.setItem("ws.lineWidth", String(chars)); } catch (e) { /* 忽略 */ }
+    requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
+  }
+  $("#setLineWidth").addEventListener("input", function () { applyReadWidth(this.value); });
+  if ($("#readLineWidth")) {
+    $("#readLineWidth").addEventListener("input", function () { applyReadWidth(this.value); });
+  }
 
   /* 设置：阅读底色（与阅读器顶部三档联动） */
   $$("#segReadBg .seg-btn").forEach(function (b) {
@@ -3280,6 +3342,7 @@
       lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
       libCardSize: Number(($("#libCardSize") || {}).value) || 150,
       serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
+      railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       savedAt: new Date().toISOString()
     };
   }
@@ -3295,13 +3358,7 @@
         $("#setFontSizeVal").textContent = s.fontSize;
       }
     }
-    if (s.lineWidth) {
-      $$(".editor").forEach(function (e) { e.style.maxWidth = (s.lineWidth * 18) + "px"; });
-      if ($("#setLineWidth")) {
-        $("#setLineWidth").value = s.lineWidth;
-        $("#setLineWidthVal").textContent = s.lineWidth;
-      }
-    }
+    if (s.lineWidth) applyReadWidth(s.lineWidth);
     if (s.readBg && $("#readerView")) $("#readerView").dataset.bg = s.readBg;
 
     /* 滑块类设置：退出后按上次的值恢复 */
@@ -3330,6 +3387,13 @@
     if (s.serialCardSize && $("#serialGrid")) {
       $("#serialGrid").style.setProperty("--card-min", s.serialCardSize + "px");
       if ($("#serialCardSize")) $("#serialCardSize").value = s.serialCardSize;
+    }
+    if (s.railWidth) {
+      document.documentElement.style.setProperty("--rail-w", s.railWidth + "px");
+      if ($("#setRailWidth")) {
+        $("#setRailWidth").value = s.railWidth;
+        $("#setRailWidthVal").textContent = s.railWidth + "px";
+      }
     }
 
     if (s.autosaveMs) {
@@ -3937,5 +4001,13 @@
   /* 自动保存间隔 */
   bindRange("#setAutoSave", "#setAutoSaveVal", function (v) { return v + "s"; },
     function (v) { AUTOSAVE_MS = Math.max(5, v) * 1000; }, "ws.autosaveSec", 30);
+
+  /* 侧栏宽度（收起态仍用 --rail-c） */
+  bindRange("#setRailWidth", "#setRailWidthVal", function (v) { return v + "px"; },
+    function (v) { document.documentElement.style.setProperty("--rail-w", v + "px"); },
+    "ws.railWidth", 184);
+
+  /* 每行字数：启动时按上次的值恢复（设置与阅读器顶栏共用） */
+  applyReadWidth(lsGet("ws.lineWidth", 43));
 
 })();

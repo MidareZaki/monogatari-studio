@@ -186,7 +186,7 @@ body.batch-mode .cover-tags { right: 30px; }
 .cardzoom { display: inline-flex; align-items: center; }
 .cardzoom input[type="range"] { width: 84px; accent-color: var(--accent); }
 .rb-range { display: inline-flex; align-items: center; }
-.rb-range input[type="range"] { width: 70px; accent-color: var(--accent); }
+.rb-range input[type="range"] { width: 62px; accent-color: var(--accent); }
 
 .bookcard {
   display: flex; flex-direction: column; gap: 8px;
@@ -481,7 +481,7 @@ body.no-anim .chapterizing .spin { animation: none; }
 /* 正文：760px 居中，20pt / 行高 1.9 / 首行缩进 2 字 */
 .rtext {
   width: 100%;
-  max-width: 912px;          /* 43 字宽（20px × 43 + 内边距） */
+  max-width: var(--read-width, 912px);   /* 每行字数滑块控制（默认 43 字） */
   margin: 0 auto;
   padding: 44px 26px 28px;
   font-size: 20px;
