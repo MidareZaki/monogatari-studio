@@ -169,6 +169,8 @@
             <button class="btn ghost iconbtn" id="btnFindRead" title="查找 (Ctrl+F)">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>查找</span>
             </button>
+            <button class="btn ghost iconbtn" id="btnPrevChap" title="上一章">‹</button>
+            <button class="btn ghost iconbtn" id="btnNextChap" title="下一章">›</button>
             <button class="btn ghost iconbtn" id="btnReadMode" title="切换滚动 / 翻页">滚动</button>
             <button class="btn ghost iconbtn" id="btnPure" title="全屏纯净阅读 (F11)">全屏</button>
             <span class="rb-name" id="rbName">无职转生</span>
@@ -532,6 +534,16 @@
 </div>
 
 <!-- ============ 文件菜单（编辑器工具栏的「文件」） ============ -->
+<div class="ctxmenu" id="exportMenu" hidden>
+  <button data-act="book">导出整本</button>
+  <button data-act="chapter">导出当前章</button>
+</div>
+
+<div class="ctxmenu" id="readCtx" hidden>
+  <button data-act="copy">复制选中</button>
+  <button data-act="all">全选本章</button>
+</div>
+
 <div class="ctxmenu" id="fileMenu" hidden>
   <button data-act="new">新建文件<span class="kbd">Ctrl+N</span></button>
   <button data-act="open">打开…<span class="kbd">Ctrl+O</span></button>

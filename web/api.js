@@ -163,6 +163,14 @@
       return req("/api/music/state");
     },
 
+    openFolder: function () {
+      return req("/api/openfolder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: "{}"
+      });
+    },
+
     musicControl: function (body) {
       return req("/api/music", {
         method: "POST",

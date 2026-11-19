@@ -906,7 +906,14 @@
   });
 
   $("#mpFolder").addEventListener("click", function () {
-    ANIM.dockIn($("#dock"));      /* 原型：用浮条代替"打开文件夹" */
+    if (window.WSAPI && window.WSAPI.openFolder) {
+      window.WSAPI.openFolder().then(function (r) {
+        if (r && r.ok) flashStatus("已打开音乐文件夹：" + r.dir, "ok");
+        else flashStatus("打不开文件夹", "err");
+      }).catch(function () { flashStatus("打不开文件夹", "err"); });
+    } else {
+      flashStatus("浏览器模式打不开资源管理器", "warn");
+    }
   });
 
   /* ---------- 音乐面板入口（阅读模式也用同一个面板） ---------- */
@@ -1214,7 +1221,8 @@
     var r = (anchor || $("#btnFileMenu")).getBoundingClientRect();
     fileMenu.hidden = false;
     fileMenu.style.left = Math.min(r.left, window.innerWidth - 210) + "px";
-    fileMenu.style.top = (r.bottom + 6) + "px";
+    fileMenu.style.top = "auto";
+    fileMenu.style.bottom = (window.innerHeight - r.top + 6) + "px";
     requestAnimationFrame(function () { fileMenu.classList.add("open"); });
     fileMenuOpen = true;
   }
@@ -1900,8 +1908,9 @@
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
     /* 每次进入都从「目录 + 仪表都展开」开始 */
-    serialCols.classList.remove("collapsed", "gauge-off");
-    $("#btnSerialSide").classList.remove("on");
+    serialCols.classList.add("collapsed");
+    serialCols.classList.remove("gauge-off");
+    $("#btnSerialSide").classList.add("on");
     $("#btnSerialGauge").classList.remove("on");
     $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
@@ -2023,17 +2032,38 @@
     });
   });
 
-  $("#btnExportChapter").addEventListener("click", function () {
+  var exportMenu = $("#exportMenu");
+
+  $("#btnExportChapter").addEventListener("click", function (e) {
     if (!serialProject || !serialProject.dir) {
       flashStatus("先进一个项目", "warn");
       return;
     }
-    window.WSAPI.exportBook(serialProject.dir).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-      flashStatus("已导出整本：" + r.path + " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
-    }).catch(function (e) {
-      flashStatus("导出失败：" + e.message, "err");
-    });
+    var r = e.currentTarget.getBoundingClientRect();
+    exportMenu.style.left = Math.min(r.left, window.innerWidth - 190) + "px";
+    exportMenu.style.top = "auto";
+    exportMenu.style.bottom = (window.innerHeight - r.top + 6) + "px";
+    exportMenu.hidden = false;
+  });
+
+  document.addEventListener("click", function () {
+    if (exportMenu) exportMenu.hidden = true;
+  });
+
+  exportMenu.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    e.stopPropagation();
+    exportMenu.hidden = true;
+    if (!serialProject || !serialProject.dir) return;
+    var wantChapter = b.dataset.act === "chapter";
+    window.WSAPI.exportBook(serialProject.dir, wantChapter ? serialChapter : undefined)
+      .then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
+        flashStatus((wantChapter ? "已导出本章：" : "已导出整本：") + r.path, "ok");
+      }).catch(function (err) {
+        flashStatus("导出失败：" + err.message, "err");
+      });
   });
 
   /* ---------- 章节右键菜单：重命名 / 删除到回收 / 导出本章 ---------- */
@@ -2470,4 +2500,45 @@
 
     window.addEventListener("pywebviewready", initShell, { once: true });
   }
+  /* ---------- 阅读：一键上/下一章 + 右键复制 ---------- */
+  if ($("#btnPrevChap")) {
+    $("#btnPrevChap").addEventListener("click", function () { $("#btnPrev").click(); });
+  }
+  if ($("#btnNextChap")) {
+    $("#btnNextChap").addEventListener("click", function () { $("#btnNext").click(); });
+  }
+
+  var readCtx = $("#readCtx");
+  if (readCtx) {
+    $("#readerBody").addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      readCtx.style.left = Math.min(e.clientX, window.innerWidth - 170) + "px";
+      readCtx.style.top = Math.min(e.clientY, window.innerHeight - 120) + "px";
+      readCtx.hidden = false;
+    });
+    document.addEventListener("click", function () { readCtx.hidden = true; });
+    readCtx.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act]");
+      if (!b) return;
+      e.stopPropagation();
+      readCtx.hidden = true;
+      var sel = window.getSelection();
+      if (b.dataset.act === "copy") {
+        var txt = sel ? sel.toString() : "";
+        if (!txt) { flashStatus("先选中要复制的文字", "warn"); return; }
+        try {
+          document.execCommand("copy");
+          flashStatus("已复制 " + txt.length + " 字", "ok");
+        } catch (err) {
+          flashStatus("复制失败", "err");
+        }
+      } else if (b.dataset.act === "all") {
+        var range = document.createRange();
+        range.selectNodeContents($("#rtext"));
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    });
+  }
+
 })();

@@ -517,6 +517,9 @@ class AppHandler(QuietHandler):
         if route == "/api/export":
             self._api_export()
             return
+        if route == "/api/openfolder":
+            self._api_openfolder()
+            return
         if route == "/api/settings":
             self._api_settings_set()
             return
