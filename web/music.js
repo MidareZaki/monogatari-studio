@@ -66,6 +66,48 @@
   var prog = 35;      /* 本章进度：百分比 */
   var volume = 75;
 
+  /* ---------------- 记住上次听到哪一首、用什么循环模式、多大音量 ----------------
+     只存在 localStorage（纯界面偏好），不占用 settings.json。 */
+  var MUSIC_STATE_KEY = "ws.musicState";
+
+  function saveMusicState() {
+    var t = tracks[trackIdx];
+    try {
+      lsSet(MUSIC_STATE_KEY, JSON.stringify({
+        path: t ? t.path : "",
+        mode: modeIdx,
+        volume: volume
+      }));
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function loadMusicState() {
+    try {
+      var raw = lsGet(MUSIC_STATE_KEY, "");
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      return (s && typeof s === "object") ? s : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* 启动先恢复「模式 / 音量」，曲目要等歌单拉回来才能定位 */
+  (function restoreMusicPrefs() {
+    var s = loadMusicState();
+    if (!s) return;
+    if (typeof s.mode === "number" && s.mode >= 0 && s.mode < modes.length) {
+      modeIdx = s.mode;
+    }
+    if (typeof s.volume === "number" && isFinite(s.volume)) {
+      volume = Math.max(0, Math.min(100, Math.round(s.volume)));
+    }
+    var vEl = document.querySelector("#mpVol");
+    if (vEl) vEl.value = volume;
+    var nEl = document.querySelector("#mpVolNum");
+    if (nEl) nEl.textContent = volume;
+  })();
+
   /* 有 /api/music 时接管成真实播放；没有就保持演示 */
   var musicFiles = [];
   var musicDir = "";
@@ -91,6 +133,11 @@
         return;
       }
       var oldPath = (tracks[trackIdx] || {}).path;
+      /* 新开一轮（内存里还没选过曲）时，接着上次听的那一首 */
+      if (!oldPath) {
+        var saved = loadMusicState();
+        if (saved && saved.path) oldPath = saved.path;
+      }
       tracks = musicFiles.map(function (f) {
         return { name: f.name, artist: "本地", sec: 0, path: f.path };
       });
@@ -332,6 +379,7 @@
     }
     trackIdx = (i + tracks.length) % tracks.length;
     prog = 0;
+    saveMusicState();          /* 记住这次选的是哪首 */
 
     if (musicReal && window.WSAPI) {
       var t = tracks[trackIdx];
@@ -376,6 +424,7 @@
   function cycleMode() {
     modeIdx = (modeIdx + 1) % modes.length;
     if (modeIdx === 2) shuffleBag = [];     /* 每次切进随机模式都重新洗牌 */
+    saveMusicState();
     renderMusic();
   }
 
@@ -445,6 +494,7 @@
     $("#mpVolNum").textContent = volume;
     if (audio) audio.volume = volume / 100;      /* flac / ogg 用的是 <audio> */
     if (musicReal) musicAction({ action: "volume", volume: volume });
+    saveMusicState();
   });
 
   $("#mpFolder").addEventListener("click", function (e) {
