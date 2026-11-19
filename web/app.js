@@ -1341,8 +1341,12 @@
     violet: { name: "墨紫", dark: true },
     teal: { name: "深青", dark: true },
     slate: { name: "石墨", dark: true },
+    mist: { name: "雾灰", dark: true },
+    sage: { name: "青灰", dark: true },
+    dusk: { name: "暮紫", dark: true },
     light: { name: "亮白", dark: false },
-    paper: { name: "米黄", dark: false }
+    paper: { name: "米黄", dark: false },
+    parchment: { name: "羊皮", dark: false }
   };
 
   function applyTheme(name) {
