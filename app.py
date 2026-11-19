@@ -251,6 +251,72 @@ def compute_stats():
 
 
 # --------------------------------------------------------------------------- #
+# 剪贴板：WebView2 里 document.execCommand("paste") 基本被禁，右键菜单走这里
+# --------------------------------------------------------------------------- #
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+
+
+def _clip_handles():
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+    kernel32.GlobalAlloc.restype = ctypes.c_void_p
+    kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    return user32, kernel32
+
+
+def _clipboard_get():
+    try:
+        user32, kernel32 = _clip_handles()
+        if not user32.OpenClipboard(None):
+            return ""
+        try:
+            h = user32.GetClipboardData(CF_UNICODETEXT)
+            if not h:
+                return ""
+            p = kernel32.GlobalLock(h)
+            if not p:
+                return ""
+            try:
+                return ctypes.wstring_at(p)
+            finally:
+                kernel32.GlobalUnlock(h)
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return ""
+
+
+def _clipboard_set(text):
+    try:
+        user32, kernel32 = _clip_handles()
+        data = (text or "").encode("utf-16-le") + b"\x00\x00"
+        if not user32.OpenClipboard(None):
+            return False
+        try:
+            user32.EmptyClipboard()
+            h = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not h:
+                return False
+            p = kernel32.GlobalLock(h)
+            if not p:
+                return False
+            ctypes.memmove(p, data, len(data))
+            kernel32.GlobalUnlock(h)
+            return bool(user32.SetClipboardData(CF_UNICODETEXT, h))
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return False
+
+
+# --------------------------------------------------------------------------- #
 # 音乐：用 Windows MCI 播放本地音频（无额外依赖）
 # --------------------------------------------------------------------------- #
 def music_dir():
@@ -1592,6 +1658,14 @@ class Api:
         if not res:
             return ""
         return res if isinstance(res, str) else res[0]
+
+    def clipboard_get(self):
+        """读系统剪贴板（右键「粘贴」用）。"""
+        return _clipboard_get()
+
+    def clipboard_set(self, text):
+        """写系统剪贴板（右键「复制 / 剪切」用）。"""
+        return _clipboard_set(text)
 
     def pos(self):
         w = self._win()

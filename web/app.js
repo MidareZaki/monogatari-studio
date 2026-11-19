@@ -1437,6 +1437,13 @@
 
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
 
+    /* 新建的空白标签还没有对应文件：直接提示另存为，别把内容写进别的稿子 */
+    if (window.WSAPI && window.WSAPI.available && !currentDoc) {
+      setSaveState("未保存");
+      if (!auto) flashStatus("这个标签还没有文件，请用「文件 → 另存为」", "warn");
+      return;
+    }
+
     /* 有本地服务就写回真实文件（原子写 + 自动备份） */
     if (window.WSAPI && window.WSAPI.available && currentDoc) {
       window.WSAPI.save(currentDoc, text).then(function (r) {
@@ -1517,6 +1524,8 @@
     window.WSAPI.saveas(path, text).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "另存失败");
       currentDoc = r.path;
+      var curTab = $("#view-daily .tab.on");
+      if (curTab) { curTab.__path = r.path; curTab.__doc = text; }
       renameCurrentTab(r.name);
       dirty = false;
       clearAutosave();
@@ -1619,7 +1628,7 @@
         selection: { anchor: 0 }
       });
       var name = d.path.split("\\").pop();
-      addTab(name);
+      addTab(name, undefined, d.path);
       setSaveState("已打开 " + d.mtime);
       flashStatus("已打开 " + name, "ok");
       updateDailyEmpty();
@@ -1631,7 +1640,7 @@
   if ($("#deNew")) {
     $("#deNew").addEventListener("click", function () {
       var n = $$("#view-daily .tab:not(.plus)").length + 1;
-      addTab("未命名 " + n + ".txt");
+      addTab("未命名 " + n + ".txt", "");
       updateDailyEmpty();
     });
   }
@@ -1645,17 +1654,23 @@
     });
   }
 
-  function addTab(name) {
+  function addTab(name, initialText, path) {
     var tabs = $("#view-daily .tabs");
     var plus = tabs.querySelector(".tab.plus");
     var t = document.createElement("div");
     t.className = "tab enter";
     t.innerHTML = name + ' <span class="x">×</span>';
+    /* 每个标签各自记一份正文与文件路径；initialText 省略时取当前编辑器内容 */
+    t.__doc = (initialText === undefined)
+      ? (cmDaily ? cmDaily.state.doc.toString() : "")
+      : String(initialText);
+    t.__path = path || "";
     tabs.insertBefore(t, plus);
     bindTab(t);
     selectTab(t);
     setTimeout(function () { t.classList.remove("enter"); }, 260);
     updateDailyEmpty();
+    return t;
   }
 
   function renameCurrentTab(name) {
@@ -1664,9 +1679,33 @@
   }
 
   function selectTab(t) {
+    /* 切走之前先把当前编辑器里的内容记回上一个标签 */
+    var prev = null;
+    $$("#view-daily .tab").forEach(function (x) {
+      if (x.classList.contains("on")) prev = x;
+    });
+    if (prev && prev !== t && cmDaily && prev.__doc !== undefined) {
+      prev.__doc = cmDaily.state.doc.toString();
+      prev.__path = currentDoc || prev.__path || "";
+    }
+
     $$("#view-daily .tab").forEach(function (x) { x.classList.remove("on"); });
     t.classList.add("on");
     $("#wintitle").textContent = "日常 · " + t.textContent.replace("×", "").trim();
+
+    /* 载入这个标签自己的正文与文件路径 */
+    if (cmDaily && t.__doc !== undefined) {
+      if (cmDaily.state.doc.toString() !== t.__doc) {
+        cmDaily.dispatch({
+          changes: { from: 0, to: cmDaily.state.doc.length, insert: t.__doc }
+        });
+        dirty = false;
+        clearAutosave();
+      }
+      currentDoc = t.__path || "";
+      cmDaily.focus();
+      paintWordCount();
+    }
 
     /* 切换标签时正文轻微淡入，跟 Qt 版一样有“换页”的感觉 */
     var ed = $("#view-daily .editor");
@@ -1733,7 +1772,10 @@
           var rest = $$("#view-daily .tab:not(.plus)");
           if (wasOn) {
             if (rest.length) selectTab(rest[rest.length - 1]);
-            else $("#wintitle").textContent = titles.daily;
+            else {
+              $("#wintitle").textContent = titles.daily;
+              currentDoc = "";        /* 没有标签了，别让保存写回上一份文件 */
+            }
           }
           updateDailyEmpty();
         }, 140);
@@ -1747,8 +1789,8 @@
       /* 加号：新建一个空白标签页 */
       t.addEventListener("click", function () {
         var n = $$("#view-daily .tab:not(.plus)").length + 1;
-        addTab("未命名 " + n + ".txt");
-        flashStatus("新建文件", "ok");
+        addTab("未命名 " + n + ".txt", "");
+        flashStatus("新建空白文件", "ok");
       });
       return;
     }
@@ -2767,6 +2809,7 @@
       dirty = false;
       clearAutosave();
       $("#wintitle").textContent = "日常 · " + shortName(d.path);
+      addTab(shortName(d.path), undefined, d.path);
       setSaveState("已加载 " + d.mtime);
       flashStatus(
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
@@ -2874,6 +2917,130 @@
   }
   if ($("#btnNextChap")) {
     $("#btnNextChap").addEventListener("click", function () { $("#btnNext").click(); });
+  }
+
+  /* ---------- 编辑区右键菜单：剪切 / 复制 / 粘贴 / 全选 ---------- */
+  var editCtx = $("#editCtx");
+  var editSel = { from: 0, to: 0, text: "" };
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writeClipboard(text) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.clipboard_set) {
+      return window.pywebview.api.clipboard_set(text).catch(function () { return legacyCopy(text); });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function readClipboard() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.clipboard_get) {
+      return window.pywebview.api.clipboard_get().then(function (t) { return t || ""; });
+    }
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      return navigator.clipboard.readText();
+    }
+    return Promise.resolve("");
+  }
+
+  function closeEditCtx() {
+    if (!editCtx) return;
+    editCtx.classList.remove("open");
+    setTimeout(function () {
+      if (!editCtx.classList.contains("open")) editCtx.hidden = true;
+    }, 140);
+  }
+
+  function openEditCtx(x, y) {
+    editCtx.style.left = Math.min(x, window.innerWidth - 200) + "px";
+    editCtx.style.top = Math.min(y, window.innerHeight - 180) + "px";
+    editCtx.hidden = false;
+    requestAnimationFrame(function () { editCtx.classList.add("open"); });
+    var has = !!editSel.text;
+    $$("#editCtx [data-act='cut'], #editCtx [data-act='copy']").forEach(function (b) {
+      b.disabled = !has;
+    });
+  }
+
+  if (editCtx) {
+    ["#dailyEditor", "#serialEditorBody"].forEach(function (sel) {
+      var host = $(sel);
+      if (!host) return;
+      host.addEventListener("contextmenu", function (e) {
+        var v = currentCM();
+        if (!v) return;
+        e.preventDefault();
+        var s = v.state.selection.main;
+        editSel = { from: s.from, to: s.to, text: v.state.sliceDoc(s.from, s.to) };
+        openEditCtx(e.clientX, e.clientY);
+      });
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!editCtx || editCtx.hidden) return;
+      if (e.target.closest && e.target.closest("#editCtx")) return;
+      closeEditCtx();
+    });
+
+    editCtx.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act]");
+      if (!b || b.disabled) return;
+      e.stopPropagation();
+      var act = b.dataset.act;
+      closeEditCtx();
+      var v = currentCM();
+      if (!v) return;
+
+      if (act === "selectall") {
+        v.focus();
+        v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } });
+        return;
+      }
+      if (act === "copy") {
+        if (!editSel.text) return;
+        writeClipboard(editSel.text);
+        flashStatus("已复制 " + editSel.text.length + " 字", "ok");
+        v.focus();
+        return;
+      }
+      if (act === "cut") {
+        if (!editSel.text) return;
+        writeClipboard(editSel.text);
+        v.dispatch({ changes: { from: editSel.from, to: editSel.to, insert: "" } });
+        v.focus();
+        markDirty();
+        flashStatus("已剪切 " + editSel.text.length + " 字", "ok");
+        return;
+      }
+      if (act === "paste") {
+        readClipboard().then(function (text) {
+          if (!text) { flashStatus("剪贴板是空的", "warn"); return; }
+          v.focus();
+          v.dispatch(v.state.replaceSelection(text));
+          markDirty();
+          flashStatus("已粘贴 " + text.length + " 字", "ok");
+        }).catch(function () {
+          flashStatus("读不到剪贴板", "err");
+        });
+      }
+    });
   }
 
   var readCtx = $("#readCtx");
