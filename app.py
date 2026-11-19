@@ -759,6 +759,9 @@ class AppHandler(QuietHandler):
         if route == "/api/library/cover":
             self._api_library_cover()
             return
+        if route == "/api/library/favorite":
+            self._api_library_favorite()
+            return
         if route == "/api/saveas":
             self._api_saveas()
             return
@@ -991,6 +994,7 @@ class AppHandler(QuietHandler):
                 "chars": b.get("chars", 0),
                 "exists": os.path.isfile(p),
                 "mtime": int(os.path.getmtime(p)) if os.path.isfile(p) else 0,
+                "favorite": bool(b.get("favorite")),
                 "cover": b.get("cover") or "",
                 "progress": b.get("progress") or {"chap": 0, "ratio": 0},
                 "bookmarks": b.get("bookmarks") or [],
@@ -1030,6 +1034,10 @@ class AppHandler(QuietHandler):
             if b.get("id") == bid or b.get("path") == path:
                 entry["progress"] = b.get("progress") or entry["progress"]
                 entry["bookmarks"] = b.get("bookmarks") or []
+                if b.get("favorite"):
+                    entry["favorite"] = True
+                if b.get("cover"):
+                    entry["cover"] = b["cover"]
                 lib["books"][i] = entry
                 break
         else:
@@ -1271,6 +1279,34 @@ class AppHandler(QuietHandler):
             self.wfile.write(data)
             return
         self._json({"ok": False, "error": "没有封面"}, 404)
+
+    def _api_library_favorite(self):
+        """喜欢 / 取消喜欢一本书（只写书库登记，不动文件）。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        fav = bool(payload.get("favorite"))
+        if fav:
+            hit["favorite"] = True
+        else:
+            hit.pop("favorite", None)
+        try:
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({
+            "ok": True,
+            "id": hit.get("id") or book_id(hit.get("path", "")),
+            "title": hit.get("title") or os.path.basename(hit.get("path", "")),
+            "favorite": fav,
+        })
 
     def _api_library_cover(self):
         """设置 / 清除书卡封面：src 为空表示恢复默认文字封面。"""

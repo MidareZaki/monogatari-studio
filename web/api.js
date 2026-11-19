@@ -104,6 +104,15 @@
       });
     },
 
+    /* 喜欢 / 取消喜欢（只写书库登记） */
+    libraryFavorite: function (id, favorite, path) {
+      return req("/api/library/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, favorite: !!favorite, path: path })
+      });
+    },
+
     progress: function (path, chap, ratio, marks) {
       return req("/api/book/progress", {
         method: "POST",

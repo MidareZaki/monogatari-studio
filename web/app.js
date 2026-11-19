@@ -495,6 +495,7 @@
       ch: b.chapters, words: fmtWords(b.chars), pct: pct,
       chars: Number(b.chars) || 0,
       mtime: Number(b.mtime) || 0,
+      favorite: !!b.favorite,
       c1: c[0], c2: c[1], real: true,
       /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
       cover: b.cover
@@ -591,7 +592,7 @@
       '<span class="cover' + (b.cover ? " has-img" : "") + '" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
         inner +
       '</span>' +
-      '<span class="cardmeta"><b>' + esc(b.title) + '</b>' +
+      '<span class="cardmeta"><b>' + (b.favorite ? '<i class="fav-mark">♥</i>' : '') + esc(b.title) + '</b>' +
         '<span>' + esc(b.sub) + ' · ' + b.ch + ' 章 · 已读 ' + b.pct + '%</span></span>' +
     '</button>';
   }
@@ -621,9 +622,23 @@
       return !kw || b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
     });
     list = sortBooks(list);
-    grid.innerHTML = list.length
-      ? list.map(cardHTML).join("")
-      : '<div class="libempty">没有匹配的书</div>';
+    var favs = list.filter(function (b) { return b.favorite; });
+    var rest = list.filter(function (b) { return !b.favorite; });
+
+    var html = "";
+    if (favs.length) {
+      html += '<div class="libsec-title">喜欢的书 <span>' + favs.length + "</span></div>";
+      html += favs.map(cardHTML).join("");
+    }
+    if (rest.length || !favs.length) {
+      html += '<div class="libsec-title">' + (favs.length ? "其它书" : "书库") +
+        " <span>" + rest.length + "</span></div>";
+      html += rest.length ? rest.map(cardHTML).join("") : "";
+    }
+    if (!html.trim() || (!favs.length && !rest.length)) {
+      html = '<div class="libempty">' + (kw ? "没有匹配的书" : "书库是空的，点右上角「＋ 导入 txt」") + "</div>";
+    }
+    grid.innerHTML = html;
     $("#libCount").textContent = list.length + " 本";
     $$(".bookcard", grid).forEach(function (el) {
       el.addEventListener("click", function () {
@@ -739,6 +754,10 @@
   var libCtxId = "";
 
   function showLibCtx(x, y) {
+    var hit = null;
+    books.forEach(function (b) { if (String(b.id) === String(libCtxId)) hit = b; });
+    var favBtn = $("#libCtxFav");
+    if (favBtn) favBtn.textContent = (hit && hit.favorite) ? "取消喜欢" : "喜欢";
     libCtx.style.left = Math.min(x, window.innerWidth - 190) + "px";
     libCtx.style.top = Math.min(y, window.innerHeight - 96) + "px";
     libCtx.hidden = false;
@@ -778,6 +797,19 @@
     var book = null;
     books.forEach(function (x) { if (String(x.id) === String(libCtxId)) book = x; });
     if (!book) return;
+
+    if (act === "favorite") {
+      var next = !book.favorite;
+      window.WSAPI.libraryFavorite(book.id, next, book.path).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "操作失败");
+        book.favorite = !!r.favorite;
+        renderLibrary($("#libSearch").value);
+        flashStatus((book.favorite ? "已加入喜欢：" : "已取消喜欢：") + book.title, "ok");
+      }).catch(function (err) {
+        flashStatus("操作失败：" + err.message, "err");
+      });
+      return;
+    }
 
     if (act === "rename") {
       askText("重命名（只改书库显示名，不动原文件）", book.title).then(function (name) {
