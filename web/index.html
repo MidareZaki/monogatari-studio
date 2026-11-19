@@ -141,6 +141,7 @@
             <div class="libtitle">书库 <span class="libcount" id="libCount">4 本</span></div>
             <div class="libtools">
               <input class="libsearch" id="libSearch" placeholder="搜索书名 / 章节…" aria-label="搜索书库">
+              <button class="btn ghost" id="btnBatchLib" title="多选书目">批量</button>
               <button class="btn ghost" id="btnImport">＋ 导入 txt</button>
               <div class="viewtoggle" role="group" aria-label="视图">
                 <button class="vt on" data-vt="grid" title="网格视图">▦</button>
@@ -340,11 +341,11 @@
   </main>
 </div>
 
-<!-- 底部浮条（演示 dockRise） -->
+<!-- 底部浮条：书库批量选择 -->
 <div class="dock" id="dock" hidden>
-  <span class="docktext">已选 3 个文件</span>
-  <button class="btn ghost">合并</button>
-  <button class="btn ghost danger">删除</button>
+  <span class="docktext" id="dockText">已选 0 本</span>
+  <button class="btn ghost" id="dockAll">全选</button>
+  <button class="btn ghost danger" id="dockRemove" disabled>移出书库</button>
   <button class="dockclose" id="dockClose" aria-label="关闭">✕</button>
 </div>
 
@@ -449,10 +450,13 @@
   <div class="sd-body">
     <div class="sd-group">外观</div>
     <div class="sd-row">
-      <span>主题</span>
-      <div class="seg" id="segTheme">
-        <button class="seg-btn on" data-theme="dark">暗</button>
-        <button class="seg-btn" data-theme="light">亮</button>
+      <span>配色</span>
+      <div class="theme-grid" id="themeGrid">
+        <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
+        <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
+        <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
+        <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
+        <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
       </div>
     </div>
     <div class="sd-row">
@@ -539,6 +543,9 @@
 <!-- ============ 书库右键菜单（改名 / 移出书库） ============ -->
 <div class="ctxmenu" id="libCtx" hidden>
   <button data-act="rename">重命名…</button>
+  <button data-act="cover">更换封面…</button>
+  <button data-act="cover-reset">恢复默认封面</button>
+  <div class="ctxsep"></div>
   <button data-act="delete" class="danger">移出书库</button>
 </div>
 

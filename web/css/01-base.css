@@ -75,6 +75,80 @@ body.dark {
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .3);
 }
 
+/* ============================ 配色主题 ============================
+   默认（无 data-theme）= 亮白；deep 色系都带 body.dark，保证既有
+   body.dark .xxx 的规则继续生效，只用变量换掉色板。
+   ================================================================ */
+
+/* 墨青：近乎黑的绿调底色 + 青绿强调 */
+body.dark[data-theme="ink"] {
+  --bg: #0b1210;
+  --text: #e4efe9;
+  --sub: #8aa295;
+  --line: rgba(228, 239, 233, .12);
+  --line-strong: rgba(228, 239, 233, .20);
+  --hover: rgba(228, 239, 233, .07);
+
+  --accent: #4fd1a5;
+  --accent-h: #7ee0bd;
+  --accent-soft: rgba(79, 209, 165, .16);
+  --ok: #56d68a;
+  --warn: #e0b060;
+  --danger: #f27a7a;
+
+  --face: rgba(16, 24, 20, .62);
+  --face-2: rgba(16, 24, 20, .44);
+  --face-3: rgba(24, 34, 28, .90);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .55);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+/* 暖褐：深棕底 + 琥珀强调，适合长时间夜间写作 */
+body.dark[data-theme="ember"] {
+  --bg: #17120e;
+  --text: #f3e9dc;
+  --sub: #b5a18b;
+  --line: rgba(243, 233, 220, .12);
+  --line-strong: rgba(243, 233, 220, .20);
+  --hover: rgba(243, 233, 220, .07);
+
+  --accent: #e0a458;
+  --accent-h: #f0bd82;
+  --accent-soft: rgba(224, 164, 88, .16);
+  --ok: #7fd18a;
+  --warn: #e0a458;
+  --danger: #ef7d6a;
+
+  --face: rgba(32, 26, 20, .62);
+  --face-2: rgba(32, 26, 20, .44);
+  --face-3: rgba(44, 36, 28, .90);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .50);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .32);
+}
+
+/* 米黄：暖纸色底，接近实体书的阅读体验 */
+body[data-theme="paper"] {
+  --bg: #f5efe3;
+  --text: #2b241b;
+  --sub: #7c6b56;
+  --line: rgba(70, 55, 40, .13);
+  --line-strong: rgba(70, 55, 40, .22);
+  --hover: rgba(70, 55, 40, .05);
+
+  --accent: #a9713f;
+  --accent-h: #8d5b2f;
+  --accent-soft: rgba(169, 113, 63, .13);
+  --ok: #3f8a4f;
+  --warn: #a2761f;
+  --danger: #b23b2c;
+
+  --face: rgba(255, 252, 244, .66);
+  --face-2: rgba(255, 252, 244, .46);
+  --face-3: rgba(255, 253, 247, .90);
+  --shadow: 0 8px 30px rgba(90, 70, 45, .14);
+  --shadow-sm: 0 1px 3px rgba(90, 70, 45, .10);
+}
+
 html, body { height: 100%; }
 
 body {

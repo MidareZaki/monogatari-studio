@@ -93,6 +93,44 @@
 .bookcard:hover .cover { border-color: var(--accent); transform: translateY(-2px); }
 .bookcard:focus-visible .cover { border-color: var(--accent); }
 
+/* 自定义封面图：铺满 3:4 区域，文字封面元素隐藏 */
+.cover.has-img > .cv-top,
+.cover.has-img > .cv-title,
+.cover.has-img > .cv-meta { display: none; }
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* 批量选择：卡片右上角勾选圈 */
+body.batch-mode .bookcard { cursor: default; }
+body.batch-mode .bookcard .cover::after {
+  content: "";
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .8);
+  background: rgba(0, 0, 0, .28);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+body.batch-mode .bookcard.sel .cover::after {
+  content: "✓";
+  display: grid; place-items: center;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+body.batch-mode .bookcard.sel .cover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 18px rgba(0, 0, 0, .22);
+}
+
 /* 书脊高光 */
 .cover::before {
   content: "";
@@ -507,7 +545,14 @@ body.read-paged #rtext {
   column-fill: auto;
   transition: transform var(--t-mid) ease-out;
 }
-body.read-paged .chapnav { display: none; }
+/* 翻页模式也保留「上一章 / 下一章」，与滚动模式同款；贴底悬浮，不挤占分栏 */
+body.read-paged .chapnav {
+  display: flex;
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 6;
+  padding: 10px 26px;
+}
 
 body.pure-read .rail,
 body.pure-read .titlebar,

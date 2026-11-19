@@ -77,13 +77,83 @@
   /* ---------------------------------------------------------- 参考书入口 */
   /* 侧栏只保留一条参考书，文件组折叠按钮已移除 */
 
-  /* ---------------------------------------------------------- 浮条 */
+  /* ---------------------------------------------------------- 批量：书库多选 */
   var dock = $("#dock");
-  $("#btnDock").addEventListener("click", function () {
-    if (dock.hidden) ANIM.dockIn(dock);
-    else ANIM.dockOut(dock);
+  var batchMode = false;
+  var batchSel = new Set();
+
+  function batchUpdate() {
+    $("#dockText").textContent = "已选 " + batchSel.size + " 本";
+    var rm = $("#dockRemove");
+    if (rm) rm.disabled = batchSel.size === 0;
+    $$("#thumbgrid .bookcard").forEach(function (el) {
+      el.classList.toggle("sel", batchSel.has(String(el.dataset.id)));
+    });
+  }
+
+  function startBatch() {
+    if (current !== "read") setMode("read");
+    batchMode = true;
+    batchSel.clear();
+    document.body.classList.add("batch-mode");
+    ANIM.dockIn(dock);
+    batchUpdate();
+    flashStatus("批量模式：点书卡多选，再点侧栏「批量」退出", "warn");
+  }
+
+  function stopBatch() {
+    batchMode = false;
+    batchSel.clear();
+    document.body.classList.remove("batch-mode");
+    ANIM.dockOut(dock);
+    $$("#thumbgrid .bookcard").forEach(function (el) { el.classList.remove("sel"); });
+  }
+
+  function toggleBatch() {
+    if (batchMode) stopBatch(); else startBatch();
+  }
+
+  $("#btnDock").addEventListener("click", toggleBatch);
+  if ($("#btnBatchLib")) $("#btnBatchLib").addEventListener("click", toggleBatch);
+  $("#dockClose").addEventListener("click", stopBatch);
+
+  $("#dockAll").addEventListener("click", function () {
+    var list = $$("#thumbgrid .bookcard");
+    if (!list.length) return;
+    var all = list.every(function (el) { return batchSel.has(String(el.dataset.id)); });
+    batchSel.clear();
+    if (!all) {
+      list.forEach(function (el) { batchSel.add(String(el.dataset.id)); });
+    }
+    batchUpdate();
   });
-  $("#dockClose").addEventListener("click", function () { ANIM.dockOut(dock); });
+
+  $("#dockRemove").addEventListener("click", function () {
+    if (!batchSel.size) return;
+    var ids = Array.from(batchSel);
+    askConfirm("移出书库？", "把选中的 " + ids.length + " 本书从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+      .then(function (yes) {
+        if (!yes) return null;
+        var jobs = [];
+        ids.forEach(function (id) {
+          var hit = null;
+          books.forEach(function (x) { if (String(x.id) === String(id)) hit = x; });
+          if (hit) {
+            jobs.push(window.WSAPI.libraryRemove(hit.id, hit.path).catch(function () { return null; }));
+          }
+        });
+        return Promise.all(jobs);
+      })
+      .then(function (res) {
+        if (!res) return;
+        flashStatus("已移出 " + ids.length + " 本", "ok");
+        stopBatch();
+        loadLibrary();
+      })
+      .catch(function (e) {
+        flashStatus("移出失败：" + e.message, "err");
+      });
+  });
 
   /* ---------------------------------------------------------- 阅读器：章节 / 抽屉 / 底色
      版式照主流网文阅读器：单章一页 + 底部翻章 + 覆盖式目录抽屉 + 三档底色。 */
@@ -253,8 +323,11 @@
     var colW = Math.max(420, Math.min(880, W - 120));
     var gap = Math.max(48, W - colW);
     var side = Math.max(16, Math.round((W - colW) / 2));
+    /* 翻页模式下底部还有翻章条：分栏高度要把它让出来，否则最后一行被压住 */
+    var nav = document.querySelector(".chapnav");
+    var navH = nav ? nav.offsetHeight : 0;
 
-    text.style.height = Math.max(240, H - 48) + "px";
+    text.style.height = Math.max(240, H - 24 - navH) + "px";
     text.style.columnWidth = colW + "px";
     text.style.columnGap = gap + "px";
     text.style.columnFill = "auto";
@@ -419,6 +492,10 @@
       sub: b.exists ? "本地 txt" : "文件已丢失",
       ch: b.chapters, words: fmtWords(b.chars), pct: pct,
       c1: c[0], c2: c[1], real: true,
+      /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
+      cover: b.cover
+        ? "/api/cover?id=" + encodeURIComponent(b.id) + "&v=" + encodeURIComponent(b.cover)
+        : "",
       progress: b.progress || { chap: 0 },
       bookmarks: b.bookmarks || []
     };
@@ -497,13 +574,18 @@
   }
 
   function cardHTML(b) {
-    return '<button class="bookcard" data-id="' + b.id + '" aria-label="打开 ' + esc(b.title) + '">' +
-      '<span class="cover" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
-        '<span class="cv-top">乱崎</span>' +
+    var inner = b.cover
+      ? '<img class="cover-img" src="' + esc(b.cover) + '" alt="">' +
+        '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
+        '<span class="cvhover">继续阅读 →</span>'
+      : '<span class="cv-top">乱崎</span>' +
         '<span class="cv-title">' + esc(b.title) + '</span>' +
         '<span class="cv-meta">' + b.ch + ' 章 · ' + b.words + ' 字</span>' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
-        '<span class="cvhover">继续阅读 →</span>' +
+        '<span class="cvhover">继续阅读 →</span>';
+    return '<button class="bookcard" data-id="' + b.id + '" aria-label="打开 ' + esc(b.title) + '">' +
+      '<span class="cover' + (b.cover ? " has-img" : "") + '" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
+        inner +
       '</span>' +
       '<span class="cardmeta"><b>' + esc(b.title) + '</b>' +
         '<span>' + esc(b.sub) + ' · ' + b.ch + ' 章 · 已读 ' + b.pct + '%</span></span>' +
@@ -520,8 +602,19 @@
       : '<div class="libempty">没有匹配的书</div>';
     $("#libCount").textContent = list.length + " 本";
     $$(".bookcard", grid).forEach(function (el) {
-      el.addEventListener("click", function () { openBook(el.dataset.id); });
+      el.addEventListener("click", function () {
+        /* 批量模式：点卡片 = 勾选，不打开书 */
+        if (batchMode) {
+          var id = String(el.dataset.id);
+          if (batchSel.has(id)) batchSel.delete(id);
+          else batchSel.add(id);
+          batchUpdate();
+          return;
+        }
+        openBook(el.dataset.id);
+      });
     });
+    if (batchMode) batchUpdate();
   }
 
   /* 块级淡出/淡入（书库 ↔ 阅读器）。动效关闭时直接切。 */
@@ -668,6 +761,40 @@
         }).catch(function (err) {
           flashStatus("重命名失败：" + err.message, "err");
         });
+      });
+      return;
+    }
+
+    if (act === "cover") {
+      if (!(window.pywebview && window.pywebview.api && window.pywebview.api.pick_image)) {
+        flashStatus("桌面版才能选择封面图片", "warn");
+        return;
+      }
+      window.pywebview.api.pick_image().then(function (p) {
+        if (!p) return null;
+        return window.WSAPI.libraryCover(book.id, p, book.path);
+      }).then(function (r) {
+        if (!r) return;
+        if (!r.ok) throw new Error(r.error || "设置封面失败");
+        book.cover = r.cover
+          ? "/api/cover?id=" + encodeURIComponent(book.id) + "&v=" + encodeURIComponent(r.cover)
+          : "";
+        renderLibrary($("#libSearch").value);
+        flashStatus("封面已更新", "ok");
+      }).catch(function (err) {
+        flashStatus("设置封面失败：" + err.message, "err");
+      });
+      return;
+    }
+
+    if (act === "cover-reset") {
+      window.WSAPI.libraryCover(book.id, "", book.path).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "恢复默认封面失败");
+        book.cover = "";
+        renderLibrary($("#libSearch").value);
+        flashStatus("已恢复默认封面", "ok");
+      }).catch(function (err) {
+        flashStatus("恢复默认封面失败：" + err.message, "err");
       });
       return;
     }
@@ -1196,11 +1323,28 @@
   $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：主题 */
-  $$("#segTheme .seg-btn").forEach(function (b) {
+  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄） */
+  var THEMES = {
+    night: { name: "暗夜", dark: true },
+    ink: { name: "墨青", dark: true },
+    ember: { name: "暖褐", dark: true },
+    light: { name: "亮白", dark: false },
+    paper: { name: "米黄", dark: false }
+  };
+
+  function applyTheme(name) {
+    if (!THEMES[name]) name = "night";
+    document.body.dataset.theme = name;
+    document.body.classList.toggle("dark", !!THEMES[name].dark);
+    $$("#themeGrid .theme-chip").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.theme === name);
+    });
+  }
+
+  $$("#themeGrid .theme-chip").forEach(function (b) {
     b.addEventListener("click", function () {
-      $$("#segTheme .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
-      document.body.classList.toggle("dark", b.dataset.theme === "dark");
+      applyTheme(b.dataset.theme);
+      flashStatus("配色：" + THEMES[b.dataset.theme].name, "ok");
     });
   });
 
@@ -2555,7 +2699,7 @@
 
   function collectSettings() {
     return {
-      theme: document.body.classList.contains("dark") ? "dark" : "light",
+      theme: document.body.dataset.theme || "night",
       fontSize: Number(($("#setFontSize") || {}).value) || 18,
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
@@ -2571,8 +2715,7 @@
 
   function applySettings(s) {
     if (!s || typeof s !== "object") return;
-    if (s.theme === "dark") document.body.classList.add("dark");
-    if (s.theme === "light") document.body.classList.remove("dark");
+    if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {
       $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });

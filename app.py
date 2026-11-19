@@ -51,6 +51,9 @@ EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or r"D:\aiwriting\_exports"
 # 音乐目录（MCI 只支持 mp3 / wav / wma / mid）
 MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi")
 
+# 书卡自定义封面支持的图片格式
+COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
 # 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
 CHAPTER_RE = re.compile(
     r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
@@ -101,6 +104,13 @@ def backup_dir():
 def lib_file():
     """书库登记文件（导入过的 txt 列表 + 阅读进度 + 书签）。"""
     return os.path.join(app_dir(), "data", "library.json")
+
+
+def covers_dir():
+    """书卡自定义封面：按书目 id 命名，一张书一个文件。"""
+    d = os.path.join(app_dir(), "data", "covers")
+    os.makedirs(d, exist_ok=True)
+    return d
 
 
 def load_library():
@@ -584,6 +594,9 @@ class AppHandler(QuietHandler):
         if route == "/api/library":
             self._api_library()
             return
+        if route == "/api/cover":
+            self._api_cover()
+            return
         if route == "/api/book":
             self._api_book()
             return
@@ -625,6 +638,9 @@ class AppHandler(QuietHandler):
             return
         if route == "/api/library/delete":
             self._api_library_delete()
+            return
+        if route == "/api/library/cover":
+            self._api_library_cover()
             return
         if route == "/api/saveas":
             self._api_saveas()
@@ -854,6 +870,7 @@ class AppHandler(QuietHandler):
                 "chapters": b.get("chapters", 0),
                 "chars": b.get("chars", 0),
                 "exists": os.path.isfile(p),
+                "cover": b.get("cover") or "",
                 "progress": b.get("progress") or {"chap": 0, "ratio": 0},
                 "bookmarks": b.get("bookmarks") or [],
             })
@@ -1014,6 +1031,84 @@ class AppHandler(QuietHandler):
             "path": hit.get("path", ""),
             "left": len(lib["books"]),
         })
+
+    def _api_cover(self):
+        """返回书卡封面图片；没有就 404，前端回落到文字封面。"""
+        qs = parse_qs(urlparse(self.path).query)
+        bid = (qs.get("id") or [""])[0]
+        if not bid or "/" in bid or "\\" in bid or ".." in bid:
+            self._json({"ok": False, "error": "非法书目"}, 400)
+            return
+        ctype = {
+            ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
+        }
+        d = covers_dir()
+        for ext in COVER_EXTS:
+            p = os.path.join(d, bid + ext)
+            if not os.path.isfile(p):
+                continue
+            try:
+                with open(p, "rb") as f:
+                    data = f.read()
+            except Exception:
+                break
+            self.send_response(200)
+            self.send_header("Content-Type", ctype.get(ext, "application/octet-stream"))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        self._json({"ok": False, "error": "没有封面"}, 404)
+
+    def _api_library_cover(self):
+        """设置 / 清除书卡封面：src 为空表示恢复默认文字封面。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        src = (payload.get("src") or "").strip().strip('"')
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        bid = hit.get("id") or book_id(hit.get("path", ""))
+        d = covers_dir()
+
+        def clear_old():
+            for ext in COVER_EXTS:
+                p = os.path.join(d, bid + ext)
+                if os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+
+        try:
+            if not src:
+                clear_old()
+                hit.pop("cover", None)
+                save_library(lib)
+                self._json({"ok": True, "cover": ""})
+                return
+            if not os.path.isfile(src):
+                self._json({"ok": False, "error": "找不到图片：%s" % src}, 404)
+                return
+            ext = os.path.splitext(src)[1].lower()
+            if ext not in COVER_EXTS:
+                self._json({"ok": False, "error": "只支持 jpg / png / webp / gif"}, 400)
+                return
+            clear_old()
+            dst = os.path.join(d, bid + ext)
+            shutil.copy2(src, dst)
+            hit["cover"] = os.path.basename(dst)
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "cover": hit["cover"]})
 
     # ---------- 连载项目 ----------
     def _api_projects(self):
@@ -1652,6 +1747,24 @@ class Api:
                 directory=os.path.dirname(MAIN_DOC),
                 save_filename=default_name or "未命名.txt",
                 file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return ""
+        if not res:
+            return ""
+        return res if isinstance(res, str) else res[0]
+
+    def pick_image(self):
+        """原生「选择图片」对话框（书卡封面用）；取消返回空串。"""
+        w = self._win()
+        if not w:
+            return ""
+        try:
+            res = w.create_file_dialog(
+                webview.OPEN_DIALOG,
+                directory=covers_dir(),
+                allow_multiple=False,
+                file_types=("图片 (*.jpg;*.jpeg;*.png;*.webp;*.gif)", "所有文件 (*.*)"),
             )
         except Exception:
             return ""

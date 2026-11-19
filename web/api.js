@@ -90,6 +90,15 @@
       });
     },
 
+    /* 书卡封面：src 为空表示恢复默认文字封面 */
+    libraryCover: function (id, src, path) {
+      return req("/api/library/cover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, src: src || "", path: path })
+      });
+    },
+
     progress: function (path, chap, ratio, marks) {
       return req("/api/book/progress", {
         method: "POST",
