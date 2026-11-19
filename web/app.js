@@ -1322,11 +1322,12 @@
     var tabs = $("#view-daily .tabs");
     var plus = tabs.querySelector(".tab.plus");
     var t = document.createElement("div");
-    t.className = "tab";
+    t.className = "tab enter";
     t.innerHTML = name + ' <span class="x">×</span>';
     tabs.insertBefore(t, plus);
     bindTab(t);
     selectTab(t);
+    setTimeout(function () { t.classList.remove("enter"); }, 260);
   }
 
   function renameCurrentTab(name) {
@@ -1338,18 +1339,75 @@
     $$("#view-daily .tab").forEach(function (x) { x.classList.remove("on"); });
     t.classList.add("on");
     $("#wintitle").textContent = "日常 · " + t.textContent.replace("×", "").trim();
+
+    /* 切换标签时正文轻微淡入，跟 Qt 版一样有“换页”的感觉 */
+    var ed = $("#view-daily .editor");
+    if (ed && typeof ANIM !== "undefined" && !ANIM.reduced()) {
+      ed.style.transition = "opacity 120ms ease-out";
+      ed.style.opacity = ".55";
+      requestAnimationFrame(function () { ed.style.opacity = ""; });
+      setTimeout(function () { ed.style.transition = ""; }, 200);
+    }
   }
 
+  var draggingTab = null;
+
   function bindTab(t) {
+    /* 跟 Qt 版一样可以拖动排序 */
+    t.setAttribute("draggable", "true");
+
+    t.addEventListener("dragstart", function (e) {
+      draggingTab = t;
+      t.classList.add("dragging");
+      try {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", "tab");
+      } catch (err) { /* 某些环境不允许设置 dataTransfer，忽略 */ }
+    });
+
+    t.addEventListener("dragend", function () {
+      t.classList.remove("dragging");
+      $$("#view-daily .tab").forEach(function (x) {
+        x.classList.remove("dropbefore", "dropafter");
+      });
+      draggingTab = null;
+    });
+
+    t.addEventListener("dragover", function (e) {
+      if (!draggingTab || draggingTab === t) return;
+      e.preventDefault();
+      var r = t.getBoundingClientRect();
+      var after = e.clientX > r.left + r.width / 2;
+      t.classList.toggle("dropafter", after);
+      t.classList.toggle("dropbefore", !after);
+    });
+
+    t.addEventListener("dragleave", function () {
+      t.classList.remove("dropbefore", "dropafter");
+    });
+
+    t.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (!draggingTab || draggingTab === t) return;
+      var after = t.classList.contains("dropafter");
+      var tabs = $("#view-daily .tabs");
+      tabs.insertBefore(draggingTab, after ? t.nextSibling : t);
+      t.classList.remove("dropbefore", "dropafter");
+    });
+
     t.addEventListener("click", function (e) {
       if (e.target.classList.contains("x")) {
         var wasOn = t.classList.contains("on");
-        t.remove();
-        var rest = $$("#view-daily .tab:not(.plus)");
-        if (wasOn) {
-          if (rest.length) selectTab(rest[rest.length - 1]);
-          else $("#wintitle").textContent = titles.daily;
-        }
+        if (t.classList.contains("closing")) return;
+        t.classList.add("closing");
+        setTimeout(function () {
+          t.remove();
+          var rest = $$("#view-daily .tab:not(.plus)");
+          if (wasOn) {
+            if (rest.length) selectTab(rest[rest.length - 1]);
+            else $("#wintitle").textContent = titles.daily;
+          }
+        }, 140);
         return;
       }
       selectTab(t);
