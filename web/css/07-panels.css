@@ -369,6 +369,9 @@ body.dark .mpill { background: rgba(22, 26, 33, .96); }
 }
 .writerbar .iconbtn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .writerbar .toolbar { padding: 0; margin-left: auto; }
+/* 连载写作栏里的每行字数滑块 */
+.writerbar .wb-range { margin-left: 10px; }
+.writerbar .wb-range input[type="range"] { width: 62px; accent-color: var(--accent); }
 
 .wb-title {
   font-size: 13.5px; font-weight: 600; color: var(--text);

@@ -1725,12 +1725,16 @@
       $("#setLineWidthVal").textContent = chars;
     }
     if ($("#readLineWidth")) $("#readLineWidth").value = chars;
+    if ($("#serialLineWidth")) $("#serialLineWidth").value = chars;
     try { localStorage.setItem("ws.lineWidth", String(chars)); } catch (e) { /* 忽略 */ }
     requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
   }
   $("#setLineWidth").addEventListener("input", function () { applyReadWidth(this.value); });
   if ($("#readLineWidth")) {
     $("#readLineWidth").addEventListener("input", function () { applyReadWidth(this.value); });
+  }
+  if ($("#serialLineWidth")) {
+    $("#serialLineWidth").addEventListener("input", function () { applyReadWidth(this.value); });
   }
 
   /* 设置：阅读底色（与阅读器顶部三档联动） */
