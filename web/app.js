@@ -796,12 +796,36 @@
   }
   function saveNow() {
     flashStatus("保存中…", "warn");
+    var text = cmDaily ? cmDaily.state.doc.toString() : "";
+
+    /* 有本地服务就写回真实文件（原子写 + 自动备份） */
+    if (window.WSAPI && window.WSAPI.available && currentDoc) {
+      window.WSAPI.save(currentDoc, text).then(function (r) {
+        if (r && r.ok) {
+          if (r.skipped) {
+            flashStatus("内容没有变化，未写盘", "ok");
+            return;
+          }
+          flashStatus("已保存 · " + r.time + " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
+          var sv = $("#stSave");
+          if (sv) sv.textContent = "已保存 " + r.time;
+          $("#stRight").textContent = r.time;
+        } else {
+          flashStatus("保存失败：" + ((r && r.error) || "未知错误"), "err");
+        }
+      }).catch(function (e) {
+        flashStatus("保存失败：" + e.message, "err");
+      });
+      return;
+    }
+
+    /* 浏览器模式：退回 localStorage */
     setTimeout(function () {
       try {
-        if (cmDaily) localStorage.setItem("mn.doc.daily", cmDaily.state.doc.toString());
+        if (cmDaily) localStorage.setItem("mn.doc.daily", text);
         if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
       } catch (e) { /* 隐私模式等场景静默 */ }
-      flashStatus("已保存", "ok");
+      flashStatus("已保存（浏览器本地）", "ok");
     }, 300);
   }
 
@@ -1142,6 +1166,43 @@
   cmDaily = makeEditor("dailyEditor", restore("mn.doc.daily", DAILY_TEXT));
   cmSerial = makeEditor("serialEditorBody", restore("mn.doc.serial", SERIAL_TEXT));
   paintWordCount();
+
+  /* ================================================================
+     M1：连上本地服务就打开真实主稿（D:\aiwriting\...），否则用默认样例
+     ================================================================ */
+  var currentDoc = "";
+
+  function shortName(p) {
+    return p ? p.split("\\").pop() : "";
+  }
+
+  function bootDoc() {
+    if (!window.WSAPI) return;
+    window.WSAPI.health().then(function () {
+      window.WSAPI.available = true;
+      document.body.classList.add("has-api");
+      return window.WSAPI.doc();
+    }).then(function (d) {
+      if (!d || !d.ok || !cmDaily) return;
+      currentDoc = d.path;
+      var view = cmDaily;
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: d.text },
+        selection: { anchor: 0 }
+      });
+      paintWordCount();
+      $("#wintitle").textContent = "日常 · " + shortName(d.path);
+      var sv = $("#stSave");
+      if (sv) sv.textContent = "已加载 " + d.mtime;
+      flashStatus(
+        "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
+        " · " + Math.round(d.size / 1024) + " KB", "ok");
+    }).catch(function () {
+      flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
+    });
+  }
+
+  bootDoc();
 
   /* 调试钩子：压测脚本用它直接操作编辑器（不影响正常使用） */
   window.__WS_DEBUG__ = { daily: cmDaily, serial: cmSerial, CM6: window.CM6 };

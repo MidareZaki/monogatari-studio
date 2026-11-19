@@ -1,0 +1,41 @@
+/* ============================================================================
+   api.js —— 本地后端（app.py 的 /api）薄封装
+   浏览器直接打开 file:// 时没有这个服务，WSAPI.available 会保持 false，
+   页面自动退回 localStorage 模式，不会报错。
+   ============================================================================ */
+(function () {
+  "use strict";
+
+  function req(path, opt) {
+    return fetch(path, opt).then(function (r) {
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          throw new Error((j && j.error) || ("HTTP " + r.status));
+        });
+      }
+      return r.json();
+    });
+  }
+
+  window.WSAPI = {
+    available: false,
+
+    health: function () {
+      return req("/api/health");
+    },
+
+    /* 读主稿：{ ok, path, name, encoding, size, mtime, chars, text } */
+    doc: function () {
+      return req("/api/doc");
+    },
+
+    /* 保存：原子写 + 保存前自动备份 */
+    save: function (path, text) {
+      return req("/api/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ path: path, text: text })
+      });
+    }
+  };
+})();
