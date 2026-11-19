@@ -78,13 +78,42 @@
       path: t ? t.path : "",
       mode: modeIdx,
       volume: volume,
-      position: Math.max(0, Math.round(curSec() || 0))
+      /* 没有当前曲目时 curSec() 会抛错，这里要挡住 */
+      position: t ? Math.max(0, Math.round(curSec() || 0)) : 0
     };
     try { lsSet(MUSIC_STATE_KEY, JSON.stringify(state)); } catch (e) { /* 忽略 */ }
     /* 同时写后端一份：WebView2 的 localStorage 不一定保得住（private_mode / 换机器） */
     if (window.WSAPI && window.WSAPI.available && window.WSAPI.saveMusicPrefs) {
       window.WSAPI.saveMusicPrefs(state).catch(function () {});
     }
+  }
+
+  /* 播放中每 5 秒记一次进度：只在选曲时保存的话，关窗口时记下的永远是 0 */
+  var progressTimer = 0;
+  function startProgressSaver() {
+    if (progressTimer) return;
+    progressTimer = setInterval(function () {
+      if (playing) saveMusicState();
+    }, 5000);
+  }
+
+  /* 歌单就绪后，用后端那份状态再校准一次（localStorage 可能被 WebView2 清掉） */
+  function syncPrefsFromServer() {
+    if (!(window.WSAPI && window.WSAPI.available && window.WSAPI.musicPrefs)) return;
+    window.WSAPI.musicPrefs().then(function (r) {
+      if (!r || !r.ok || !r.prefs || !r.prefs.path) return;
+      applyMusicState(r.prefs);
+      var k = -1;
+      tracks.forEach(function (t, i) { if (t.path === lastPath) k = i; });
+      if (k >= 0) {
+        trackIdx = k;
+        prog = 0;
+        renderMusic();
+      }
+      if (typeof r.prefs.position === "number" && r.prefs.position > 0) {
+        resumeAt = r.prefs.position;
+      }
+    }).catch(function () {});
   }
 
   function loadMusicState() {
@@ -160,6 +189,8 @@
       if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
       renderMusic();
       if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
+      /* 歌单就绪后，用后端那份状态再校准一次（localStorage 可能被 WebView2 清掉） */
+      syncPrefsFromServer();
     }).catch(function (e) {
       if (showMsg) flashStatus("读取音乐失败：" + e.message, "err");
     });
@@ -330,6 +361,7 @@
       return;
     }
     playing = !!v;
+    if (!playing) saveMusicState();     /* 暂停时把当前进度记下来 */
 
     /* 真实播放：交给后端 MCI */
     if (musicReal && window.WSAPI) {
@@ -414,6 +446,7 @@
         });
         a.play().then(function () {
           playing = true;
+          startProgressSaver();
           renderMusic();
         }).catch(function (e) {
           flashStatus("播放失败：" + ((e && e.message) || e), "err");
@@ -428,6 +461,7 @@
         if (r && r.ok) {
           playing = true;
           startMusicPoll();
+          startProgressSaver();
           /* 上次听到一半的，接着放 */
           if (resumeAt > 0) {
             musicAction({ action: "seek", position: Math.round(resumeAt * 1000) });
@@ -561,6 +595,10 @@
      UI 补全：查找栏 / 设置抽屉 / 历史抽屉 / 章节右键菜单 / 专注模式 / 音乐胶囊
      这一阶段只做界面与状态，不做真实读写。
      ================================================================ */
+
+  /* 关窗口 / 切页时补记一次，保证「最后听到哪」不丢 */
+  window.addEventListener("pagehide", saveMusicState);
+  window.addEventListener("beforeunload", saveMusicState);
 
   /* ---------------- 对外接口 ---------------- */
   window.WSMusic = {

@@ -1,0 +1,170 @@
+/* ============================================================================
+   music.memory.mjs —— 验证「音乐记住上次听的那首 + 播放进度」
+
+   要点：真实运行时 localStorage 不一定保得住（WebView2 的 private_mode 就会清空），
+   所以这里特意**清掉 localStorage 再刷新**，验证后端 data/music_prefs.json 能兜住。
+
+   用法：node tests/music.memory.mjs
+   ============================================================================ */
+
+import { spawn } from "node:child_process";
+import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const PYTHON = process.env.PYTHON || "python";
+
+/* 自己生成指定长度的静音 WAV：Windows/Media 里的音效通常只有 1~2 秒，
+   播不到「进度保存器」的 5 秒周期就结束了，测不出进度记忆。 */
+function makeWav(seconds, sampleRate = 8000) {
+  const n = seconds * sampleRate;
+  const buf = Buffer.alloc(44 + n);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + n, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);          /* PCM */
+  buf.writeUInt16LE(1, 22);          /* 单声道 */
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate, 28);
+  buf.writeUInt16LE(1, 32);
+  buf.writeUInt16LE(8, 34);          /* 8 bit */
+  buf.write("data", 36);
+  buf.writeUInt32LE(n, 40);
+  buf.fill(128, 44);                 /* 8bit 静音 */
+  return buf;
+}
+
+let passed = 0;
+const failed = [];
+function ok(name, cond, extra) {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed.push(name); console.log(`  ✗ ${name}${extra ? " — " + extra : ""}`); }
+}
+
+async function startServer() {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-music-"));
+  await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
+  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
+
+  const music = path.join(tmp, "music");
+  for (const d of ["data", "projects", "exports"]) await mkdir(path.join(tmp, d), { recursive: true });
+  await mkdir(music, { recursive: true });
+  /* 文件名排序后 alpha 在前、beta 在后，方便断言「记住了第二首」；
+     两个文件都给足长度，才测得出「播放进度」 */
+  await writeFile(path.join(music, "alpha.wav"), makeWav(12));
+  await writeFile(path.join(music, "beta.wav"), makeWav(20));
+
+  const mainDoc = path.join(tmp, "main.txt");
+  await writeFile(mainDoc, "序章\r\n第一章\r\n正文\r\n", "utf8");
+
+  const env = {
+    ...process.env,
+    WS_MAIN_DOC: mainDoc,
+    WS_PROJECTS: path.join(tmp, "projects"),
+    WS_EXPORTS: path.join(tmp, "exports"),
+    WS_MUSIC: music,
+  };
+  const proc = spawn(PYTHON, ["app.py", "--serve-only"], { cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"] });
+
+  const base = await new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error("服务启动超时")), 30000);
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (c) => {
+      buf += c;
+      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
+      if (m) { clearTimeout(timer); resolve(m[0]); }
+    });
+    proc.on("exit", (code) => { clearTimeout(timer); reject(new Error("服务提前退出 " + code)); });
+  });
+
+  return {
+    base, tmp,
+    close: async () => {
+      try { proc.kill(); } catch {}
+      await new Promise((r) => setTimeout(r, 300));
+      await rm(tmp, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+async function main() {
+  const server = await startServer();
+  const browser = await chromium.launch({ channel: "msedge", headless: !process.env.HEADED });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+
+  try {
+    console.log("第一轮：播放并让它记住");
+    await page.goto(server.base + "/index.html", { waitUntil: "load" });
+    await page.waitForSelector("#shell");
+
+    /* 等歌单加载完（bootDoc 里会调 WSMusic.load） */
+    await page.waitForFunction(
+      () => document.querySelector("#musicState") &&
+            !document.querySelector("#musicState").textContent.includes("空"),
+      { timeout: 15000 }
+    );
+
+    await page.locator("#musicBlock").click();
+    await page.waitForTimeout(500);
+    const names = await page.locator("#mpList .mp-item .mp-name").allTextContents();
+    ok("歌单读到 2 首", names.length === 2, names.join("/"));
+
+    /* 播放第二首（beta） */
+    await page.locator("#mpList .mp-item").nth(1).click();
+    await page.waitForTimeout(6500);   /* 等进度保存器跑至少一轮（5 秒） */
+
+    const title1 = (await page.locator("#musicTitle").textContent()).trim();
+    ok("正在播的是 beta", title1.includes("beta"), title1);
+
+    const prefs1 = await page.evaluate(() => fetch("/api/music/prefs").then((r) => r.json()));
+    ok("后端已存下曲目", !!(prefs1.prefs && prefs1.prefs.path), JSON.stringify(prefs1.prefs));
+    ok("后端记录的进度 > 0", Number(prefs1.prefs.position) > 0,
+      "position=" + prefs1.prefs.position);
+
+    /* 关键一步：清掉 localStorage（模拟 private_mode / 换机器），再刷新 */
+    console.log("\n第二轮：清空 localStorage 后刷新（模拟 WebView2 清空状态）");
+    await page.evaluate(() => {
+      try { localStorage.clear(); } catch {}
+    });
+    await page.reload({ waitUntil: "load" });
+    await page.waitForSelector("#shell");
+    await page.waitForTimeout(2500);   /* 等 loadMusic + syncPrefsFromServer */
+
+    const title2 = (await page.locator("#musicTitle").textContent()).trim();
+    ok("刷新后仍停在 beta（靠后端恢复）", title2.includes("beta"), title2);
+
+    const prefs2 = await page.evaluate(() => fetch("/api/music/prefs").then((r) => r.json()));
+    ok("后端记录的进度仍在", Number(prefs2.prefs.position) > 0, "position=" + prefs2.prefs.position);
+
+    /* 模式也要能记住：切成随机 → 刷新 → 仍是随机 */
+    console.log("\n第三轮：随机模式是否记住");
+    await page.locator("#musicBlock").click();
+    await page.waitForTimeout(400);
+    await page.locator('[data-act="mode"]').click();   /* 列表 → 单曲 */
+    await page.locator('[data-act="mode"]').click();   /* 单曲 → 随机 */
+    await page.waitForTimeout(600);
+    const mode1 = (await page.locator("#mpMode").textContent()).trim();
+    ok("已切到随机", mode1 === "随机", mode1);
+
+    await page.evaluate(() => { try { localStorage.clear(); } catch {} });
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(2500);
+    await page.locator("#musicBlock").click();
+    await page.waitForTimeout(400);
+    const mode2 = (await page.locator("#mpMode").textContent()).trim();
+    ok("刷新后仍是随机", mode2 === "随机", mode2);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+
+  console.log(`\n通过 ${passed} 项，失败 ${failed.length} 项`);
+  if (failed.length) { console.error("失败项：" + failed.join(" / ")); process.exit(1); }
+}
+
+main().catch((e) => { console.error("测试崩溃：", e); process.exit(2); });
