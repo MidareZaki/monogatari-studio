@@ -36,6 +36,15 @@
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ path: path, text: text })
       });
+    },
+
+    /* 历史快照：列出 / 读取某一份 */
+    history: function () {
+      return req("/api/history");
+    },
+
+    historyContent: function (name) {
+      return req("/api/history/content?name=" + encodeURIComponent(name));
     }
   };
 })();

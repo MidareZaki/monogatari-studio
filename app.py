@@ -17,15 +17,15 @@ import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import webview
 
 APP_ID = "Luanqi.WritingStudio"
 MUTEX_NAME = "Local\\LuanqiWritingStudio"
 
-# 主稿：用户确认过继续放在 D:\aiwriting
-MAIN_DOC = r"D:\aiwriting\Re：无职转生 作者：乱崎 .txt"
+# 主稿：用户确认过继续放在 D:\aiwriting；可用环境变量 WS_MAIN_DOC 临时指向别的稿子（测试用）
+MAIN_DOC = os.environ.get("WS_MAIN_DOC") or r"D:\aiwriting\Re：无职转生 作者：乱崎 .txt"
 
 # 只允许在这几个目录里读写，避免误伤别的文件
 ALLOW_ROOTS = [
@@ -189,6 +189,12 @@ class AppHandler(QuietHandler):
         if route == "/api/doc":
             self._api_doc()
             return
+        if route == "/api/history":
+            self._api_history()
+            return
+        if route == "/api/history/content":
+            self._api_history_content()
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -264,6 +270,51 @@ class AppHandler(QuietHandler):
                 "time": time.strftime("%H:%M:%S"),
             })
         except Exception as exc:                      # pragma: no cover - 兜底
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_history(self):
+        """列出快照：data/backups 下的 .bak，按文件名（含时间戳）倒序。"""
+        try:
+            d = backup_dir()
+            items = []
+            for fn in os.listdir(d):
+                if not fn.endswith(".bak"):
+                    continue
+                p = os.path.join(d, fn)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                items.append({
+                    "name": fn,
+                    "size": st.st_size,
+                    "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
+                })
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        items.sort(key=lambda it: it["name"], reverse=True)
+        self._json({"ok": True, "dir": d, "total": len(items), "items": items[:100]})
+
+    def _api_history_content(self):
+        """按文件名读一份快照（只允许 data/backups 里的 .bak，挡路径穿越）。"""
+        qs = parse_qs(urlparse(self.path).query)
+        name = (qs.get("name") or [""])[0]
+        if (not name or not name.endswith(".bak")
+                or "/" in name or "\\" in name or ".." in name):
+            self._json({"ok": False, "error": "非法快照名"}, 400)
+            return
+        p = os.path.join(backup_dir(), name)
+        if not os.path.isfile(p):
+            self._json({"ok": False, "error": "找不到快照"}, 404)
+            return
+        try:
+            text, enc, _ = read_text(p)
+            self._json({
+                "ok": True, "name": name, "encoding": enc,
+                "chars": len(text), "text": text,
+            })
+        except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
 

@@ -651,7 +651,10 @@
   }
 
   $("#btnTheme").addEventListener("click", function () { openSideDrawer($("#settingsDrawer")); });
-  $("#btnHistory").addEventListener("click", function () { openSideDrawer($("#historyDrawer")); });
+  $("#btnHistory").addEventListener("click", function () {
+    openSideDrawer($("#historyDrawer"));
+    loadHistory();
+  });
   $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
   panelMask.addEventListener("click", closeSideDrawer);
 
@@ -684,10 +687,64 @@
     });
   });
 
-  /* 历史：单选高亮 */
-  $$(".hist-item").forEach(function (b) {
-    b.addEventListener("click", function () {
-      $$(".hist-item").forEach(function (x) { x.classList.toggle("on", x === b); });
+  /* 历史：接 /api/history 的真实快照（保存前的自动备份） */
+  var histSel = null;
+
+  function renderHistory(items) {
+    var box = $("#histList");
+    if (!box) return;
+    if (!items || !items.length) {
+      box.innerHTML = '<div class="hist-empty">还没有快照。保存一次后这里会出现历史版本。</div>';
+      histSel = null;
+      return;
+    }
+    box.innerHTML = items.map(function (it, i) {
+      return '<button class="hist-item' + (i === 0 ? " on" : "") + '" data-name="' + it.name + '">' +
+        "<b>" + it.mtime + "</b><span>" + (it.size / 1024).toFixed(1) + " KB</span></button>";
+    }).join("");
+    histSel = items[0].name;
+  }
+
+  function loadHistory() {
+    var box = $("#histList");
+    if (!window.WSAPI || !window.WSAPI.available) {
+      if (box) box.innerHTML = '<div class="hist-empty">未连接本地服务，读不到历史版本。</div>';
+      return;
+    }
+    if (box) box.innerHTML = '<div class="hist-empty">正在读取…</div>';
+    window.WSAPI.history().then(function (r) {
+      renderHistory(r && r.items);
+    }).catch(function (e) {
+      if (box) box.innerHTML = '<div class="hist-empty">读取失败：' + e.message + "</div>";
+    });
+  }
+
+  $("#histList").addEventListener("click", function (e) {
+    var b = e.target.closest(".hist-item");
+    if (!b) return;
+    $$(".hist-item").forEach(function (x) { x.classList.toggle("on", x === b); });
+    histSel = b.dataset.name;
+  });
+
+  $("#histRestore").addEventListener("click", function () {
+    if (!histSel) {
+      flashStatus("先选一个历史版本", "warn");
+      return;
+    }
+    if (!window.WSAPI || !window.WSAPI.available) {
+      flashStatus("未连接本地服务，无法恢复", "err");
+      return;
+    }
+    window.WSAPI.historyContent(histSel).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "读取失败");
+      if (!cmDaily) return;
+      cmDaily.dispatch({ changes: { from: 0, to: cmDaily.state.doc.length, insert: r.text } });
+      paintWordCount();
+      markDirty();
+      flashStatus("已恢复到编辑器 · " + r.chars.toLocaleString("zh-CN") + " 字 · 保存后生效", "ok");
+      closeSideDrawer();
+    }).catch(function (e) {
+      flashStatus("恢复失败：" + e.message, "err");
     });
   });
 
@@ -794,26 +851,32 @@
     var dot = stSave.parentElement.querySelector(".dot");
     if (dot) dot.className = "dot " + (kind || "ok");
   }
-  function saveNow() {
-    flashStatus("保存中…", "warn");
+  function saveNow(auto) {
+    if (!auto) flashStatus("保存中…", "warn");
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
 
     /* 有本地服务就写回真实文件（原子写 + 自动备份） */
     if (window.WSAPI && window.WSAPI.available && currentDoc) {
       window.WSAPI.save(currentDoc, text).then(function (r) {
         if (r && r.ok) {
+          dirty = false;
+          clearAutosave();
           if (r.skipped) {
-            flashStatus("内容没有变化，未写盘", "ok");
+            setSaveState("已保存（无变化）");
+            if (!auto) flashStatus("内容没有变化，未写盘", "ok");
             return;
           }
-          flashStatus("已保存 · " + r.time + " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
-          var sv = $("#stSave");
-          if (sv) sv.textContent = "已保存 " + r.time;
+          setSaveState("已保存 " + r.time);
           $("#stRight").textContent = r.time;
+          flashStatus(
+            (auto ? "自动保存 · " : "已保存 · ") + r.time +
+            " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
         } else {
+          setSaveState("保存失败");
           flashStatus("保存失败：" + ((r && r.error) || "未知错误"), "err");
         }
       }).catch(function (e) {
+        setSaveState("保存失败");
         flashStatus("保存失败：" + e.message, "err");
       });
       return;
@@ -825,7 +888,10 @@
         if (cmDaily) localStorage.setItem("mn.doc.daily", text);
         if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
       } catch (e) { /* 隐私模式等场景静默 */ }
-      flashStatus("已保存（浏览器本地）", "ok");
+      dirty = false;
+      clearAutosave();
+      setSaveState("已保存（本地）");
+      if (!auto) flashStatus("已保存（浏览器本地）", "ok");
     }, 300);
   }
 
@@ -1121,7 +1187,7 @@
         CM.basicSetup,
         CM.EditorView.lineWrapping,
         CM.EditorView.updateListener.of(function (u) {
-          if (u.docChanged) paintWordCount();
+          if (u.docChanged) { paintWordCount(); markDirty(); }
         })
       ],
       parent: host
@@ -1172,6 +1238,30 @@
      ================================================================ */
   var currentDoc = "";
 
+  /* ---- 自动保存：停手 30 秒后存一份，状态栏给出未保存/保存中的反馈 ---- */
+  var AUTOSAVE_MS = 30000;
+  var autosaveTimer = 0;
+  var dirty = false;
+
+  function setSaveState(text) {
+    var sv = $("#stSave");
+    if (sv) sv.textContent = text;
+  }
+
+  function markDirty() {
+    dirty = true;
+    setSaveState("未保存");
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(function () {
+      if (dirty) saveNow(true);
+    }, AUTOSAVE_MS);
+  }
+
+  function clearAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = 0;
+  }
+
   function shortName(p) {
     return p ? p.split("\\").pop() : "";
   }
@@ -1191,9 +1281,10 @@
         selection: { anchor: 0 }
       });
       paintWordCount();
+      dirty = false;
+      clearAutosave();
       $("#wintitle").textContent = "日常 · " + shortName(d.path);
-      var sv = $("#stSave");
-      if (sv) sv.textContent = "已加载 " + d.mtime;
+      setSaveState("已加载 " + d.mtime);
       flashStatus(
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
