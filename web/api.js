@@ -38,6 +38,15 @@
       });
     },
 
+    /* 另存为：写到用户选定的绝对路径（不受允许目录限制） */
+    saveas: function (path, text) {
+      return req("/api/saveas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ path: path, text: text })
+      });
+    },
+
     /* 历史快照：列出 / 读取某一份 */
     history: function () {
       return req("/api/history");
@@ -62,6 +71,23 @@
 
     book: function (path, i) {
       return req("/api/book?path=" + encodeURIComponent(path) + "&i=" + (i || 0));
+    },
+
+    /* 书库管理：改显示名 / 移出书库（都不动磁盘上的 txt） */
+    libraryRename: function (id, title, path) {
+      return req("/api/library/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, title: title, path: path })
+      });
+    },
+
+    libraryRemove: function (id, path) {
+      return req("/api/library/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, path: path })
+      });
     },
 
     progress: function (path, chap, ratio, marks) {
@@ -129,12 +155,24 @@
       });
     },
 
-    /* 导出：index 省略为整本 */
-    exportBook: function (dir, index) {
+    /* 拖拽排序：把 from 位置的章节放到 to 位置 */
+    projectMoveTo: function (dir, from, to) {
+      return req("/api/project/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, from: from, to: to })
+      });
+    },
+
+    /* 导出：index 省略为整本；opts 可带 mode/path 表示覆盖上次导出 */
+    exportBook: function (dir, index, opts) {
+      var body = { dir: dir, index: index };
+      if (opts && opts.mode) body.mode = opts.mode;
+      if (opts && opts.path) body.path = opts.path;
       return req("/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ dir: dir, index: index })
+        body: JSON.stringify(body)
       });
     },
 

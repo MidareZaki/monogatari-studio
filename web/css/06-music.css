@@ -157,8 +157,20 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
   color: var(--sub);
 }
 .mp-list-head b { color: var(--text); font-weight: 600; }
+.mp-links { display: flex; align-items: center; gap: 10px; }
 .mp-link { font-size: 11px; color: var(--accent); }
 .mp-link:hover { text-decoration: underline; }
+
+/* 音乐目录空态 */
+.mp-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--sub);
+  font-size: 11.5px;
+  line-height: 1.9;
+  word-break: break-all;
+}
+.mp-empty b { color: var(--text); font-weight: 500; }
 
 .mp-list {
   max-height: 132px;

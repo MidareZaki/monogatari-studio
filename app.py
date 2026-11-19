@@ -14,6 +14,7 @@ import functools
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import sys
@@ -35,6 +36,9 @@ ALLOW_ROOTS = [
     r"D:\aiwriting",
     r"D:\Mushoku Tensei Relife",
 ]
+
+# 「另存为」写过的文件：用户已经用系统对话框明确选过位置，本次运行内放行后续保存
+EXTRA_ALLOWED = set()
 
 ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
 
@@ -262,41 +266,96 @@ def mci(cmd):
         return -1, ""
 
 
+# MCI 设备归属于「打开它的线程」：ThreadingHTTPServer 每个请求一个新线程，
+# 直接在请求线程里 open/play 的话，请求一返回设备就被回收（表现为只响一声、
+# 之后 status 全是 0）。所以所有 MCI 命令统一投递到这个常驻线程里执行。
+_music_q = queue.Queue()
+_music_worker = None
+_music_worker_lock = threading.Lock()
+
+
+def _music_loop():
+    while True:
+        fn, box, ev = _music_q.get()
+        try:
+            box["value"] = fn()
+        except Exception as exc:                 # 单条命令失败不能拖垮线程
+            box["error"] = str(exc)
+        finally:
+            ev.set()
+
+
+def _mci_run(fn, timeout=5.0):
+    """在常驻音乐线程里执行一组 MCI 操作，等它返回结果。"""
+    global _music_worker
+    with _music_worker_lock:
+        if _music_worker is None or not _music_worker.is_alive():
+            _music_worker = threading.Thread(
+                target=_music_loop, name="ws-mci", daemon=True)
+            _music_worker.start()
+    box = {}
+    ev = threading.Event()
+    _music_q.put((fn, box, ev))
+    if not ev.wait(timeout):
+        raise RuntimeError("音乐线程没有响应")
+    if "error" in box:
+        raise RuntimeError(box["error"])
+    return box.get("value")
+
+
 def music_stop():
-    mci("stop ws_music")
-    mci("seek ws_music to start")
+    try:
+        _mci_run(lambda: (mci("stop ws_music"), mci("seek ws_music to start")))
+    except Exception:
+        pass
 
 
 def music_close():
-    mci("close ws_music")
+    try:
+        _mci_run(lambda: mci("close ws_music"))
+    except Exception:
+        pass
 
 
 def music_play(path):
     """打开并播放一个音频文件；返回 (ok, error)。"""
-    music_close()
     ext = os.path.splitext(path)[1].lower()
     if ext not in MUSIC_EXTS:
         return False, "MCI 不支持 %s，请用 mp3 / wav / wma / mid" % (ext or "该格式")
-    code, _ = mci('open "%s" type mpegvideo alias ws_music' % path)
-    if code != 0:
-        code, _ = mci('open "%s" alias ws_music' % path)
-    if code != 0:
-        return False, "打不开这个音频文件（可能损坏或格式不支持）"
-    mci("set ws_music time format milliseconds")
-    mci("play ws_music")
-    return True, ""
+
+    def job():
+        mci("close ws_music")
+        code, _ = mci('open "%s" type mpegvideo alias ws_music' % path)
+        if code != 0:
+            code, _ = mci('open "%s" alias ws_music' % path)
+        if code != 0:
+            return False, "打不开这个音频文件（可能损坏或格式不支持）"
+        mci("set ws_music time format milliseconds")
+        mci("play ws_music")
+        return True, ""
+
+    try:
+        return _mci_run(job)
+    except Exception as exc:
+        return False, str(exc)
 
 
 def music_state():
-    _, mode = mci("status ws_music mode")
-    _, pos = mci("status ws_music position")
-    _, length = mci("status ws_music length")
-    return {
-        "playing": mode.strip() == "playing",
-        "paused": mode.strip() == "paused",
-        "position": int(pos) if pos.strip().isdigit() else 0,
-        "length": int(length) if length.strip().isdigit() else 0,
-    }
+    def job():
+        _, mode = mci("status ws_music mode")
+        _, pos = mci("status ws_music position")
+        _, length = mci("status ws_music length")
+        return {
+            "playing": mode.strip() == "playing",
+            "paused": mode.strip() == "paused",
+            "position": int(pos) if pos.strip().isdigit() else 0,
+            "length": int(length) if length.strip().isdigit() else 0,
+        }
+
+    try:
+        return _mci_run(job)
+    except Exception:
+        return {"playing": False, "paused": False, "position": 0, "length": 0}
 
 
 def music_list():
@@ -326,6 +385,8 @@ def path_allowed(path):
         p = os.path.normcase(os.path.abspath(path))
     except Exception:
         return False
+    if p in EXTRA_ALLOWED:          # 「另存为」本次运行内放行的具体文件
+        return True
     for root in ALLOW_ROOTS:
         try:
             r = os.path.normcase(os.path.abspath(root))
@@ -493,6 +554,15 @@ class AppHandler(QuietHandler):
         if route == "/api/book/progress":
             self._api_progress()
             return
+        if route == "/api/library/rename":
+            self._api_library_rename()
+            return
+        if route == "/api/library/delete":
+            self._api_library_delete()
+            return
+        if route == "/api/saveas":
+            self._api_saveas()
+            return
         if route == "/api/projects":
             self._api_project_create()
             return
@@ -610,6 +680,54 @@ class AppHandler(QuietHandler):
                 "time": time.strftime("%H:%M:%S"),
             })
         except Exception as exc:                      # pragma: no cover - 兜底
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_saveas(self):
+        """另存为：写到用户选定的绝对路径。
+
+        与 /api/save 的区别：这里不受 ALLOW_ROOTS 限制（位置由系统保存对话框
+        确认过），但仍要求绝对路径、父目录已存在、扩展名是文本，且只放行这一个
+        文件——写成功后它才进入本次运行的放行集合，后续 Ctrl+S 才能写回。
+        """
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        raw = (payload.get("path") or "").strip().strip('"')
+        text = payload.get("text")
+        if not raw:
+            self._json({"ok": False, "error": "缺少保存路径"}, 400)
+            return
+        if text is None:
+            self._json({"ok": False, "error": "缺少 text"}, 400)
+            return
+        path = os.path.abspath(os.path.expanduser(raw))
+        if os.path.splitext(path)[1].lower() not in (".txt", ".md", ".markdown"):
+            self._json({"ok": False, "error": "只能另存为 .txt / .md"}, 400)
+            return
+        parent = os.path.dirname(path)
+        if not os.path.isdir(parent):
+            self._json({"ok": False, "error": "目录不存在：%s" % parent}, 400)
+            return
+        if os.path.isdir(path):
+            self._json({"ok": False, "error": "目标是文件夹，不能覆盖"}, 400)
+            return
+        try:
+            if os.path.isfile(path):
+                make_backup(path)
+            atomic_write(path, text, "utf-8-sig", "\r\n")
+            EXTRA_ALLOWED.add(os.path.normcase(path))
+            stats_add(path, count_chars(text))
+            st = os.stat(path)
+            self._json({
+                "ok": True,
+                "path": path,
+                "name": os.path.basename(path),
+                "size": st.st_size,
+                "chars": len(text),
+                "time": time.strftime("%H:%M:%S"),
+            })
+        except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
     def _api_history(self):
@@ -766,6 +884,70 @@ class AppHandler(QuietHandler):
                 self._json({"ok": True})
                 return
         self._json({"ok": False, "error": "书库里没有这本"}, 404)
+
+    def _library_hit(self, lib, payload):
+        """按 id 找书；id 缺失时按 path 兜底。"""
+        ident = str(payload.get("id") or "")
+        path = payload.get("path") or ""
+        for b in lib["books"]:
+            bid = b.get("id") or book_id(b.get("path", ""))
+            if ident and bid == ident:
+                return b
+            if path and b.get("path") == path:
+                return b
+        return None
+
+    def _api_library_rename(self):
+        """改书库里的显示名；不重命名磁盘上的 txt（原文件保持原样）。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        title = (payload.get("title") or "").strip()
+        if not title:
+            self._json({"ok": False, "error": "书名不能为空"}, 400)
+            return
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        hit["title"] = title[:80]
+        try:
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({
+            "ok": True,
+            "id": hit.get("id") or book_id(hit.get("path", "")),
+            "title": hit["title"],
+            "path": hit.get("path", ""),
+        })
+
+    def _api_library_delete(self):
+        """把书移出书库列表。只删登记项，磁盘上的 txt 原样保留。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        lib["books"] = [b for b in lib["books"] if b is not hit]
+        try:
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({
+            "ok": True,
+            "title": hit.get("title") or os.path.basename(hit.get("path", "")),
+            "path": hit.get("path", ""),
+            "left": len(lib["books"]),
+        })
 
     # ---------- 连载项目 ----------
     def _api_projects(self):
@@ -965,7 +1147,8 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True, "index": i, "title": name,
-                    "chapters": [c["name"] for c in chaps]})
+                    "chapters": [c["name"] for c in chaps],
+                    "volumes": [c.get("volume") or "" for c in chaps]})
 
     def _api_project_delete(self):
         payload, err = self._body()
@@ -1000,7 +1183,7 @@ class AppHandler(QuietHandler):
 
     # ---------- 导出 ----------
     def _api_project_move(self):
-        """章节上下移动：交换 project.json 里的相邻两项。"""
+        """章节排序：delta 是相邻上下移，to 是拖拽后的绝对位置（先取出再插入）。"""
         payload, err = self._body()
         if err:
             self._json({"ok": False, "error": err}, 400)
@@ -1012,19 +1195,36 @@ class AppHandler(QuietHandler):
                 self._json({"ok": False, "error": "不是项目目录"}, 404)
                 return
             chaps = meta.get("chapters") or []
-            i = int(payload.get("index") or 0)
-            delta = -1 if int(payload.get("delta") or -1) < 0 else 1
-            j = i + delta
-            if not (0 <= i < len(chaps)) or not (0 <= j < len(chaps)):
-                self._json({"ok": False, "error": "已经到头了"}, 400)
+            n = len(chaps)
+            if not n:
+                self._json({"ok": False, "error": "项目里没有章节"}, 400)
                 return
-            chaps[i], chaps[j] = chaps[j], chaps[i]
+            i = int(payload.get("from") if payload.get("from") is not None
+                    else payload.get("index") or 0)
+            if not (0 <= i < n):
+                self._json({"ok": False, "error": "章节序号越界"}, 400)
+                return
+            if payload.get("to") is not None:
+                j = max(0, min(int(payload.get("to")), n - 1))
+                if j != i:
+                    chaps.insert(j, chaps.pop(i))
+            else:
+                delta = -1 if int(payload.get("delta") or -1) < 0 else 1
+                j = i + delta
+                if not (0 <= j < n):
+                    self._json({"ok": False, "error": "已经到头了"}, 400)
+                    return
+                chaps[i], chaps[j] = chaps[j], chaps[i]
             meta["chapters"] = chaps
             self._save_meta(meta, pj)
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        self._json({"ok": True, "index": j, "chapters": [c["name"] for c in chaps]})
+        self._json({
+            "ok": True, "index": j,
+            "chapters": [c["name"] for c in chaps],
+            "volumes": [c.get("volume") or "" for c in chaps],
+        })
 
     def _api_project_import(self):
         """把一个 txt 按章导入成项目：建目录、逐章落盘，原文件不改。"""
@@ -1103,7 +1303,11 @@ class AppHandler(QuietHandler):
         })
 
     def _api_export(self):
-        """把项目（整本或某章）导出成 txt，落在 EXPORTS_ROOT。"""
+        """把项目（整本或某章）导出成 txt，落在 EXPORTS_ROOT。
+
+        mode=overwrite 时写回调用方给的上次路径——必须仍是 EXPORTS_ROOT 内的
+        .txt，避免这个接口被当成任意文件写入。
+        """
         payload, err = self._body()
         if err:
             self._json({"ok": False, "error": err}, 400)
@@ -1140,14 +1344,28 @@ class AppHandler(QuietHandler):
                 self._json({"ok": False, "error": "所选章节都是空的"}, 400)
                 return
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
-            safe = re.sub(r'[\\/:*?"<>|]+', "_", meta.get("title") or "导出")
-            fn = "%s_%s_%s.txt" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"))
-            out = os.path.join(EXPORTS_ROOT, re.sub(r'[\\/:*?"<>|]+', "_", fn))
+            out = ""
+            if payload.get("mode") == "overwrite":
+                cand = (payload.get("path") or "").strip()
+                if cand:
+                    cand = os.path.abspath(cand)
+                    root = os.path.normcase(os.path.abspath(EXPORTS_ROOT))
+                    norm = os.path.normcase(cand)
+                    if (norm.startswith(root + os.sep)
+                            and cand.lower().endswith(".txt")
+                            and os.path.isdir(os.path.dirname(cand))):
+                        out = cand
+            overwritten = bool(out)
+            if not out:
+                safe = re.sub(r'[\\/:*?"<>|]+', "_", meta.get("title") or "导出")
+                fn = "%s_%s_%s.txt" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"))
+                out = os.path.join(EXPORTS_ROOT, re.sub(r'[\\/:*?"<>|]+', "_", fn))
             atomic_write(out, body, "utf-8-sig", "\r\n")
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        self._json({"ok": True, "path": out, "chars": count_chars(body)})
+        self._json({"ok": True, "path": out, "chars": count_chars(body),
+                    "overwritten": overwritten})
 
     # ---------- 设置 ----------
     def _api_settings_get(self):
@@ -1198,11 +1416,18 @@ class AppHandler(QuietHandler):
             self._json({"ok": ok, "error": msg or None, "state": music_state()})
             return
         if action == "pause":
-            mci("pause ws_music")
+            _mci_run(lambda: mci("pause ws_music"))
             self._json({"ok": True, "state": music_state()})
             return
         if action == "resume":
-            mci("resume ws_music")
+            def resume_job():
+                _, mode = mci("status ws_music mode")
+                # seek 之后设备会停在 stopped，这时 resume 无效，直接重新 play
+                if mode.strip() == "stopped":
+                    mci("play ws_music")
+                else:
+                    mci("resume ws_music")
+            _mci_run(resume_job)
             self._json({"ok": True, "state": music_state()})
             return
         if action == "stop":
@@ -1214,8 +1439,23 @@ class AppHandler(QuietHandler):
                 v = max(0, min(100, int(payload.get("volume") or 75)))
             except (TypeError, ValueError):
                 v = 75
-            mci("setaudio ws_music volume to %d" % (v * 10))
+            _mci_run(lambda v=v: mci("setaudio ws_music volume to %d" % (v * 10)))
             self._json({"ok": True, "volume": v})
+            return
+        if action == "seek":
+            try:
+                ms = max(0, int(payload.get("position") or 0))
+            except (TypeError, ValueError):
+                ms = 0
+
+            def seek_job():
+                _, before = mci("status ws_music mode")
+                mci("seek ws_music to %d" % ms)
+                # seek 会把设备停到 stopped：原来在播就接着播，别让用户再点一次
+                if before.strip() == "playing":
+                    mci("play ws_music")
+            _mci_run(seek_job)
+            self._json({"ok": True, "state": music_state()})
             return
         self._json({"ok": False, "error": "未知操作"}, 400)
 
@@ -1334,6 +1574,24 @@ class Api:
         except Exception:
             return ""
         return res[0] if res else ""
+
+    def pick_save(self, default_name):
+        """原生「另存为」对话框；取消返回空串。"""
+        w = self._win()
+        if not w:
+            return ""
+        try:
+            res = w.create_file_dialog(
+                webview.SAVE_DIALOG,
+                directory=os.path.dirname(MAIN_DOC),
+                save_filename=default_name or "未命名.txt",
+                file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return ""
+        if not res:
+            return ""
+        return res if isinstance(res, str) else res[0]
 
     def pos(self):
         w = self._win()

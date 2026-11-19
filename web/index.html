@@ -410,7 +410,10 @@
 
   <div class="mp-list-head">
     <span>歌单 <b id="mpCount">3</b></span>
-    <button class="mp-link" id="mpFolder">打开文件夹</button>
+    <span class="mp-links">
+      <button class="mp-link" id="mpRefresh">刷新</button>
+      <button class="mp-link" id="mpFolder">打开文件夹</button>
+    </span>
   </div>
   <div class="mp-list" id="mpList"></div>
 </div>
@@ -533,10 +536,18 @@
   <button data-act="delete" class="danger">删除（进回收）</button>
 </div>
 
+<!-- ============ 书库右键菜单（改名 / 移出书库） ============ -->
+<div class="ctxmenu" id="libCtx" hidden>
+  <button data-act="rename">重命名…</button>
+  <button data-act="delete" class="danger">移出书库</button>
+</div>
+
 <!-- ============ 文件菜单（编辑器工具栏的「文件」） ============ -->
 <div class="ctxmenu" id="exportMenu" hidden>
   <button data-act="book">导出整本</button>
   <button data-act="chapter">导出当前章</button>
+  <div class="ctxsep"></div>
+  <button data-act="overwrite" id="expOverwrite">覆盖上次导出</button>
 </div>
 
 <div class="ctxmenu" id="readCtx" hidden>
@@ -584,6 +595,18 @@
     <div class="modalfoot">
       <button class="btn ghost" id="tpCancel">取消</button>
       <button class="btn accent" id="tpOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 通用确认弹层 ============ -->
+<div class="modal" id="confirmPrompt" hidden>
+  <div class="modalbox">
+    <h3 id="cfTitle">确认</h3>
+    <p class="modalnote" id="cfNote"></p>
+    <div class="modalfoot">
+      <button class="btn ghost" id="cfCancel">取消</button>
+      <button class="btn accent" id="cfOk">确定</button>
     </div>
   </div>
 </div>

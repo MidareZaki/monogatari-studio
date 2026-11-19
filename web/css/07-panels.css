@@ -209,6 +209,8 @@ body.dark .ctxmenu { background: rgba(24, 28, 35, .98); }
 }
 .ctxmenu button:hover { background: var(--hover); }
 .ctxmenu button.danger:hover { background: var(--danger); color: #fff; }
+.ctxmenu button:disabled { opacity: .42; cursor: default; }
+.ctxmenu button:disabled:hover { background: transparent; color: var(--sub); }
 .ctxsep { height: 1px; margin: 4px 2px; background: var(--line); }
 
 /* ============================ 专注模式 ============================ */

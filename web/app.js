@@ -607,6 +607,87 @@
     });
   });
 
+  /* ---------- 书库右键：重命名 / 移出书库 ---------- */
+  var libCtx = $("#libCtx");
+  var libCtxId = "";
+
+  function showLibCtx(x, y) {
+    libCtx.style.left = Math.min(x, window.innerWidth - 190) + "px";
+    libCtx.style.top = Math.min(y, window.innerHeight - 96) + "px";
+    libCtx.hidden = false;
+    requestAnimationFrame(function () { libCtx.classList.add("open"); });
+  }
+
+  function hideLibCtx() {
+    libCtx.classList.remove("open");
+    setTimeout(function () {
+      if (!libCtx.classList.contains("open")) libCtx.hidden = true;
+    }, 140);
+  }
+
+  if (grid) {
+    grid.addEventListener("contextmenu", function (e) {
+      var card = e.target.closest(".bookcard");
+      if (!card || !window.WSAPI || !window.WSAPI.available) return;
+      var hit = null;
+      books.forEach(function (x) { if (String(x.id) === String(card.dataset.id)) hit = x; });
+      if (!hit || !hit.real) return;
+      e.preventDefault();
+      libCtxId = card.dataset.id;
+      showLibCtx(e.clientX, e.clientY);
+    });
+  }
+
+  document.addEventListener("click", function () {
+    if (libCtx && !libCtx.hidden) hideLibCtx();
+  });
+
+  libCtx.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    e.stopPropagation();
+    hideLibCtx();
+    var act = b.dataset.act;
+    var book = null;
+    books.forEach(function (x) { if (String(x.id) === String(libCtxId)) book = x; });
+    if (!book) return;
+
+    if (act === "rename") {
+      askText("重命名（只改书库显示名，不动原文件）", book.title).then(function (name) {
+        if (!name || name === book.title) return;
+        window.WSAPI.libraryRename(book.id, name, book.path).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+          book.title = r.title;
+          renderLibrary($("#libSearch").value);
+          if (currentBook && String(currentBook.id) === String(book.id)) {
+            currentBook.title = r.title;
+            $("#rbName").textContent = r.title;
+            $("#bookTitle").textContent = r.title;
+          }
+          flashStatus("已重命名为：" + r.title, "ok");
+        }).catch(function (err) {
+          flashStatus("重命名失败：" + err.message, "err");
+        });
+      });
+      return;
+    }
+
+    if (act === "delete") {
+      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+        .then(function (yes) {
+          if (!yes) return;
+          return window.WSAPI.libraryRemove(book.id, book.path).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "移出失败");
+            books = books.filter(function (x) { return String(x.id) !== String(book.id); });
+            renderLibrary($("#libSearch").value);
+            flashStatus("已移出书库：" + book.title, "ok");
+          });
+        }).catch(function (err) {
+          flashStatus("移出失败：" + err.message, "err");
+        });
+    }
+  });
+
   /* 导入 txt：桌面壳走原生对话框，浏览器退回「按路径导入」 */
   var modal = $("#importModal");
 
@@ -711,27 +792,41 @@
 
   /* 有 /api/music 时接管成真实播放；没有就保持演示 */
   var musicFiles = [];
+  var musicDir = "";
   var musicReal = false;
   var musicPoll = 0;
 
-  function loadMusic() {
+  /* 重扫音乐目录：面板打开、点「刷新」、从资源管理器回来后都会走这里。
+     showMsg=true 时用状态栏反馈结果（手动刷新用），自动重扫保持安静。 */
+  function loadMusic(showMsg) {
     if (!window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.music().then(function (r) {
       if (!r || !r.ok) return;
+      musicDir = r.dir || "";
       musicFiles = r.items || [];
       musicReal = musicFiles.length > 0;
       if (!musicReal) {
-        flashStatus("音乐目录里还没有音频：" + r.dir, "warn");
+        tracks = [];
+        trackIdx = 0;
+        prog = 0;
+        playing = false;
+        renderMusic();
+        if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
         return;
       }
+      var oldPath = (tracks[trackIdx] || {}).path;
       tracks = musicFiles.map(function (f) {
         return { name: f.name, artist: "本地", sec: 0, path: f.path };
       });
-      trackIdx = 0;
-      prog = 0;
-      playing = false;
+      var keep = -1;
+      tracks.forEach(function (t, i) { if (t.path === oldPath) keep = i; });
+      trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
+      if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
       renderMusic();
-    }).catch(function () {});
+      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
+    }).catch(function (e) {
+      if (showMsg) flashStatus("读取音乐失败：" + e.message, "err");
+    });
   }
 
   function musicAction(body) {
@@ -746,8 +841,21 @@
       window.WSAPI.musicState().then(function (r) {
         if (!r || !r.ok) return;
         var st = r.state || {};
+        var t = tracks[trackIdx];
+        if (t && st.length > 0) t.sec = st.length / 1000;      /* 真实时长 */
         playing = !!st.playing;
         if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
+        /* 这首放完了：按循环模式接下一首 */
+        if (playing && st.length > 0 && st.position >= st.length - 300) {
+          if (modeIdx === 1) {
+            playIdx(trackIdx);                                  /* 单曲 */
+          } else if (modeIdx === 2 && tracks.length > 1) {
+            playIdx(Math.floor(Math.random() * tracks.length)); /* 随机 */
+          } else {
+            playIdx(trackIdx + 1);                              /* 列表 */
+          }
+          return;
+        }
         renderMusic();
       }).catch(function () {});
     }, 1000);
@@ -760,6 +868,25 @@
   function curSec() { return (prog / 100) * tracks[trackIdx].sec; }
 
   function renderMusic() {
+    /* 目录里没有音频：明确显示空态，不再用演示曲目冒充在播放 */
+    if (!tracks.length) {
+      var dirText = musicDir || "data\\music";
+      $("#musicTitle").textContent = "♪ 没有音频";
+      $("#musicState").textContent = "音乐目录是空的";
+      $("#mpTitle").textContent = "音乐目录是空的";
+      $("#mpSub").textContent = dirText;
+      $("#mpPlay").textContent = "▶";
+      $("#mpPlay").dataset.playing = "0";
+      $("#mpMode").textContent = modes[modeIdx];
+      $("#mpDur").textContent = "00:00";
+      $("#mpCur").textContent = "00:00";
+      $("#mpSeekFill").style.width = "0%";
+      $("#mpCount").textContent = "0";
+      $("#mpList").innerHTML = '<div class="mp-empty">把 mp3 / wav / wma / mid 放进<br>' +
+        '<b>' + esc(dirText) + '</b><br>然后点「刷新」</div>';
+      return;
+    }
+
     var t = tracks[trackIdx];
     var durText = fmt(t.sec);
 
@@ -788,6 +915,10 @@
   }
 
   function setPlaying(v) {
+    if (!tracks.length) {
+      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      return;
+    }
     playing = !!v;
 
     /* 真实播放：交给后端 MCI */
@@ -830,6 +961,10 @@
   }
 
   function playIdx(i) {
+    if (!tracks.length) {
+      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      return;
+    }
     trackIdx = (i + tracks.length) % tracks.length;
     prog = 0;
 
@@ -865,6 +1000,7 @@
   function openPanel() {
     panel.hidden = false;
     requestAnimationFrame(function () { panel.classList.add("open"); });
+    loadMusic(false);        /* 外部往目录里放了音频，打开面板就重扫一次 */
   }
   function closePanel() {
     panel.classList.remove("open");
@@ -892,11 +1028,18 @@
     if (item) playIdx(Number(item.dataset.i));
   });
 
-  /* 点进度条跳转 */
+  /* 点进度条跳转（真实播放时同步 seek 到后端） */
   $("#mpSeek").addEventListener("click", function (e) {
     var r = this.getBoundingClientRect();
     prog = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
     renderMusic();
+    if (musicReal && window.WSAPI) {
+      var t = tracks[trackIdx];
+      if (t && t.sec > 0) {
+        musicAction({ action: "seek", position: Math.round((prog / 100) * t.sec * 1000) })
+          .catch(function () {});
+      }
+    }
   });
 
   $("#mpVol").addEventListener("input", function () {
@@ -907,15 +1050,27 @@
 
   $("#mpFolder").addEventListener("click", function (e) {
     e.stopPropagation();
-    if (window.WSAPI && window.WSAPI.openFolder) {
-      window.WSAPI.openFolder().then(function (r) {
-        if (r && r.ok) flashStatus("已打开音乐文件夹：" + r.dir, "ok");
-        else flashStatus("打不开文件夹", "err");
-      }).catch(function () { flashStatus("打不开文件夹", "err"); });
-    } else {
+    if (!window.WSAPI || !window.WSAPI.openFolder) {
       flashStatus("浏览器模式打不开资源管理器", "warn");
+      return;
     }
+    window.WSAPI.openFolder().then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "打不开文件夹");
+      flashStatus("已打开音乐目录，放好音频后点「刷新」", "ok");
+      /* 从资源管理器回来通常已经放了新文件，稍等一拍自动重扫 */
+      setTimeout(function () { loadMusic(true); }, 1500);
+    }).catch(function () {
+      flashStatus("打不开文件夹", "err");
+    });
   });
+
+  var mpRefresh = $("#mpRefresh");
+  if (mpRefresh) {
+    mpRefresh.addEventListener("click", function (e) {
+      e.stopPropagation();
+      loadMusic(true);
+    });
+  }
 
   /* ---------- 音乐面板入口（阅读模式也用同一个面板） ---------- */
 
@@ -1342,20 +1497,64 @@
     b.addEventListener("click", saveNow);
   });
 
-  /* 模拟文件对话框：打开 / 另存为 */
+  /* 另存为：桌面壳走原生保存对话框，浏览器 / --serve-only 退回手输路径 */
   var fd = $("#fileDialog");
   var fdMode = "open";
 
+  function currentTabName() {
+    var cur = $("#view-daily .tab.on");
+    return cur ? cur.textContent.replace("×", "").trim() : "";
+  }
+
+  function doSaveAs(path) {
+    if (!window.WSAPI || !window.WSAPI.available) {
+      flashStatus("未连接本地服务，无法另存", "err");
+      return;
+    }
+    if (!cmDaily) return;
+    var text = cmDaily.state.doc.toString();
+    flashStatus("正在另存…", "warn");
+    window.WSAPI.saveas(path, text).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "另存失败");
+      currentDoc = r.path;
+      renameCurrentTab(r.name);
+      dirty = false;
+      clearAutosave();
+      setSaveState("已保存 " + r.time);
+      $("#wintitle").textContent = "日常 · " + r.name;
+      $("#stRight").textContent = r.time;
+      loadStats();
+      flashStatus("已另存为 " + r.path, "ok");
+    }).catch(function (e) {
+      flashStatus("另存失败：" + e.message, "err");
+    });
+  }
+
   function openFileDialog(mode) {
+    closeFileMenu();
+    if (mode === "saveas" && window.pywebview && window.pywebview.api &&
+        window.pywebview.api.pick_save) {
+      var suggested = currentTabName() || "未命名.txt";
+      if (!/\.(txt|md)$/i.test(suggested)) suggested += ".txt";
+      window.pywebview.api.pick_save(suggested).then(function (p) {
+        if (p) doSaveAs(p);
+      }).catch(function () {
+        openFileDialogFallback(mode);
+      });
+      return;
+    }
+    openFileDialogFallback(mode);
+  }
+
+  function openFileDialogFallback(mode) {
     fdMode = mode;
     $("#fdTitle").textContent = mode === "saveas" ? "另存为" : "打开文件";
     $("#fdNote").textContent = mode === "saveas"
-      ? "原型：模拟系统保存对话框，确认后只改界面。"
+      ? "填完整路径（含盘符）。保存后会写入磁盘，并成为当前正在编辑的文件。"
       : "原型：模拟系统文件对话框，确认后只改界面。";
     $("#fdName").value = mode === "saveas"
-      ? "无职转生 第4卷.txt"
+      ? (currentDoc || "D:\\aiwriting\\" + (currentTabName() || "未命名.txt"))
       : "Re：无职转生 作者：乱崎 .txt";
-    closeFileMenu();
     fd.hidden = false;
   }
 
@@ -1370,10 +1569,15 @@
     if (fdMode === "open") {
       addTab(name);
       flashStatus("已打开 " + name, "ok");
-    } else {
-      renameCurrentTab(name);
-      flashStatus("已另存为 " + name, "ok");
+      return;
     }
+    /* 另存为：没写盘符就落在主稿目录 */
+    var path = name;
+    if (!/^[a-zA-Z]:[\\/]/.test(path) && !/^[\\/]{2}/.test(path)) {
+      path = "D:\\aiwriting\\" + path;
+    }
+    if (!/\.[a-z0-9]+$/i.test(path)) path += ".txt";
+    doSaveAs(path);
   });
 
   /* ---------- 连载模式：收起目录 / 收起仪表 ---------- */
@@ -1644,6 +1848,8 @@
   /* 用真实章节目录重建左侧章节列表 */
   /* 卷折叠状态（内存里记，重新打开界面保留） */
   var collapsedVols = {};
+  /* 正在拖拽的章节序号（−1 = 没在拖） */
+  var dragChapIdx = -1;
 
   function renderSerialChapters(titles, cur, volumes) {
     var box = $("#serialList");
@@ -1663,6 +1869,7 @@
         lastVol = v;
       }
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
+        ' draggable="true"' +
         (collapsedVols[v] ? " hidden" : "") + ">" +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
         '<span class="cname">' + esc(t) + '</span>' +
@@ -1685,6 +1892,57 @@
     });
 
     $$(".citem", box).forEach(function (el) {
+      /* 拖拽排序（↑↓ 按钮和右键菜单仍保留，作为兜底） */
+      el.addEventListener("dragstart", function (e) {
+        if (!serialProject || !serialProject.dir) {
+          e.preventDefault();
+          return;
+        }
+        dragChapIdx = Number(el.dataset.i);
+        el.classList.add("dragging");
+        try {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", "chapter");
+        } catch (err) { /* 忽略 */ }
+      });
+
+      el.addEventListener("dragend", function () {
+        el.classList.remove("dragging");
+        $$(".citem", box).forEach(function (x) {
+          x.classList.remove("dropbefore", "dropafter");
+        });
+        dragChapIdx = -1;
+      });
+
+      el.addEventListener("dragover", function (e) {
+        if (dragChapIdx < 0 || Number(el.dataset.i) === dragChapIdx) return;
+        e.preventDefault();
+        try { e.dataTransfer.dropEffect = "move"; } catch (err) { /* 忽略 */ }
+        var r = el.getBoundingClientRect();
+        var after = e.clientY > r.top + r.height / 2;
+        el.classList.toggle("dropafter", after);
+        el.classList.toggle("dropbefore", !after);
+      });
+
+      el.addEventListener("dragleave", function () {
+        el.classList.remove("dropbefore", "dropafter");
+      });
+
+      el.addEventListener("drop", function (e) {
+        e.preventDefault();
+        if (dragChapIdx < 0) return;
+        var from = dragChapIdx;
+        var target = Number(el.dataset.i);
+        var after = el.classList.contains("dropafter");
+        el.classList.remove("dropbefore", "dropafter");
+        if (target === from) return;
+        /* 目标位置换算成「取出源项之后」的下标 */
+        var inB = target > from ? target - 1 : target;
+        var to = after ? inB + 1 : inB;
+        if (to === from) return;
+        moveChapterTo(from, to);
+      });
+
       el.addEventListener("click", function (e) {
         var op = e.target.closest("[data-op]");
         if (op) {
@@ -1721,8 +1979,24 @@
     });
   }
 
-  function doDeleteChapter(index) {
-    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
+  /* 拖拽后按新顺序重排：正文不动，只更新目录与当前章节下标 */
+  function moveChapterTo(from, to) {
+    if (!serialProject || !serialProject.dir) return;
+    var prevTitle = currentChapterTitles()[serialChapter] || "";
+    window.WSAPI.projectMoveTo(serialProject.dir, from, to).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "排序失败");
+      var list = r.chapters || [];
+      var cur = list.indexOf(prevTitle);
+      if (cur < 0) cur = 0;
+      serialChapter = cur;
+      renderSerialChapters(list, cur, r.volumes || []);
+      flashStatus("已移动到第 " + (r.index + 1) + " 章", "ok");
+    }).catch(function (e) {
+      flashStatus("排序失败：" + e.message, "err");
+    });
+  }
+
+  function doDeleteChapter(index) {    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
       reloadSerialChapters(Math.max(0, index - 1));
       flashStatus("已移到项目里的「回收」目录", "ok");
@@ -1978,6 +2252,26 @@
     flashStatus("已创建项目：" + name, "ok");
   });
 
+  /* ---------- 通用确认弹层 ---------- */
+  function askConfirm(title, note) {
+    return new Promise(function (resolve) {
+      var box = $("#confirmPrompt");
+      if (!box) { resolve(false); return; }
+      $("#cfTitle").textContent = title;
+      $("#cfNote").textContent = note || "";
+      box.hidden = false;
+      function cleanup() {
+        box.hidden = true;
+        $("#cfOk").removeEventListener("click", onOk);
+        $("#cfCancel").removeEventListener("click", onCancel);
+      }
+      function onOk() { cleanup(); resolve(true); }
+      function onCancel() { cleanup(); resolve(false); }
+      $("#cfOk").addEventListener("click", onOk);
+      $("#cfCancel").addEventListener("click", onCancel);
+    });
+  }
+
   /* ---------- 通用输入弹层（新建 / 重命名章节） ---------- */
   function askText(title, value) {
     return new Promise(function (resolve) {
@@ -2035,37 +2329,104 @@
 
   var exportMenu = $("#exportMenu");
 
+  /* 「覆盖上次导出」：每个项目记住最近一次导出的路径与范围 */
+  var EXPORT_KEY = "ws.lastExport";
+
+  function readExportMap() {
+    try {
+      var m = JSON.parse(localStorage.getItem(EXPORT_KEY) || "{}");
+      return m && typeof m === "object" ? m : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function lastExport(dir) {
+    return readExportMap()[String(dir || "")] || null;
+  }
+
+  function rememberExport(dir, index, path) {
+    try {
+      var m = readExportMap();
+      m[String(dir || "")] = { path: path, index: (index === undefined ? null : index) };
+      localStorage.setItem(EXPORT_KEY, JSON.stringify(m));
+    } catch (e) { /* 隐私模式等场景静默 */ }
+  }
+
+  function shortExportName(p) {
+    var s = String(p || "").split("\\").pop();
+    return s.length > 22 ? s.slice(0, 20) + "…" : s;
+  }
+
+  function refreshOverwriteItem() {
+    var btn = $("#expOverwrite");
+    if (!btn) return;
+    var rec = serialProject && serialProject.dir ? lastExport(serialProject.dir) : null;
+    btn.disabled = !rec || !rec.path;
+    btn.title = rec && rec.path ? rec.path : "这次运行还没导出过";
+    btn.textContent = rec && rec.path
+      ? "覆盖上次导出（" + shortExportName(rec.path) + "）"
+      : "覆盖上次导出";
+  }
+
+  function closeExportMenu() {
+    exportMenu.classList.remove("open");
+    setTimeout(function () {
+      if (!exportMenu.classList.contains("open")) exportMenu.hidden = true;
+    }, 140);
+  }
+
+  function runExport(index, opts) {
+    var label = index === undefined ? "整本" : "本章";
+    return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
+      rememberExport(serialProject.dir, index, r.path);
+      flashStatus((r.overwritten ? "已覆盖上次导出：" : "已导出" + label + "：") + r.path, "ok");
+      return r;
+    });
+  }
+
   $("#btnExportChapter").addEventListener("click", function (e) {
     if (!serialProject || !serialProject.dir) {
       flashStatus("先进一个项目", "warn");
       return;
     }
+    refreshOverwriteItem();
     var r = e.currentTarget.getBoundingClientRect();
-    exportMenu.style.left = Math.min(r.left, window.innerWidth - 190) + "px";
+    exportMenu.style.left = Math.min(r.left, window.innerWidth - 260) + "px";
     exportMenu.style.top = "auto";
     exportMenu.style.bottom = (window.innerHeight - r.top + 6) + "px";
     exportMenu.hidden = false;
+    requestAnimationFrame(function () { exportMenu.classList.add("open"); });
     e.stopPropagation();
   });
 
   document.addEventListener("click", function () {
-    if (exportMenu) exportMenu.hidden = true;
+    if (exportMenu && !exportMenu.hidden) closeExportMenu();
   });
 
   exportMenu.addEventListener("click", function (e) {
     var b = e.target.closest("[data-act]");
-    if (!b) return;
+    if (!b || b.disabled) return;
     e.stopPropagation();
-    exportMenu.hidden = true;
+    closeExportMenu();
     if (!serialProject || !serialProject.dir) return;
-    var wantChapter = b.dataset.act === "chapter";
-    window.WSAPI.exportBook(serialProject.dir, wantChapter ? serialChapter : undefined)
-      .then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-        flashStatus((wantChapter ? "已导出本章：" : "已导出整本：") + r.path, "ok");
-      }).catch(function (err) {
-        flashStatus("导出失败：" + err.message, "err");
-      });
+    var act = b.dataset.act;
+
+    if (act === "overwrite") {
+      var rec = lastExport(serialProject.dir);
+      if (!rec || !rec.path) {
+        flashStatus("还没导出过，先导出一次", "warn");
+        return;
+      }
+      runExport(rec.index === null ? undefined : rec.index,
+                { mode: "overwrite", path: rec.path })
+        .catch(function (err) { flashStatus("覆盖失败：" + err.message, "err"); });
+      return;
+    }
+
+    runExport(act === "chapter" ? serialChapter : undefined)
+      .catch(function (err) { flashStatus("导出失败：" + err.message, "err"); });
   });
 
   /* ---------- 章节右键菜单：重命名 / 删除到回收 / 导出本章 ---------- */
@@ -2078,12 +2439,17 @@
     e.preventDefault();
     ctxIndex = Number(item.dataset.i || 0);
     serialCtx.style.left = Math.min(e.clientX, window.innerWidth - 170) + "px";
-    serialCtx.style.top = Math.min(e.clientY, window.innerHeight - 130) + "px";
+    serialCtx.style.top = Math.min(e.clientY, window.innerHeight - 190) + "px";
     serialCtx.hidden = false;
+    requestAnimationFrame(function () { serialCtx.classList.add("open"); });
   });
 
   document.addEventListener("click", function () {
-    if (serialCtx) serialCtx.hidden = true;
+    if (!serialCtx || serialCtx.hidden) return;
+    serialCtx.classList.remove("open");
+    setTimeout(function () {
+      if (!serialCtx.classList.contains("open")) serialCtx.hidden = true;
+    }, 140);
   });
 
   serialCtx.addEventListener("click", function (e) {
@@ -2133,10 +2499,7 @@
     }
 
     if (act === "export") {
-      window.WSAPI.exportBook(serialProject.dir, ctxIndex).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-        flashStatus("已导出本章：" + r.path, "ok");
-      }).catch(function (err) {
+      runExport(ctxIndex).catch(function (err) {
         flashStatus("导出失败：" + err.message, "err");
       });
     }
@@ -2408,8 +2771,11 @@
       flashStatus(
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
-    }).catch(function () {
-      flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
+    }).catch(function (e) {
+      var hint = (window.WSAPI && window.WSAPI.available)
+        ? "主稿读取失败：" + ((e && e.message) || "未知错误")
+        : "浏览器模式：未连接本地服务（保存只写浏览器）";
+      flashStatus(hint, "warn");
     });
   }
 
@@ -2517,8 +2883,15 @@
       readCtx.style.left = Math.min(e.clientX, window.innerWidth - 170) + "px";
       readCtx.style.top = Math.min(e.clientY, window.innerHeight - 120) + "px";
       readCtx.hidden = false;
+      requestAnimationFrame(function () { readCtx.classList.add("open"); });
     });
-    document.addEventListener("click", function () { readCtx.hidden = true; });
+    document.addEventListener("click", function () {
+      if (readCtx.hidden) return;
+      readCtx.classList.remove("open");
+      setTimeout(function () {
+        if (!readCtx.classList.contains("open")) readCtx.hidden = true;
+      }, 140);
+    });
     readCtx.addEventListener("click", function (e) {
       var b = e.target.closest("[data-act]");
       if (!b) return;
