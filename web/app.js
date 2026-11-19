@@ -113,7 +113,7 @@
     if (batchMode) stopBatch(); else startBatch();
   }
 
-  $("#btnDock").addEventListener("click", toggleBatch);
+  if ($("#btnDock")) $("#btnDock").addEventListener("click", toggleBatch);
   if ($("#btnBatchLib")) $("#btnBatchLib").addEventListener("click", toggleBatch);
   $("#dockClose").addEventListener("click", stopBatch);
 
@@ -1861,50 +1861,85 @@
     }
   }
 
-  var draggingTab = null;
+  /* 标签拖拽：Pointer Events 跟随指针 + FLIP 让位，不用 HTML5 drag-and-drop */
+  var dragTab = null;
+
+  function tabList() {
+    return $$("#view-daily .tab:not(.plus)");
+  }
 
   function bindTab(t) {
-    /* 跟 Qt 版一样可以拖动排序 */
-    t.setAttribute("draggable", "true");
-
-    t.addEventListener("dragstart", function (e) {
-      draggingTab = t;
-      t.classList.add("dragging");
-      try {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", "tab");
-      } catch (err) { /* 某些环境不允许设置 dataTransfer，忽略 */ }
+    t.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      if (e.target.classList.contains("x")) return;
+      if (t.classList.contains("closing")) return;
+      dragTab = { el: t, startX: e.clientX, active: false, dx: 0 };
+      try { t.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
     });
 
-    t.addEventListener("dragend", function () {
-      t.classList.remove("dragging");
-      $$("#view-daily .tab").forEach(function (x) {
-        x.classList.remove("dropbefore", "dropafter");
+    t.addEventListener("pointermove", function (e) {
+      if (!dragTab || dragTab.el !== t) return;
+      var dx = e.clientX - dragTab.startX;
+      if (!dragTab.active) {
+        if (Math.abs(dx) < 4) return;          /* 小抖动不算拖拽，保留点击 */
+        dragTab.active = true;
+        t.classList.add("tab-dragging");
+        document.body.classList.add("tab-dragging");
+      }
+      e.preventDefault();
+      dragTab.dx = dx;
+      t.style.transform = "translateX(" + dx + "px)";
+
+      /* 目标位置：指针越过某个标签的中线就插到它前面 */
+      var others = tabList().filter(function (x) { return x !== t; });
+      var idx = others.length;
+      for (var i = 0; i < others.length; i++) {
+        var r = others[i].getBoundingClientRect();
+        if (e.clientX < r.left + r.width / 2) { idx = i; break; }
+      }
+      if (idx === tabList().indexOf(t)) return;
+
+      /* FLIP：先记下其它标签的旧位置 */
+      var before = others.map(function (x) {
+        return { el: x, left: x.getBoundingClientRect().left };
       });
-      draggingTab = null;
-    });
+      var oldVisual = t.getBoundingClientRect().left + dragTab.dx;
 
-    t.addEventListener("dragover", function (e) {
-      if (!draggingTab || draggingTab === t) return;
-      e.preventDefault();
-      var r = t.getBoundingClientRect();
-      var after = e.clientX > r.left + r.width / 2;
-      t.classList.toggle("dropafter", after);
-      t.classList.toggle("dropbefore", !after);
-    });
-
-    t.addEventListener("dragleave", function () {
-      t.classList.remove("dropbefore", "dropafter");
-    });
-
-    t.addEventListener("drop", function (e) {
-      e.preventDefault();
-      if (!draggingTab || draggingTab === t) return;
-      var after = t.classList.contains("dropafter");
       var tabs = $("#view-daily .tabs");
-      tabs.insertBefore(draggingTab, after ? t.nextSibling : t);
-      t.classList.remove("dropbefore", "dropafter");
+      tabs.insertBefore(t, others[idx] || tabs.querySelector(".tab.plus"));
+
+      /* 重排后重算位移，保证被拖的标签视觉上不跳 */
+      dragTab.dx = oldVisual - t.getBoundingClientRect().left;
+      t.style.transform = "translateX(" + dragTab.dx + "px)";
+
+      /* 其它标签从旧位置滑到新位置 */
+      before.forEach(function (b) {
+        var d = b.left - b.el.getBoundingClientRect().left;
+        if (!d) return;
+        b.el.style.transition = "none";
+        b.el.style.transform = "translateX(" + d + "px)";
+        requestAnimationFrame(function () {
+          b.el.style.transition = "transform 180ms cubic-bezier(.16,1,.3,1)";
+          b.el.style.transform = "";
+        });
+      });
     });
+
+    function endTabDrag() {
+      if (!dragTab || dragTab.el !== t) return;
+      var wasActive = dragTab.active;
+      dragTab = null;
+      if (!wasActive) return;
+      t.classList.remove("tab-dragging");
+      document.body.classList.remove("tab-dragging");
+      /* 松手后平滑落位 */
+      t.style.transition = "transform 180ms cubic-bezier(.16,1,.3,1)";
+      t.style.transform = "";
+      setTimeout(function () { t.style.transition = ""; }, 200);
+    }
+
+    t.addEventListener("pointerup", endTabDrag);
+    t.addEventListener("pointercancel", endTabDrag);
 
     t.addEventListener("click", function (e) {
       if (e.target.classList.contains("x")) {

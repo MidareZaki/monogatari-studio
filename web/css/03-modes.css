@@ -306,14 +306,17 @@
 }
 
 /* ============================ 标签栏：拖拽排序 + 进出场动画 ============================ */
-.tab[draggable="true"] { cursor: default; }
-.tab.dragging {
-  opacity: .5;
-  transform: scale(.97);
-  transition: opacity var(--t-fast) ease-out, transform var(--t-fast) ease-out;
+.tab { touch-action: none; }            /* 指针拖拽时别让浏览器抢走手势 */
+.tab.tab-dragging {
+  position: relative;
+  z-index: 6;
+  cursor: grabbing;
+  background: var(--face-3);
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .30);
+  transition: none;
 }
-.tab.dropbefore { box-shadow: inset 2px 0 0 var(--accent); }
-.tab.dropafter { box-shadow: inset -2px 0 0 var(--accent); }
+body.tab-dragging { cursor: grabbing; }
 
 @keyframes tabEnter {
   from { opacity: 0; transform: translateY(6px) scale(.96); }
