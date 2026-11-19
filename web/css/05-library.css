@@ -496,14 +496,18 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
   transition: stroke-dashoffset var(--t-mid) linear;
 }
 
-/* ============================ 阅读：翻页模式 / 纯净全屏 ============================ */
-/* 翻页 = 每次滚一屏高度：一屏正好放满一页文字，不切 DOM 也不会错位 */
-body.read-paged .reader-body {
-  overflow-y: auto;
-  overflow-x: hidden;
+/* ============================ 阅读：翻页模式（DOM 分页） / 纯净全屏 ============================ */
+body.read-paged .reader-body { overflow: hidden; }
+body.read-paged #rtext {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  transition: transform var(--t-mid) ease-out;
 }
-body.read-paged .reader-body::-webkit-scrollbar { width: 0; height: 0; }
-body.read-paged #rtext { max-width: 912px; margin: 0 auto; }
 body.read-paged .chapnav { display: none; }
 
 body.pure-read .rail,

@@ -221,10 +221,16 @@
   /* ---------- 阅读方式：上下滚动 / 左右翻页 + 纯净全屏 ---------- */
   var readPaged = false;
 
-  /* ---------- 翻页：按容器宽高真实分页，一页正好一屏 ---------- */
+  /* ---------- 翻页：DOM 分页，一页一个容器，翻页只移动容器 ---------- */
   var readPages = 0;
   var pageIdx = 0;
-  var pageDir = 0;   /* 换章后定位：0=首页，1=末页 */
+  var pageDir = 0;   /* 0=首页 1=末页 */
+
+  function rtextSource() {
+    var text = $("#rtext");
+    if (!text) return "";
+    return text.dataset.src || text.innerHTML;
+  }
 
   function paginate() {
     var body = $("#readerBody");
@@ -243,22 +249,22 @@
 
     var W = body.clientWidth;
     var H = body.clientHeight;
-    if (W < 200 || H < 200) return;
+    if (W < 240 || H < 240) return;         /* 布局还没稳定，等下一次 */
+
     var side = Math.max(24, Math.round((W - 860) / 2));
+    var availH = H - 48;                    /* 上下各 24 内边距 */
+    var src = rtextSource();
+    if (!text.dataset.src) text.dataset.src = src;
 
-    var src = text.dataset.src;
-    if (!src) {
-      src = text.innerHTML;
-      text.dataset.src = src;
-    }
-
-    /* 离屏探针：和正式正文同样字号行高，逐段塞进去量高度 */
+    var cs = window.getComputedStyle(text);
     var probe = document.createElement("div");
-    probe.className = "rtext";
     probe.style.cssText =
-      "position:absolute;left:-99999px;top:0;visibility:hidden;" +
-      "width:" + W + "px;height:" + H + "px;box-sizing:border-box;overflow:hidden;" +
-      "padding:24px " + side + "px;margin:0;max-width:none;";
+      "position:absolute;left:-99999px;top:0;visibility:hidden;height:auto;" +
+      "width:" + (W - side * 2) + "px;margin:0;padding:0;max-width:none;" +
+      "font-family:" + cs.fontFamily + ";font-size:" + cs.fontSize +
+      ";line-height:" + cs.lineHeight +
+      ";letter-spacing:" + cs.letterSpacing + ";text-align:" + cs.textAlign + ";";
+    probe.className = "rtext";
     document.body.appendChild(probe);
 
     var holder = document.createElement("div");
@@ -270,7 +276,7 @@
     probe.appendChild(cur);
     nodes.forEach(function (n) {
       cur.appendChild(n);
-      if (probe.scrollHeight > H && cur.children.length > 1) {
+      if (probe.scrollHeight > availH && cur.children.length > 1) {
         cur.removeChild(n);
         pages.push(cur);
         cur = document.createElement("div");
@@ -287,7 +293,7 @@
       p.className = "rpage";
       p.style.cssText =
         "flex:0 0 100%;box-sizing:border-box;overflow:hidden;" +
-        "padding:24px " + side + "px;";
+        "padding:24px " + side + "px;height:" + H + "px;";
       while (pg.firstChild) p.appendChild(pg.firstChild);
       text.appendChild(p);
     });
@@ -299,19 +305,16 @@
   }
 
   function goPage(delta) {
-    var body = $("#readerBody");
-    if (!body || !document.body.classList.contains("read-paged")) {
+    if (!document.body.classList.contains("read-paged")) {
       if (delta > 0) $("#btnNext").click();
       else $("#btnPrev").click();
       return;
     }
-    var H = body.clientHeight || 1;
-    var max = Math.max(0, body.scrollHeight - H);
-    var cur = Math.round(body.scrollTop / H) * H;
-    var next = cur + delta * H;
-    if (next > max + 2) { $("#btnNext").click(); return; }   /* 到底 → 下一章 */
-    if (next < -2) { $("#btnPrev").click(); return; }        /* 到顶 → 上一章 */
-    body.scrollTop = Math.max(0, Math.min(next, max));
+    var next = pageIdx + delta;
+    if (next < 0) { pageDir = 1; $("#btnPrev").click(); return; }   /* 到章首 → 上一章末页 */
+    if (next >= readPages) { pageDir = 0; $("#btnNext").click(); return; } /* 到章末 → 下一章首页 */
+    pageIdx = next;
+    $("#rtext").style.transform = "translateX(" + (-pageIdx * 100) + "%)";
   }
 
   function setReadPaged(v) {
@@ -323,16 +326,12 @@
       b.title = readPaged ? "当前左右翻页（← → 翻屏，到章末自动翻章）"
                           : "当前上下滚动，点击切成左右翻页";
     }
-    var rb = $("#readerBody");
-    if (rb) rb.scrollTop = 0;
+    requestAnimationFrame(function () { paginate(); });
   }
 
-  function setPureRead(v) {
-    var on = !!v;
-    document.body.classList.toggle("pure-read", on);
-    var exit = $("#pureExit");
-    if (exit) exit.hidden = !on;
-  }
+  window.addEventListener("resize", function () {
+    requestAnimationFrame(function () { paginate(); });
+  });
 
   if ($("#btnReadMode")) {
     $("#btnReadMode").addEventListener("click", function () { setReadPaged(!readPaged); });
@@ -485,6 +484,7 @@
       box.appendChild(p);
     });
     delete box.dataset.src;
+    requestAnimationFrame(function () { paginate(); });
   }
 
   /* 用真实章节标题重建目录树 */
