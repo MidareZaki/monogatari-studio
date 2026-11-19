@@ -905,7 +905,8 @@
     if (musicReal) musicAction({ action: "volume", volume: volume });
   });
 
-  $("#mpFolder").addEventListener("click", function () {
+  $("#mpFolder").addEventListener("click", function (e) {
+    e.stopPropagation();
     if (window.WSAPI && window.WSAPI.openFolder) {
       window.WSAPI.openFolder().then(function (r) {
         if (r && r.ok) flashStatus("已打开音乐文件夹：" + r.dir, "ok");
@@ -2044,6 +2045,7 @@
     exportMenu.style.top = "auto";
     exportMenu.style.bottom = (window.innerHeight - r.top + 6) + "px";
     exportMenu.hidden = false;
+    e.stopPropagation();
   });
 
   document.addEventListener("click", function () {

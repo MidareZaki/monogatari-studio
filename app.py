@@ -529,6 +529,16 @@ class AppHandler(QuietHandler):
         self._json({"ok": False, "error": "未知接口"}, 404)
 
     # ---------- 具体接口 ----------
+    def _api_openfolder(self):
+        """在资源管理器里打开音乐目录（Windows 专属，失败静默）"""
+        d = music_dir()
+        try:
+            os.makedirs(d, exist_ok=True)
+            os.startfile(d)
+            self._json({"ok": True, "dir": d})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
     def _api_doc(self):
         qs = parse_qs(urlparse(self.path).query)
         path = (qs.get("path") or [MAIN_DOC])[0]
