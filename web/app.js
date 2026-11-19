@@ -594,6 +594,50 @@
   var prog = 35;      /* 本章进度：百分比 */
   var volume = 75;
 
+  /* 有 /api/music 时接管成真实播放；没有就保持演示 */
+  var musicFiles = [];
+  var musicReal = false;
+  var musicPoll = 0;
+
+  function loadMusic() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.music().then(function (r) {
+      if (!r || !r.ok) return;
+      musicFiles = r.items || [];
+      musicReal = musicFiles.length > 0;
+      if (!musicReal) {
+        flashStatus("音乐目录里还没有音频：" + r.dir, "warn");
+        return;
+      }
+      tracks = musicFiles.map(function (f) {
+        return { name: f.name, artist: "本地", sec: 0, path: f.path };
+      });
+      trackIdx = 0;
+      prog = 0;
+      playing = false;
+      renderMusic();
+    }).catch(function () {});
+  }
+
+  function musicAction(body) {
+    if (!window.WSAPI) return Promise.resolve(null);
+    return window.WSAPI.musicControl(body);
+  }
+
+  function startMusicPoll() {
+    if (musicPoll) return;
+    musicPoll = setInterval(function () {
+      if (!musicReal || !window.WSAPI) return;
+      window.WSAPI.musicState().then(function (r) {
+        if (!r || !r.ok) return;
+        var st = r.state || {};
+        playing = !!st.playing;
+        if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
+        renderMusic();
+      }).catch(function () {});
+    }, 1000);
+  }
+
   function fmt(sec) {
     var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
     return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
@@ -630,6 +674,24 @@
 
   function setPlaying(v) {
     playing = !!v;
+
+    /* 真实播放：交给后端 MCI */
+    if (musicReal && window.WSAPI) {
+      if (playing) {
+        var t = tracks[trackIdx];
+        if (t && t.path && prog === 0) {
+          musicAction({ action: "play", path: t.path });
+        } else {
+          musicAction({ action: "resume" });
+        }
+        startMusicPoll();
+      } else {
+        musicAction({ action: "pause" });
+      }
+      renderMusic();
+      return;
+    }
+
     if (playing) {
       if (!musicTimer) {
         musicTimer = setInterval(function () {
@@ -655,6 +717,24 @@
   function playIdx(i) {
     trackIdx = (i + tracks.length) % tracks.length;
     prog = 0;
+
+    if (musicReal && window.WSAPI) {
+      var t = tracks[trackIdx];
+      renderMusic();
+      musicAction({ action: "play", path: t.path }).then(function (r) {
+        if (r && r.ok) {
+          playing = true;
+          startMusicPoll();
+        } else if (r && r.error) {
+          flashStatus(r.error, "err");
+        }
+        renderMusic();
+      }).catch(function (e) {
+        flashStatus("播放失败：" + e.message, "err");
+      });
+      return;
+    }
+
     renderMusic();
     if (!playing) setPlaying(true);
   }
@@ -707,6 +787,7 @@
   $("#mpVol").addEventListener("input", function () {
     volume = Number(this.value);
     $("#mpVolNum").textContent = volume;
+    if (musicReal) musicAction({ action: "volume", volume: volume });
   });
 
   $("#mpFolder").addEventListener("click", function () {
@@ -1060,6 +1141,7 @@
           dirty = false;
           clearAutosave();
           setSaveState("已保存 " + r.time);
+          loadStats();
           flashStatus(
             (auto ? "自动保存 · " : "已保存 · ") + r.time +
             " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
@@ -1089,6 +1171,7 @@
           }
           setSaveState("已保存 " + r.time);
           $("#stRight").textContent = r.time;
+          loadStats();               /* 今日字数实时刷新 */
           flashStatus(
             (auto ? "自动保存 · " : "已保存 · ") + r.time +
             " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
@@ -1423,6 +1506,36 @@
     showSerialEditor(p);
   }
 
+  /* ---------- 每日字数统计：侧栏今日卡 + 连载仪表 + 7 天柱状图 ---------- */
+  var statsToday = 0;
+
+  function loadStats() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.stats().then(function (r) {
+      if (!r || !r.ok || !r.stats) return;
+      var s = r.stats;
+      statsToday = s.today || 0;
+
+      if ($("#todayChars")) $("#todayChars").textContent = statsToday.toLocaleString("zh-CN");
+      var bar = document.querySelector(".tcbar > i");
+      if (bar) bar.style.width = Math.min(100, (statsToday / 12000) * 100).toFixed(1) + "%";
+
+      if ($("#gaugeToday")) $("#gaugeToday").textContent = statsToday.toLocaleString("zh-CN");
+
+      var sparks = $$("#view-serial .spark i");
+      var days = s.last7 || [];
+      var max = 1;
+      days.forEach(function (d) { if ((d.chars || 0) > max) max = d.chars; });
+      sparks.forEach(function (el, i) {
+        var v = days[i] ? (days[i].chars || 0) : 0;
+        el.style.height = Math.max(6, Math.round((v / max) * 100)) + "%";
+        el.title = (days[i] ? days[i].date : "") + " · " + v + " 字";
+      });
+      var label = document.querySelector("#view-serial .spark em");
+      if (label) label.textContent = "连更 " + (s.streak || 0) + " 天";
+    }).catch(function () {});
+  }
+
   /* 左栏书名 / 统计 / 进度条跟着当前项目走 */
   function paintSerialSide(p) {
     var pct = p.ch ? Math.round((p.done / p.ch) * 100) : 0;
@@ -1439,7 +1552,7 @@
     var bar = $("#gaugeBar");
     if (bar) bar.style.strokeDashoffset = String(Math.round(113 - (113 * pct) / 100));
     if ($("#gaugePct")) $("#gaugePct").textContent = pct + "%";
-    if ($("#gaugeToday")) $("#gaugeToday").textContent = chars.toLocaleString("zh-CN");
+    /* 「今日已写」由 loadStats() 统一维护（全局统计），这里只更新本章相关 */
     if ($("#gaugeChapter")) {
       $("#gaugeChapter").textContent =
         chars.toLocaleString("zh-CN") + " / " + goal.toLocaleString("zh-CN");
@@ -1447,6 +1560,37 @@
     if ($("#gaugeRemain")) {
       $("#gaugeRemain").textContent = Math.max(0, goal - chars).toLocaleString("zh-CN");
     }
+  }
+
+  /* 每日统计：侧栏「今日」卡 + 仪表「今日已写」+ 近 7 天柱状图 */
+  function paintStats(s) {
+    if (!s) return;
+    var today = Number(s.today) || 0;
+    var goal = 12000;
+    if ($("#todayChars")) $("#todayChars").textContent = today.toLocaleString("zh-CN");
+    if ($("#todayBar")) {
+      $("#todayBar").style.width = Math.min(100, (today / goal) * 100).toFixed(1) + "%";
+    }
+    if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
+
+    var days = (s.last7 || []).map(function (d) { return Number(d.chars) || 0; });
+    var max = Math.max.apply(null, days.concat([1]));
+    var bars = $("#sparkBars");
+    if (bars) {
+      bars.innerHTML = days.map(function (v) {
+        return '<i style="height:' + Math.max(6, Math.round((v / max) * 100)) + '%"></i>';
+      }).join("") +
+        '<em id="streakText">' +
+        ((s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没写") +
+        "</em>";
+    }
+  }
+
+  function loadStats() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.stats().then(function (r) {
+      if (r && r.ok) paintStats(r.stats);
+    }).catch(function () {});
   }
 
   function showSerialEditor(p) {
@@ -1619,6 +1763,18 @@
     serialCtx.hidden = true;
     if (!serialProject || !serialProject.dir) return;
     var titles = currentChapterTitles();
+
+    if (act === "up" || act === "down") {
+      window.WSAPI.projectMove(serialProject.dir, ctxIndex, act === "up" ? -1 : 1).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
+        renderSerialChapters(r.chapters, r.index);
+        loadSerialChapter();
+        flashStatus(act === "up" ? "已上移" : "已下移", "ok");
+      }).catch(function (err) {
+        flashStatus("移动失败：" + err.message, "err");
+      });
+      return;
+    }
 
     if (act === "rename") {
       askText("重命名章节", titles[ctxIndex] || "").then(function (name) {
@@ -1898,6 +2054,9 @@
       loadLibrary();               /* 顺带把书库也接上真实数据 */
       loadProjects();              /* 连载项目库同理 */
       loadSettings();              /* 主题/字号/上次模式 */
+      loadStats();                 /* 今日字数与连更天数 */
+      loadMusic();                 /* 本地音频接管播放器 */
+      loadStats();                 /* 今日字数 / 连更天数 */
     }).catch(function () {
       flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
     });

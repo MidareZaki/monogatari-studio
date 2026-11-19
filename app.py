@@ -44,6 +44,9 @@ PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
 # 导出目录
 EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or r"D:\aiwriting\_exports"
 
+# 音乐目录（MCI 只支持 mp3 / wav / wma / mid）
+MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi")
+
 # 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
 CHAPTER_RE = re.compile(
     r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
@@ -181,6 +184,80 @@ def compute_stats():
         k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
         last7.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
     return {"today": today_chars, "streak": streak, "last7": last7}
+
+
+# --------------------------------------------------------------------------- #
+# 音乐：用 Windows MCI 播放本地音频（无额外依赖）
+# --------------------------------------------------------------------------- #
+def music_dir():
+    return os.environ.get("WS_MUSIC") or os.path.join(app_dir(), "data", "music")
+
+
+def mci(cmd):
+    try:
+        buf = ctypes.create_unicode_buffer(512)
+        code = ctypes.windll.winmm.mciSendStringW(cmd, buf, 512, None)
+        return code, buf.value
+    except Exception:
+        return -1, ""
+
+
+def music_stop():
+    mci("stop ws_music")
+    mci("seek ws_music to start")
+
+
+def music_close():
+    mci("close ws_music")
+
+
+def music_play(path):
+    """打开并播放一个音频文件；返回 (ok, error)。"""
+    music_close()
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in MUSIC_EXTS:
+        return False, "MCI 不支持 %s，请用 mp3 / wav / wma / mid" % (ext or "该格式")
+    code, _ = mci('open "%s" type mpegvideo alias ws_music' % path)
+    if code != 0:
+        code, _ = mci('open "%s" alias ws_music' % path)
+    if code != 0:
+        return False, "打不开这个音频文件（可能损坏或格式不支持）"
+    mci("set ws_music time format milliseconds")
+    mci("play ws_music")
+    return True, ""
+
+
+def music_state():
+    _, mode = mci("status ws_music mode")
+    _, pos = mci("status ws_music position")
+    _, length = mci("status ws_music length")
+    return {
+        "playing": mode.strip() == "playing",
+        "paused": mode.strip() == "paused",
+        "position": int(pos) if pos.strip().isdigit() else 0,
+        "length": int(length) if length.strip().isdigit() else 0,
+    }
+
+
+def music_list():
+    d = music_dir()
+    items = []
+    try:
+        os.makedirs(d, exist_ok=True)
+        for name in sorted(os.listdir(d)):
+            if os.path.splitext(name)[1].lower() not in MUSIC_EXTS:
+                continue
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                items.append({
+                    "name": os.path.splitext(name)[0],
+                    "file": name,
+                    "path": p,
+                    "size": os.path.getsize(p),
+                })
+    except Exception:
+        pass
+    return d, items
 
 
 def path_allowed(path):
@@ -335,6 +412,14 @@ class AppHandler(QuietHandler):
         if route == "/api/stats":
             self._json({"ok": True, "stats": compute_stats()})
             return
+        if route == "/api/music":
+            d, items = music_list()
+            self._json({"ok": True, "dir": d, "items": items,
+                        "state": music_state()})
+            return
+        if route == "/api/music/state":
+            self._json({"ok": True, "state": music_state()})
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -363,11 +448,17 @@ class AppHandler(QuietHandler):
         if route == "/api/project/delete":
             self._api_project_delete()
             return
+        if route == "/api/project/move":
+            self._api_project_move()
+            return
         if route == "/api/export":
             self._api_export()
             return
         if route == "/api/settings":
             self._api_settings_set()
+            return
+        if route == "/api/music":
+            self._api_music()
             return
         self._json({"ok": False, "error": "未知接口"}, 404)
 
@@ -415,6 +506,7 @@ class AppHandler(QuietHandler):
                 # 内容没变就不写：避免无意义地改 mtime、刷备份、动换行
                 if cur == text:
                     st = os.stat(path)
+                    stats_add(path, count_chars(text))   # 内容没变也要记基线，否则下次增加算不进去
                     self._json({
                         "ok": True,
                         "skipped": True,
@@ -826,6 +918,33 @@ class AppHandler(QuietHandler):
                     "chapters": [c["name"] for c in chaps]})
 
     # ---------- 导出 ----------
+    def _api_project_move(self):
+        """章节上下移动：交换 project.json 里的相邻两项。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            i = int(payload.get("index") or 0)
+            delta = -1 if int(payload.get("delta") or -1) < 0 else 1
+            j = i + delta
+            if not (0 <= i < len(chaps)) or not (0 <= j < len(chaps)):
+                self._json({"ok": False, "error": "已经到头了"}, 400)
+                return
+            chaps[i], chaps[j] = chaps[j], chaps[i]
+            meta["chapters"] = chaps
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "index": j, "chapters": [c["name"] for c in chaps]})
+
     def _api_export(self):
         """把项目（整本或某章）导出成 txt，落在 EXPORTS_ROOT。"""
         payload, err = self._body()
@@ -904,6 +1023,44 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True})
+
+    # ---------- 音乐 ----------
+    def _api_music(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        action = (payload.get("action") or "").strip()
+
+        if action == "play":
+            path = payload.get("path") or ""
+            if not path or not os.path.isfile(path):
+                self._json({"ok": False, "error": "找不到音频文件"}, 404)
+                return
+            ok, msg = music_play(path)
+            self._json({"ok": ok, "error": msg or None, "state": music_state()})
+            return
+        if action == "pause":
+            mci("pause ws_music")
+            self._json({"ok": True, "state": music_state()})
+            return
+        if action == "resume":
+            mci("resume ws_music")
+            self._json({"ok": True, "state": music_state()})
+            return
+        if action == "stop":
+            music_stop()
+            self._json({"ok": True, "state": music_state()})
+            return
+        if action == "volume":
+            try:
+                v = max(0, min(100, int(payload.get("volume") or 75)))
+            except (TypeError, ValueError):
+                v = 75
+            mci("setaudio ws_music volume to %d" % (v * 10))
+            self._json({"ok": True, "volume": v})
+            return
+        self._json({"ok": False, "error": "未知操作"}, 400)
 
 
 # --------------------------------------------------------------------------- #

@@ -121,6 +121,14 @@
       });
     },
 
+    projectMove: function (dir, index, delta) {
+      return req("/api/project/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, index: index, delta: delta })
+      });
+    },
+
     /* 导出：index 省略为整本 */
     exportBook: function (dir, index) {
       return req("/api/export", {
@@ -134,11 +142,32 @@
       return req("/api/settings");
     },
 
+    stats: function () {
+      return req("/api/stats");
+    },
+
     saveSettings: function (settings) {
       return req("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ settings: settings })
+      });
+    },
+
+    /* 音乐：列表 / 状态 / 控制 */
+    music: function () {
+      return req("/api/music");
+    },
+
+    musicState: function () {
+      return req("/api/music/state");
+    },
+
+    musicControl: function (body) {
+      return req("/api/music", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify(body)
       });
     }
   };

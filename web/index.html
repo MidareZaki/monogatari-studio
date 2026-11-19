@@ -96,7 +96,7 @@
     <div class="railfoot">
       <div class="todaycard">
         <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim">/ 12,000 字</span></div>
-        <div class="tcbar"><i style="width:10.3%"></i></div>
+        <div class="tcbar"><i id="todayBar" style="width:10.3%"></i></div>
       </div>
       <button class="musicblock" id="musicBlock">
         <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
@@ -297,10 +297,10 @@
             <div class="gline"><span>今日已写</span><b id="gaugeToday">1,820</b></div>
             <div class="gline"><span>本章</span><b id="gaugeChapter">1,820 / 3,000</b></div>
             <div class="gline"><span>还差</span><b id="gaugeRemain">1,180</b></div>
-            <div class="spark">
+            <div class="spark" id="sparkBars">
               <i style="height:20%"></i><i style="height:45%"></i><i style="height:70%"></i>
               <i style="height:35%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:100%"></i>
-              <em>连更 7 天</em>
+              <em id="streakText">连更 7 天</em>
             </div>
           </aside>
         </div>
@@ -577,6 +577,8 @@
 
 <!-- ============ 章节右键菜单 ============ -->
 <div class="ctxmenu" id="serialCtx" hidden>
+  <button data-act="up">上移</button>
+  <button data-act="down">下移</button>
   <button data-act="rename">重命名</button>
   <button data-act="delete">删除到回收</button>
   <button data-act="export">导出本章</button>
