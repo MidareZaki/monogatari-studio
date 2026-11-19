@@ -1836,6 +1836,7 @@
       mode: document.body.dataset.mode || "daily",
       autosaveMs: AUTOSAVE_MS,
       boot: bootMode,
+      dailyBlank: !!window.__dailyBlank,
       lastBook: (currentBook && currentBook.path) || "",
       lastProject: (serialProject && serialProject.dir) || "",
       savedAt: new Date().toISOString()
@@ -2047,6 +2048,7 @@
     }).then(function (r) {
       var s = (r && r.ok && r.settings) ? r.settings : {};
       var blank = !!s.dailyBlank;
+      window.__dailyBlank = blank;      /* 保存设置时保留这个开关 */
 
       loadLibrary();
       loadProjects();
