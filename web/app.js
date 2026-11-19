@@ -1648,14 +1648,7 @@
     });
   });
 
-  /* 设置：自动保存间隔 */
-  $$("#segAutoSave .seg-btn").forEach(function (b) {
-    b.addEventListener("click", function () {
-      $$("#segAutoSave .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
-      AUTOSAVE_MS = Number(b.dataset.ms) || 30000;
-      flashStatus("自动保存间隔 " + (AUTOSAVE_MS / 1000) + " 秒", "ok");
-    });
-  });
+  /* 设置：自动保存间隔（滑块绑定在文件末尾统一处理） */
 
   /* 设置：启动行为 */
   $$("#segBoot .seg-btn").forEach(function (b) {
@@ -3308,9 +3301,10 @@
 
     if (s.autosaveMs) {
       AUTOSAVE_MS = Number(s.autosaveMs) || 30000;
-      $$("#segAutoSave .seg-btn").forEach(function (b) {
-        b.classList.toggle("on", Number(b.dataset.ms) === AUTOSAVE_MS);
-      });
+      if ($("#setAutoSave")) {
+        $("#setAutoSave").value = AUTOSAVE_MS / 1000;
+        $("#setAutoSaveVal").textContent = (AUTOSAVE_MS / 1000) + "s";
+      }
     }
     if (s.boot) {
       bootMode = s.boot;
@@ -3823,5 +3817,75 @@
       }
     });
   }
+
+  /* ================================================================
+     滑块：界面缩放 / 翻页时长 / 行距 / 书卡大小 / 自动保存
+     值存 localStorage，重启后保留
+     ================================================================ */
+  function lsGet(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v == null ? fallback : v;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function lsSet(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) { /* 忽略 */ }
+  }
+
+  function bindRange(sel, labelSel, fmt, onValue, key, def) {
+    var el = $(sel);
+    if (!el) return;
+    var v = Number(lsGet(key, def));
+    if (!isFinite(v)) v = def;
+    el.value = v;
+    if (labelSel && $(labelSel)) $(labelSel).textContent = fmt(v);
+    onValue(v);
+    el.addEventListener("input", function () {
+      var n = Number(this.value);
+      if (labelSel && $(labelSel)) $(labelSel).textContent = fmt(n);
+      onValue(n);
+      lsSet(key, n);
+    });
+  }
+
+  /* 界面缩放 */
+  bindRange("#setUiZoom", "#setUiZoomVal", function (v) { return v + "%"; },
+    function (v) { document.body.style.zoom = String(v / 100); }, "ws.uiZoom", 100);
+
+  /* 翻页动画时长 */
+  bindRange("#setPageAnim", "#setPageAnimVal", function (v) { return v + "ms"; },
+    function (v) { document.documentElement.style.setProperty("--t-page", v + "ms"); },
+    "ws.pageAnim", 480);
+
+  /* 阅读行距（翻页模式下重新分栏） */
+  bindRange("#readLineHeight", null, function (v) { return String(v); },
+    function (v) {
+      document.documentElement.style.setProperty("--read-line-height", String(v));
+      requestAnimationFrame(function () {
+        if (typeof paginate === "function") paginate();
+      });
+    }, "ws.lineHeight", 1.9);
+
+  /* 书库 / 项目库卡片尺寸（各自独立） */
+  [["#libCardSize", "#thumbgrid", "ws.libCardSize"],
+   ["#serialCardSize", "#serialGrid", "ws.serialCardSize"]].forEach(function (cfg) {
+    var el = $(cfg[0]);
+    var host = $(cfg[1]);
+    if (!el || !host) return;
+    var v = Number(lsGet(cfg[2], 150)) || 150;
+    el.value = v;
+    host.style.setProperty("--card-min", v + "px");
+    el.addEventListener("input", function () {
+      host.style.setProperty("--card-min", this.value + "px");
+      lsSet(cfg[2], this.value);
+    });
+  });
+
+  /* 自动保存间隔 */
+  bindRange("#setAutoSave", "#setAutoSaveVal", function (v) { return v + "s"; },
+    function (v) { AUTOSAVE_MS = Math.max(5, v) * 1000; }, "ws.autosaveSec", 30);
 
 })();

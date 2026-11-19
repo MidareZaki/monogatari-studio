@@ -147,6 +147,9 @@
                 <option value="chars-desc">字数 多→少</option>
                 <option value="chars-asc">字数 少→多</option>
               </select>
+              <label class="cardzoom" title="书卡大小">
+                <input type="range" id="libCardSize" min="100" max="230" step="10" value="150" aria-label="书卡大小">
+              </label>
               <button class="btn ghost" id="btnBatchLib" title="多选书目">批量</button>
               <button class="btn ghost" id="btnImport">＋ 导入 txt</button>
               <div class="viewtoggle" role="group" aria-label="视图">
@@ -181,6 +184,9 @@
             <span class="rb-name" id="rbName">无职转生</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
             <span class="rb-tools">
+              <label class="rb-range" title="行距">
+                <input type="range" id="readLineHeight" min="1.5" max="2.4" step="0.05" value="1.9" aria-label="行距">
+              </label>
               <button class="tbtn" data-bg="paper" title="纸色">纸</button>
               <button class="tbtn" data-bg="sepia" title="米黄">米</button>
               <button class="tbtn on" data-bg="night" title="夜间">夜</button>
@@ -250,6 +256,9 @@
             <div class="libtitle">项目库 <span class="libcount" id="serialCount">4 个</span></div>
             <div class="libtools">
               <input class="libsearch" id="serialSearch" placeholder="搜索项目…" aria-label="搜索项目">
+              <label class="cardzoom" title="项目卡大小">
+                <input type="range" id="serialCardSize" min="100" max="230" step="10" value="150" aria-label="项目卡大小">
+              </label>
               <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
             </div>
           </div>
@@ -455,6 +464,13 @@
   <div class="sd-body">
     <div class="sd-group">外观</div>
     <div class="sd-row">
+      <span>界面缩放</span>
+      <div class="sd-val">
+        <input type="range" id="setUiZoom" min="80" max="140" step="5" value="100">
+        <b id="setUiZoomVal">100%</b>
+      </div>
+    </div>
+    <div class="sd-row">
       <span>配色</span>
       <div class="theme-grid" id="themeGrid">
         <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
@@ -493,14 +509,20 @@
         <button class="seg-btn on" data-readbg="night">夜</button>
       </div>
     </div>
+    <div class="sd-row">
+      <span>翻页速度</span>
+      <div class="sd-val">
+        <input type="range" id="setPageAnim" min="200" max="800" step="40" value="480">
+        <b id="setPageAnimVal">480ms</b>
+      </div>
+    </div>
 
     <div class="sd-group">写作</div>
     <div class="sd-row">
       <span>自动保存</span>
-      <div class="seg" id="segAutoSave">
-        <button class="seg-btn" data-ms="15000">15s</button>
-        <button class="seg-btn on" data-ms="30000">30s</button>
-        <button class="seg-btn" data-ms="60000">60s</button>
+      <div class="sd-val">
+        <input type="range" id="setAutoSave" min="5" max="120" step="5" value="30">
+        <b id="setAutoSaveVal">30s</b>
       </div>
     </div>
     <div class="sd-row">
