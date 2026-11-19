@@ -2201,51 +2201,17 @@ class Api:
 
 
 def _strip_caption(window):
-    """去掉系统标题栏但保留可缩放的边框。
+    """去掉系统标题栏，同时保留四周可拖拽缩放。
 
-    外观仍由页面里的自绘标题栏负责，四周的拖拽缩放交给 Windows 自己处理，
-    这样就不会出现 JS 逐帧改窗口尺寸导致的抖动。
+    要点：只在 Win32 层去掉 WS_CAPTION 是没用的——WinForms 在窗口激活/resize 时
+    会按 FormBorderStyle 把标题栏加回来（用户看到的就是「上面多了条系统标题栏」）。
+    所以先用 pythonnet 把窗体的 FormBorderStyle 设成 None，再由 Win32 补回
+    WS_THICKFRAME，让 Windows 负责边缘拖拽缩放。
     """
     try:
         from ctypes import wintypes
 
         user32 = ctypes.windll.user32
-        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-        user32.FindWindowW.restype = wintypes.HWND
-        user32.GetForegroundWindow.restype = wintypes.HWND
-
-        native = getattr(window, "native", None)
-        _boot_log("strip_caption: native=%s" % type(native).__name__)
-
-        hwnd = 0
-        # 1) pywebview 的 native 可能是 Form（自带 Handle），也可能只是子控件
-        if native is not None:
-            for probe in (lambda: native.Handle, lambda: native.Parent.Handle):
-                try:
-                    v = int(probe())
-                    if v:
-                        hwnd = v
-                        break
-                except Exception:
-                    continue
-        # 2) 按窗口标题查找
-        if not hwnd:
-            try:
-                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
-            except Exception:
-                hwnd = 0
-        # 3) 兜底：当前前台窗口
-        if not hwnd:
-            try:
-                hwnd = int(user32.GetForegroundWindow() or 0)
-            except Exception:
-                hwnd = 0
-        if not hwnd:
-            _boot_log("strip_caption: 拿不到窗口句柄，保持系统标题栏")
-            return
-
-        user32.GetParent.argtypes = [wintypes.HWND]
-        user32.GetParent.restype = wintypes.HWND
         user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.GetWindowLongW.restype = ctypes.c_long
         user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
@@ -2253,14 +2219,37 @@ def _strip_caption(window):
         user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
                                         ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                         ctypes.c_uint]
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.FindWindowW.restype = wintypes.HWND
 
-        # 从 WebView 控件往上找到顶层窗口
-        top = hwnd
-        for _ in range(8):
-            parent = user32.GetParent(top)
-            if not parent:
-                break
-            top = parent
+        hwnd = 0
+        # 1) 首选：WinForms 层把边框设成 None（框架层去掉标题栏，不会被还原）
+        try:
+            import clr  # noqa: F401  pythonnet 由 pywebview 一起打包
+
+            clr.AddReference("System.Windows.Forms")
+            from System.Windows.Forms import Application, FormBorderStyle
+
+            forms = list(Application.OpenForms)
+            if forms:
+                form = forms[0]
+                form.FormBorderStyle = getattr(FormBorderStyle, "None")
+                hwnd = int(form.Handle)
+                _boot_log("strip_caption: 窗体 %r 已设为无边框" % form.Text)
+            else:
+                _boot_log("strip_caption: Application.OpenForms 为空")
+        except Exception as exc:
+            _boot_log("strip_caption: pythonnet 路径失败 %s" % exc)
+
+        # 2) 兜底：按窗口标题找
+        if not hwnd:
+            try:
+                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
+            except Exception:
+                hwnd = 0
+        if not hwnd:
+            _boot_log("strip_caption: 拿不到窗口句柄")
+            return
 
         GWL_STYLE = -16
         WS_CAPTION = 0x00C00000
@@ -2269,19 +2258,73 @@ def _strip_caption(window):
         WS_MAXIMIZEBOX = 0x00010000
         WS_SYSMENU = 0x00080000
 
-        style = user32.GetWindowLongW(top, GWL_STYLE)
+        style = user32.GetWindowLongW(hwnd, GWL_STYLE)
         style = (style | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU) & ~WS_CAPTION
-        user32.SetWindowLongW(top, GWL_STYLE, style)
+        user32.SetWindowLongW(hwnd, GWL_STYLE, style)
 
         SWP_NOSIZE = 0x0001
         SWP_NOMOVE = 0x0002
         SWP_NOZORDER = 0x0004
         SWP_FRAMECHANGED = 0x0020
-        user32.SetWindowPos(top, 0, 0, 0, 0, 0,
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0,
                             SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED)
-        _boot_log("已去掉系统标题栏，保留可缩放边框")
+
+        after = user32.GetWindowLongW(hwnd, GWL_STYLE)
+        _boot_log("strip_caption: style=0x%08X caption=%s thick=%s" % (
+            after, bool(after & WS_CAPTION), bool(after & WS_THICKFRAME)))
     except Exception as exc:
         _boot_log("strip_caption 失败: %s" % exc)
+
+
+def _watch_caption(window):
+    """后台线程：持续保证窗口没有系统标题栏。
+
+    WinForms 会在窗口激活 / 尺寸变化时按 FormBorderStyle 把 WS_CAPTION 加回来，
+    所以这里轮询校正（开销只有两次 Get/SetWindowLong），不阻塞 GUI 线程。
+    """
+    def loop():
+        try:
+            user32 = ctypes.windll.user32
+            user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+            user32.FindWindowW.restype = ctypes.c_void_p
+            GWL_STYLE = -16
+            WS_CAPTION = 0x00C00000
+            WS_THICKFRAME = 0x00040000
+            WS_MINIMIZEBOX = 0x00020000
+            WS_MAXIMIZEBOX = 0x00010000
+            WS_SYSMENU = 0x00080000
+            SWP = 0x1 | 0x2 | 0x4 | 0x20        # NOSIZE | NOMOVE | NOZORDER | FRAMECHANGED
+
+            hwnd = 0
+            for _ in range(150):                 # 最多等 15 秒窗口出现
+                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
+                if hwnd:
+                    break
+                time.sleep(0.1)
+            if not hwnd:
+                _boot_log("watch_caption: 找不到窗口")
+                return
+            _boot_log("watch_caption: hwnd=%d" % hwnd)
+
+            fixed = 0
+            while True:
+                try:
+                    style = user32.GetWindowLongW(hwnd, GWL_STYLE)
+                    if style & WS_CAPTION:
+                        new = (style | WS_THICKFRAME | WS_MINIMIZEBOX |
+                               WS_MAXIMIZEBOX | WS_SYSMENU) & ~WS_CAPTION
+                        user32.SetWindowLongW(hwnd, GWL_STYLE, new)
+                        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP)
+                        fixed += 1
+                        if fixed <= 5:
+                            _boot_log("watch_caption: 去掉标题栏 0x%08X -> 0x%08X" % (style, new))
+                except Exception:
+                    pass
+                time.sleep(0.5)
+        except Exception as exc:
+            _boot_log("watch_caption 失败: %s" % exc)
+
+    threading.Thread(target=loop, name="ws-caption", daemon=True).start()
 
 
 def main():
@@ -2349,8 +2392,15 @@ def main():
     )
     window  # noqa: B018 - 持有引用，防止被回收
 
+    # 窗口边框：shown 事件里在 GUI 线程把 FormBorderStyle 设成 None；
+    # 另起后台线程持续校正（WinForms 会在激活/缩放时把标题栏加回来）。
     try:
-        webview.start(_strip_caption, (window,), debug=bool(os.environ.get("WS_DEBUG")))
+        window.events.shown += lambda: _strip_caption(window)
+    except Exception as exc:
+        _boot_log("注册 shown 事件失败: %s" % exc)
+
+    try:
+        webview.start(_watch_caption, (window,), debug=bool(os.environ.get("WS_DEBUG")))
     finally:
         httpd.shutdown()
     return 0
