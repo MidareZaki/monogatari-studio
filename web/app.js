@@ -496,6 +496,8 @@
       chars: Number(b.chars) || 0,
       mtime: Number(b.mtime) || 0,
       favorite: !!b.favorite,
+      tags: Array.isArray(b.tags) ? b.tags.slice() : [],
+      note: b.note || "",
       c1: c[0], c2: c[1], real: true,
       /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
       cover: b.cover
@@ -579,21 +581,32 @@
   }
 
   function cardHTML(b) {
+    var tags = (b.tags || []).slice();
+    var tagHTML = tags.length
+      ? '<span class="cover-tags">' +
+          tags.slice(0, 3).map(function (t) {
+            return '<i class="tag-chip">' + esc(t) + "</i>";
+          }).join("") +
+          (tags.length > 3 ? '<i class="tag-chip">+' + (tags.length - 3) + "</i>" : "") +
+        "</span>"
+      : "";
     var inner = b.cover
       ? '<img class="cover-img" src="' + esc(b.cover) + '" alt="">' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>'
-      : '<span class="cv-top">乱崎</span>' +
-        '<span class="cv-title">' + esc(b.title) + '</span>' +
+      : '<span class="cv-title">' + esc(b.title) + '</span>' +
         '<span class="cv-meta">' + b.ch + ' 章 · ' + b.words + ' 字</span>' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>';
     return '<button class="bookcard" data-id="' + b.id + '" aria-label="打开 ' + esc(b.title) + '">' +
       '<span class="cover' + (b.cover ? " has-img" : "") + '" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
+        tagHTML +
         inner +
       '</span>' +
-      '<span class="cardmeta"><b>' + (b.favorite ? '<i class="fav-mark">♥</i>' : '') + esc(b.title) + '</b>' +
-        '<span>' + esc(b.sub) + ' · ' + b.ch + ' 章 · 已读 ' + b.pct + '%</span></span>' +
+      '<span class="cardmeta"><b>' + (b.tags && b.tags.indexOf("喜欢") >= 0 ? '<i class="fav-mark">♥</i>' : '') + esc(b.title) + '</b>' +
+        '<span>' + esc(b.sub) + ' · ' + b.ch + ' 章 · 已读 ' + b.pct + '%</span>' +
+        (b.note ? '<span class="cardnote" title="' + esc(b.note) + '">' + esc(b.note) + '</span>' : '') +
+      '</span>' +
     '</button>';
   }
 
@@ -622,20 +635,23 @@
       return !kw || b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
     });
     list = sortBooks(list);
-    var favs = list.filter(function (b) { return b.favorite; });
-    var rest = list.filter(function (b) { return !b.favorite; });
+    var hasTag = function (b, t) { return (b.tags || []).indexOf(t) >= 0; };
+    var favs = list.filter(function (b) { return hasTag(b, "喜欢"); });
+    var tagged = list.filter(function (b) { return !hasTag(b, "喜欢") && (b.tags || []).length > 0; });
+    var rest = list.filter(function (b) { return (b.tags || []).length === 0; });
+
+    function sec(title, arr) {
+      return '<div class="libsec-title">' + title + " <span>" + arr.length + "</span></div>" +
+        arr.map(cardHTML).join("");
+    }
 
     var html = "";
-    if (favs.length) {
-      html += '<div class="libsec-title">喜欢的书 <span>' + favs.length + "</span></div>";
-      html += favs.map(cardHTML).join("");
+    if (favs.length) html += sec("喜欢的书", favs);
+    if (tagged.length) html += sec("已标签", tagged);
+    if (rest.length || (!favs.length && !tagged.length)) {
+      html += sec((favs.length || tagged.length) ? "其它书" : "书库", rest);
     }
-    if (rest.length || !favs.length) {
-      html += '<div class="libsec-title">' + (favs.length ? "其它书" : "书库") +
-        " <span>" + rest.length + "</span></div>";
-      html += rest.length ? rest.map(cardHTML).join("") : "";
-    }
-    if (!html.trim() || (!favs.length && !rest.length)) {
+    if (!list.length) {
       html = '<div class="libempty">' + (kw ? "没有匹配的书" : "书库是空的，点右上角「＋ 导入 txt」") + "</div>";
     }
     grid.innerHTML = html;
@@ -799,15 +815,28 @@
     if (!book) return;
 
     if (act === "favorite") {
-      var next = !book.favorite;
-      window.WSAPI.libraryFavorite(book.id, next, book.path).then(function (r) {
+      var tags = (book.tags || []).slice();
+      var idx = tags.indexOf("喜欢");
+      if (idx >= 0) tags.splice(idx, 1); else tags.unshift("喜欢");
+      window.WSAPI.libraryTags(book.id, tags, book.path).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "操作失败");
-        book.favorite = !!r.favorite;
+        book.tags = r.tags;
+        book.favorite = r.tags.indexOf("喜欢") >= 0;
         renderLibrary($("#libSearch").value);
         flashStatus((book.favorite ? "已加入喜欢：" : "已取消喜欢：") + book.title, "ok");
       }).catch(function (err) {
         flashStatus("操作失败：" + err.message, "err");
       });
+      return;
+    }
+
+    if (act === "tags") {
+      openTagDialog(book);
+      return;
+    }
+
+    if (act === "note") {
+      openNoteDialog(book);
       return;
     }
 
@@ -880,6 +909,108 @@
         });
     }
   });
+
+  /* ---------- 标签 / 批注 ---------- */
+  var PRESET_TAGS = ["喜欢", "异世界", "转生", "奇幻", "魔法", "战斗", "冒险",
+                     "恋爱", "恋爱喜剧", "后宫", "校园", "日常", "喜剧", "治愈",
+                     "悬疑", "黑暗", "悲剧", "科幻", "妹妹", "傲娇"];
+
+  var tagDialog = $("#tagDialog");
+  var tagGrid = $("#tagGrid");
+  var tagInput = $("#tagInput");
+  var tagTarget = null;
+  var tagSel = new Set();
+
+  function refreshTagGrid() {
+    var all = PRESET_TAGS.slice();
+    tagSel.forEach(function (t) { if (all.indexOf(t) < 0) all.push(t); });
+    tagGrid.innerHTML = all.map(function (t) {
+      return '<button class="tag-opt' + (tagSel.has(t) ? " on" : "") +
+        '" data-t="' + esc(t) + '">' + esc(t) + "</button>";
+    }).join("");
+  }
+
+  function openTagDialog(book) {
+    tagTarget = book;
+    tagSel = new Set(book.tags || []);
+    refreshTagGrid();
+    tagInput.value = "";
+    $("#tagTitle").textContent = "标签 · " + book.title;
+    tagDialog.hidden = false;
+  }
+
+  if (tagDialog) {
+    tagGrid.addEventListener("click", function (e) {
+      var b = e.target.closest(".tag-opt");
+      if (!b) return;
+      var t = b.dataset.t;
+      if (tagSel.has(t)) {
+        tagSel.delete(t);
+      } else {
+        if (tagSel.size >= 8) { flashStatus("最多 8 个标签", "warn"); return; }
+        tagSel.add(t);
+      }
+      refreshTagGrid();
+    });
+
+    tagInput.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      var v = this.value.trim().slice(0, 16);
+      if (!v) return;
+      if (tagSel.size >= 8) { flashStatus("最多 8 个标签", "warn"); return; }
+      tagSel.add(v);
+      this.value = "";
+      refreshTagGrid();
+    });
+
+    $("#tagCancel").addEventListener("click", function () { tagDialog.hidden = true; });
+    $("#tagOk").addEventListener("click", function () {
+      var book = tagTarget;
+      if (!book) return;
+      var tags = Array.from(tagSel).slice(0, 8);
+      window.WSAPI.libraryTags(book.id, tags, book.path).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
+        book.tags = r.tags;
+        book.favorite = r.tags.indexOf("喜欢") >= 0;
+        tagDialog.hidden = true;
+        renderLibrary($("#libSearch").value);
+        flashStatus("标签已保存：" + (r.tags.length ? r.tags.join(" / ") : "无"), "ok");
+      }).catch(function (err) {
+        flashStatus("保存标签失败：" + err.message, "err");
+      });
+    });
+  }
+
+  var noteDialog = $("#noteDialog");
+  var noteText = $("#noteText");
+  var noteTarget = null;
+
+  function openNoteDialog(book) {
+    noteTarget = book;
+    noteText.value = book.note || "";
+    $("#noteTitle").textContent = "批注 · " + book.title;
+    noteDialog.hidden = false;
+    noteText.focus();
+  }
+
+  if (noteDialog) {
+    $("#noteCancel").addEventListener("click", function () { noteDialog.hidden = true; });
+    $("#noteOk").addEventListener("click", function () {
+      var book = noteTarget;
+      if (!book) return;
+      var note = noteText.value.trim();
+      window.WSAPI.libraryNote(book.id, note, book.path).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
+        book.note = r.note;
+        noteDialog.hidden = true;
+        renderLibrary($("#libSearch").value);
+        flashStatus(note ? "批注已保存" : "批注已清除", "ok");
+      }).catch(function (err) {
+        flashStatus("保存批注失败：" + err.message, "err");
+      });
+    });
+  }
 
   /* 导入 txt：桌面壳走原生对话框，浏览器退回「按路径导入」 */
   var modal = $("#importModal");

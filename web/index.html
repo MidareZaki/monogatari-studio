@@ -555,6 +555,8 @@
 <!-- ============ 书库右键菜单（改名 / 移出书库） ============ -->
 <div class="ctxmenu" id="libCtx" hidden>
   <button data-act="favorite" id="libCtxFav">喜欢</button>
+  <button data-act="tags">标签…</button>
+  <button data-act="note">批注…</button>
   <div class="ctxsep"></div>
   <button data-act="rename">重命名…</button>
   <button data-act="cover">更换封面…</button>
@@ -637,6 +639,34 @@
     <div class="modalfoot">
       <button class="btn ghost" id="cfCancel">取消</button>
       <button class="btn accent" id="cfOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 标签面板 ============ -->
+<div class="modal" id="tagDialog" hidden>
+  <div class="modalbox wide">
+    <h3 id="tagTitle">标签</h3>
+    <p class="modalnote">点选常用标签，也可以自己输入；每本书最多 8 个。</p>
+    <div class="tag-grid" id="tagGrid"></div>
+    <div class="fd-path" style="margin: 12px 0 14px">
+      <input id="tagInput" placeholder="自定义标签，回车添加" spellcheck="false">
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="tagCancel">取消</button>
+      <button class="btn accent" id="tagOk">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 批注面板 ============ -->
+<div class="modal" id="noteDialog" hidden>
+  <div class="modalbox">
+    <h3 id="noteTitle">批注</h3>
+    <textarea id="noteText" rows="5" placeholder="写点关于这本书的备注…" spellcheck="false"></textarea>
+    <div class="modalfoot">
+      <button class="btn ghost" id="noteCancel">取消</button>
+      <button class="btn accent" id="noteOk">保存</button>
     </div>
   </div>
 </div>

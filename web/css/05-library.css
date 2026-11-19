@@ -76,6 +76,81 @@
   margin-right: 4px;
 }
 
+/* 封面右上角的标签（黄色小方块） */
+.cover-tags {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  max-width: 76%;
+}
+.tag-chip {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e8b84b;
+  color: #2a2418;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+/* 批量模式下勾选圈也在右上角，标签让开一点 */
+body.batch-mode .cover-tags { right: 30px; }
+
+/* 卡片下方的批注 */
+.cardnote {
+  color: var(--sub);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 标签面板 */
+.tag-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.tag-opt {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--sub);
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.tag-opt:hover { color: var(--text); border-color: var(--line-strong); }
+.tag-opt.on {
+  background: #e8b84b;
+  border-color: #e8b84b;
+  color: #2a2418;
+  font-weight: 600;
+}
+
+/* 批注输入框 */
+#noteText {
+  width: 100%;
+  min-height: 110px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--face-2);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.7;
+  resize: vertical;
+  outline: none;
+}
+#noteText:focus { border-color: var(--accent); }
+
 .viewtoggle {
   display: flex; gap: 2px;
   padding: 2px;

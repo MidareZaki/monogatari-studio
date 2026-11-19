@@ -216,6 +216,20 @@ def load_library():
     return {"books": []}
 
 
+def book_tags(b):
+    """一本书的标签列表；旧数据里的 favorite 视为「喜欢」标签。"""
+    tags = b.get("tags")
+    out = []
+    if isinstance(tags, list):
+        for t in tags:
+            s = str(t).strip()
+            if s and s not in out:
+                out.append(s)
+    if b.get("favorite") and "喜欢" not in out:
+        out.insert(0, "喜欢")
+    return out
+
+
 def save_library(lib):
     p = lib_file()
     os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -762,6 +776,12 @@ class AppHandler(QuietHandler):
         if route == "/api/library/favorite":
             self._api_library_favorite()
             return
+        if route == "/api/library/tags":
+            self._api_library_tags()
+            return
+        if route == "/api/library/note":
+            self._api_library_note()
+            return
         if route == "/api/saveas":
             self._api_saveas()
             return
@@ -994,7 +1014,9 @@ class AppHandler(QuietHandler):
                 "chars": b.get("chars", 0),
                 "exists": os.path.isfile(p),
                 "mtime": int(os.path.getmtime(p)) if os.path.isfile(p) else 0,
-                "favorite": bool(b.get("favorite")),
+                "favorite": bool(b.get("favorite")) or ("喜欢" in book_tags(b)),
+                "tags": book_tags(b),
+                "note": b.get("note") or "",
                 "cover": b.get("cover") or "",
                 "progress": b.get("progress") or {"chap": 0, "ratio": 0},
                 "bookmarks": b.get("bookmarks") or [],
@@ -1279,6 +1301,67 @@ class AppHandler(QuietHandler):
             self.wfile.write(data)
             return
         self._json({"ok": False, "error": "没有封面"}, 404)
+
+    def _api_library_tags(self):
+        """覆盖一本书的标签；含「喜欢」时同步维护 favorite 字段（兼容旧数据）。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        raw = payload.get("tags")
+        if not isinstance(raw, list):
+            self._json({"ok": False, "error": "tags 必须是数组"}, 400)
+            return
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        clean = []
+        for t in raw:
+            s = str(t).strip()[:16]
+            if s and s not in clean:
+                clean.append(s)
+        clean = clean[:8]
+        hit["tags"] = clean
+        if "喜欢" in clean:
+            hit["favorite"] = True
+        else:
+            hit.pop("favorite", None)
+        try:
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({
+            "ok": True,
+            "id": hit.get("id") or book_id(hit.get("path", "")),
+            "title": hit.get("title") or os.path.basename(hit.get("path", "")),
+            "tags": clean,
+        })
+
+    def _api_library_note(self):
+        """保存一本书的批注（空字符串表示清除）。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        lib = load_library()
+        hit = self._library_hit(lib, payload)
+        if hit is None:
+            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            return
+        note = str(payload.get("note") or "").strip()[:1000]
+        if note:
+            hit["note"] = note
+        else:
+            hit.pop("note", None)
+        try:
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "note": note})
 
     def _api_library_favorite(self):
         """喜欢 / 取消喜欢一本书（只写书库登记，不动文件）。"""

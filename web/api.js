@@ -113,6 +113,24 @@
       });
     },
 
+    /* 标签：整组覆盖 */
+    libraryTags: function (id, tags, path) {
+      return req("/api/library/tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, tags: tags || [], path: path })
+      });
+    },
+
+    /* 批注 */
+    libraryNote: function (id, note, path) {
+      return req("/api/library/note", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id, note: note || "", path: path })
+      });
+    },
+
     progress: function (path, chap, ratio, marks) {
       return req("/api/book/progress", {
         method: "POST",
