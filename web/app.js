@@ -1903,7 +1903,13 @@
       if (e.button !== 0) return;
       if (e.target.classList.contains("x")) return;
       if (t.classList.contains("closing")) return;
-      dragTab = { el: t, startX: e.clientX, active: false, dx: 0 };
+      dragTab = {
+        el: t,
+        startX: e.clientX,
+        grabX: e.clientX - t.getBoundingClientRect().left,  /* 光标在标签内的偏移，全程不变 */
+        tx: 0,                                              /* 当前 transform 位移 */
+        active: false
+      };
       /* move/up 挂在 document 上：拖动中 DOM 会重排，元素自身的指针事件不可靠 */
       document.addEventListener("pointermove", onTabMove);
       document.addEventListener("pointerup", onTabUp);
@@ -1912,16 +1918,21 @@
 
     function onTabMove(e) {
       if (!dragTab || dragTab.el !== t) return;
-      var dx = e.clientX - dragTab.startX;
       if (!dragTab.active) {
-        if (Math.abs(dx) < 4) return;          /* 小抖动不算拖拽，保留点击 */
+        if (Math.abs(e.clientX - dragTab.startX) < 4) return;   /* 小抖动不算拖拽，保留点击 */
         dragTab.active = true;
         t.classList.add("tab-dragging");
         document.body.classList.add("tab-dragging");
       }
       e.preventDefault();
-      dragTab.dx = dx;
-      t.style.transform = "translateX(" + dx + "px)";
+
+      /* 每一帧都以光标为基准：标签左边缘 = clientX - grabX。
+         「布局位置」用当前视觉位置减当前位移求得，不受 offsetParent / 横向滚动影响，
+         所以跨过别的标签重排后也不会从手里"溜走"。 */
+      var visualLeft = e.clientX - dragTab.grabX;
+      var layout = t.getBoundingClientRect().left - (dragTab.tx || 0);
+      dragTab.tx = visualLeft - layout;
+      t.style.transform = "translateX(" + dragTab.tx + "px)";
 
       var tabs = $("#view-daily .tabs");
       var contRect = tabs.getBoundingClientRect();
@@ -1943,13 +1954,13 @@
       var before = others.map(function (x) {
         return { el: x, left: x.offsetLeft };
       });
-      var visual = t.offsetLeft + dragTab.dx;
 
       tabs.insertBefore(t, others[idx] || tabs.querySelector(".tab.plus"));
 
-      /* 重排后重算位移，保证被拖的标签视觉上不跳 */
-      dragTab.dx = visual - t.offsetLeft;
-      t.style.transform = "translateX(" + dragTab.dx + "px)";
+      /* 重排后立刻按同一个光标基准重算，保证贴着手 */
+      layout = t.getBoundingClientRect().left - (dragTab.tx || 0);
+      dragTab.tx = visualLeft - layout;
+      t.style.transform = "translateX(" + dragTab.tx + "px)";
 
       /* 其它标签从旧布局位置滑到新布局位置 */
       before.forEach(function (b) {
