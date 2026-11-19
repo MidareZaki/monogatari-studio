@@ -100,15 +100,27 @@
   function renderChapter() {
     var name = chapters[chapIdx] || "";
     var total = (currentBook && currentBook.ch) || chapters.length;
-    $("#rtitle").textContent = "第三卷 · " + name;
-    $("#rbMeta").textContent = "第三卷 · " + name + " · 2,140 字";
+    $("#rtitle").textContent = name;
+    $("#rbMeta").textContent = name + " · " + total + " 章";
     $("#chapPos").textContent = (chapIdx + 1) + " / " + total;
     $("#readProgress").style.width =
-      (((chapIdx + 1) / chapters.length) * 100).toFixed(1) + "%";
+      (((chapIdx + 1) / Math.max(1, chapters.length)) * 100).toFixed(1) + "%";
     chapEls.forEach(function (el, i) { el.classList.toggle("cur", i === chapIdx); });
     $("#readerBody").scrollTop = 0;
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
     renderBookmarks();
+
+    /* 真实书：拉这一章的正文，并保存阅读进度 */
+    if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
+      var want = chapIdx;
+      window.WSAPI.book(currentBook.path, want).then(function (r) {
+        if (!r || !r.ok || want !== chapIdx) return;
+        paintText(r.text);
+        $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
+      }).catch(function () {});
+      if (currentBook.progress) currentBook.progress.chap = chapIdx;
+      saveProgress();
+    }
   }
 
   /* ---------- 书签：当前章切换，目录抽屉里列出 ---------- */
@@ -138,6 +150,7 @@
     var on = bookmarks.has(chapIdx);
     if (on) bookmarks.delete(chapIdx); else bookmarks.add(chapIdx);
     renderBookmarks();
+    saveProgress();
     flashStatus(on ? "已移除书签" : "已加书签", "ok");
   });
 
@@ -261,6 +274,88 @@
   var nextId = 5;
   var grid = $("#thumbgrid");
 
+  function fmtWords(n) {
+    if (!n) return "0";
+    return n >= 10000 ? (n / 10000).toFixed(1) + " 万" : String(n);
+  }
+
+  var COVERS = [
+    ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
+    ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
+  ];
+
+  function coverFor(key) {
+    var h = 0, i;
+    key = String(key || "");
+    for (i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997;
+    return COVERS[h % COVERS.length];
+  }
+
+  /* 后端书 → 卡片数据结构（保留演示字段，缺省由演示值兜底） */
+  function mapBook(b) {
+    var chap = (b.progress && b.progress.chap) || 0;
+    var pct = b.chapters ? Math.round((chap / b.chapters) * 100) : 0;
+    var c = coverFor(b.path || b.title);
+    return {
+      id: b.id, path: b.path, title: b.title,
+      sub: b.exists ? "本地 txt" : "文件已丢失",
+      ch: b.chapters, words: fmtWords(b.chars), pct: pct,
+      c1: c[0], c2: c[1], real: true,
+      progress: b.progress || { chap: 0 },
+      bookmarks: b.bookmarks || []
+    };
+  }
+
+  function loadLibrary() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.library().then(function (r) {
+      if (!r || !r.ok || !r.books.length) return;   // 空库时保留演示数据
+      books = r.books.map(mapBook);
+      renderLibrary($("#libSearch").value);
+    }).catch(function () {});
+  }
+
+  /* 把一章正文画进阅读器（只换段落，标题复用） */
+  function paintText(text) {
+    var box = $("#rtext");
+    var title = $("#rtitle");
+    if (!box || !title) return;
+    box.innerHTML = "";
+    box.appendChild(title);
+    (text || "").split(/\n/).forEach(function (line) {
+      var t = line.trim();
+      if (!t) return;
+      var p = document.createElement("p");
+      p.textContent = t;
+      box.appendChild(p);
+    });
+  }
+
+  /* 用真实章节标题重建目录树 */
+  function renderTree() {
+    var tree = $("#readTree");
+    if (!tree) return;
+    tree.innerHTML = chapters.map(function (t, i) {
+      return '<div class="chap' + (i === chapIdx ? " cur" : "") + '" data-i="' + i + '">' +
+        esc(t) + "</div>";
+    }).join("");
+    chapEls = $$("#readTree .chap");
+    chapEls.forEach(function (el) {
+      el.addEventListener("click", function () {
+        chapIdx = Number(el.dataset.i);
+        renderChapter();
+        closeDrawer();
+      });
+    });
+  }
+
+  function saveProgress() {
+    if (!currentBook || !currentBook.real || !window.WSAPI || !window.WSAPI.available) return;
+    var marks = [];
+    bookmarks.forEach(function (i) { marks.push(i); });
+    window.WSAPI.progress(currentBook.path, chapIdx, 0, marks).catch(function () {});
+  }
+
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
@@ -291,7 +386,7 @@
       : '<div class="libempty">没有匹配的书</div>';
     $("#libCount").textContent = list.length + " 本";
     $$(".bookcard", grid).forEach(function (el) {
-      el.addEventListener("click", function () { openBook(Number(el.dataset.id)); });
+      el.addEventListener("click", function () { openBook(el.dataset.id); });
     });
   }
 
@@ -320,9 +415,37 @@
 
   function openBook(id) {
     var b = null, i;
-    for (i = 0; i < books.length; i++) if (books[i].id === id) b = books[i];
+    for (i = 0; i < books.length; i++) {
+      if (String(books[i].id) === String(id)) b = books[i];
+    }
     if (!b) return;
+
+    /* 真实书：先向后端要目录与这一章，再切界面 */
+    if (b.real && window.WSAPI && window.WSAPI.available) {
+      var start = (b.progress && b.progress.chap) || 0;
+      window.WSAPI.book(b.path, start).then(function (r) {
+        if (!r || !r.ok) {
+          flashStatus("打不开：" + ((r && r.error) || "未知错误"), "err");
+          return;
+        }
+        currentBook = b;
+        chapters = r.titles;
+        chapIdx = r.index;
+        bookmarks = new Set((b.bookmarks || []).map(Number));
+        renderTree();
+        paintText(r.text);
+        showReader(b);
+      }).catch(function (e) {
+        flashStatus("打不开：" + e.message, "err");
+      });
+      return;
+    }
+
     currentBook = b;
+    showReader(b);
+  }
+
+  function showReader(b) {
     $("#rbName").textContent = b.title;
     $("#rbMeta").textContent = b.ch + " 章 · " + b.words + " 字";
     $("#bookTitle").textContent = b.title;
@@ -335,6 +458,7 @@
   function backToLibrary() {
     swapBlocks($("#readerView"), $("#library"));
     $("#wintitle").textContent = titles.read;
+    if (window.WSAPI && window.WSAPI.available) loadLibrary();
   }
 
   $("#btnBack").addEventListener("click", backToLibrary);
@@ -348,9 +472,44 @@
     });
   });
 
-  /* 导入 txt：原型里模拟"选文件 → 自动分章 → 入书架" */
+  /* 导入 txt：桌面壳走原生对话框，浏览器退回「按路径导入」 */
   var modal = $("#importModal");
-  $("#btnImport").addEventListener("click", function () { modal.hidden = false; });
+
+  function doImport(path) {
+    if (!window.WSAPI || !window.WSAPI.available) {
+      flashStatus("未连接本地服务，无法导入", "err");
+      return;
+    }
+    flashStatus("正在识别章节…", "warn");
+    window.WSAPI.importTxt(path).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "导入失败");
+      flashStatus("已导入：" + r.book.title + " · " + r.book.chapters + " 章", "ok");
+      modal.hidden = true;
+      return window.WSAPI.library();
+    }).then(function (r2) {
+      if (r2 && r2.ok) {
+        books = r2.books.map(mapBook);
+        renderLibrary($("#libSearch").value);
+      }
+    }).catch(function (e) {
+      flashStatus("导入失败：" + e.message, "err");
+    });
+  }
+
+  $("#btnImport").addEventListener("click", function () {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_file &&
+        window.WSAPI && window.WSAPI.available) {
+      window.pywebview.api.pick_file().then(function (p) { if (p) doImport(p); });
+      return;
+    }
+    modal.hidden = false;
+  });
+
+  $("#importByPath").addEventListener("click", function () {
+    var p = ($("#importPath").value || "").trim();
+    if (!p) { flashStatus("先填一个 txt 路径", "warn"); return; }
+    doImport(p);
+  });
   $("#importCancel").addEventListener("click", function () { modal.hidden = true; });
   modal.addEventListener("click", function (e) { if (e.target === modal) modal.hidden = true; });
 
@@ -853,6 +1012,30 @@
   }
   function saveNow(auto) {
     if (!auto) flashStatus("保存中…", "warn");
+
+    /* 连载模式：写当前项目的章节文件 */
+    if (document.body.dataset.mode === "serial" && serialProject && serialProject.dir &&
+        cmSerial && window.WSAPI && window.WSAPI.available) {
+      var stext = cmSerial.state.doc.toString();
+      window.WSAPI.saveChapter(serialProject.dir, serialChapter, stext).then(function (r) {
+        if (r && r.ok) {
+          dirty = false;
+          clearAutosave();
+          setSaveState("已保存 " + r.time);
+          flashStatus(
+            (auto ? "自动保存 · " : "已保存 · ") + r.time +
+            " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
+        } else {
+          setSaveState("保存失败");
+          flashStatus("保存失败：" + ((r && r.error) || "未知错误"), "err");
+        }
+      }).catch(function (e) {
+        setSaveState("保存失败");
+        flashStatus("保存失败：" + e.message, "err");
+      });
+      return;
+    }
+
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
 
     /* 有本地服务就写回真实文件（原子写 + 自动备份） */
@@ -1053,17 +1236,72 @@
      连载项目库：与阅读书库是两套数据（阅读=导入的 txt，连载=写作项目）
      ================================================================ */
   var projects = [
-    { id: 1, title: "无职转生", sub: "同人 · 卷三", ch: 42, done: 12, words: "18.6", c1: "#2b3a67", c2: "#1b2233" },
-    { id: 2, title: "Re：无职转生", sub: "回溯篇", ch: 12, done: 5, words: "2.9", c1: "#3a2f5e", c2: "#201a33" },
-    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, done: 3, words: "0.77", c1: "#274a3d", c2: "#16261f" },
-    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, done: 5, words: "0.18", c1: "#4a3a2a", c2: "#241d15" }
+    { id: 1, title: "无职转生", sub: "同人 · 卷三", ch: 42, done: 12, words: "18.6 万", c1: "#2b3a67", c2: "#1b2233" },
+    { id: 2, title: "Re：无职转生", sub: "回溯篇", ch: 12, done: 5, words: "2.9 万", c1: "#3a2f5e", c2: "#201a33" },
+    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, done: 3, words: "7.7 千", c1: "#274a3d", c2: "#16261f" },
+    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, done: 5, words: "1.8 千", c1: "#4a3a2a", c2: "#241d15" }
   ];
   var nextProjectId = 5;
   var serialGrid = $("#serialGrid");
+  var serialProject = null;
+  var serialChapter = 0;
+
+  /* 后端项目 → 卡片数据（id 用目录路径，保证能在磁盘上定位） */
+  function mapProject(p) {
+    var c = coverFor(p.dir || p.title);
+    return {
+      id: p.dir, dir: p.dir, title: p.title, sub: "连载项目",
+      ch: p.chapters, done: p.done, words: fmtWords(p.chars),
+      c1: c[0], c2: c[1], real: true
+    };
+  }
+
+  function loadProjects() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.projects().then(function (r) {
+      if (!r || !r.ok || !r.items.length) return;   // 空时保留演示数据
+      projects = r.items.map(mapProject);
+      renderSerialLibrary($("#serialSearch").value);
+    }).catch(function () {});
+  }
+
+  /* 用真实章节目录重建左侧章节列表 */
+  function renderSerialChapters(titles, cur) {
+    var box = $("#serialList");
+    if (!box) return;
+    serialChapter = cur || 0;
+    box.innerHTML = titles.map(function (t, i) {
+      return '<button class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '">' +
+        '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
+        '<span class="cname">' + esc(t) + '</span>' +
+        '<span class="cword">—</span></button>';
+    }).join("");
+    $$(".citem", box).forEach(function (el) {
+      el.addEventListener("click", function () {
+        serialChapter = Number(el.dataset.i);
+        $$(".citem", box).forEach(function (x) { x.classList.toggle("on", x === el); });
+        loadSerialChapter();
+      });
+    });
+  }
+
+  function loadSerialChapter() {
+    if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
+      if (!r || !r.ok || !cmSerial) return;
+      cmSerial.dispatch({ changes: { from: 0, to: cmSerial.state.doc.length, insert: r.text } });
+      dirty = false;
+      clearAutosave();
+      setSaveState("已打开 " + r.title);
+      $("#wbTitle").textContent = serialProject.title + " · " + r.title;
+      $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + r.title;
+      paintWordCount();
+    }).catch(function () {});
+  }
 
   function projectCardHTML(p) {
     var pct = p.ch ? Math.round((p.done / p.ch) * 100) : 0;
-    return '<button class="bookcard" data-id="' + p.id + '" aria-label="打开项目 ' + esc(p.title) + '">' +
+    return '<button class="bookcard" data-id="' + esc(String(p.id)) + '" aria-label="打开项目 ' + esc(p.title) + '">' +
       '<span class="cover" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
         '<span class="cv-top">' + esc(p.sub) + '</span>' +
         '<span class="cv-title">' + esc(p.title) + '</span>' +
@@ -1072,7 +1310,7 @@
         '<span class="cvhover">继续写 →</span>' +
       '</span>' +
       '<span class="cardmeta"><b>' + esc(p.title) + '</b>' +
-        '<span>连载 ' + pct + '% · ' + p.done + '/' + p.ch + ' 章 · ' + p.words + ' 万字</span></span>' +
+        '<span>连载 ' + pct + '% · ' + p.done + '/' + p.ch + ' 章 · ' + p.words + '字</span></span>' +
     '</button>';
   }
 
@@ -1088,17 +1326,42 @@
     var cnt = $("#serialCount");
     if (cnt) cnt.textContent = list.length + " 个";
     $$(".bookcard", serialGrid).forEach(function (el) {
-      el.addEventListener("click", function () { openSerialBook(Number(el.dataset.id)); });
+      el.addEventListener("click", function () { openSerialBook(el.dataset.id); });
     });
   }
 
   function openSerialBook(id) {
     var p = null, i;
-    for (i = 0; i < projects.length; i++) if (projects[i].id === id) p = projects[i];
+    for (i = 0; i < projects.length; i++) {
+      if (String(projects[i].id) === String(id)) p = projects[i];
+    }
     if (!p) return;
-    $("#wbTitle").textContent = p.title + " · " + (chapters[chapIdx] || "");
+
+    /* 真实项目：先拉 project.json 与首章正文 */
+    if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.project(p.dir, 0).then(function (r) {
+        if (!r || !r.ok) {
+          flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
+          return;
+        }
+        serialProject = p;
+        renderSerialChapters(r.chapters, r.index);
+        loadSerialChapter();
+        showSerialEditor(p);
+      }).catch(function (e) {
+        flashStatus("打不开项目：" + e.message, "err");
+      });
+      return;
+    }
+
+    serialProject = p;
+    showSerialEditor(p);
+  }
+
+  function showSerialEditor(p) {
+    $("#wbTitle").textContent = p.title;
     $("#wbMeta").textContent =
-      "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 万字 · 今日目标 3,000";
+      "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字 · 今日目标 3,000";
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
@@ -1136,16 +1399,33 @@
 
   $("#pdOk").addEventListener("click", function () {
     var name = ($("#pdName").value || "").trim() || "未命名新书";
-    var palette = [
-      ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
-      ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
-    ];
-    var c = palette[nextProjectId % palette.length];
+    var goal = Number($("#pdGoal").value) || 3000;
+
+    /* 有本地服务：真的在磁盘上建项目目录 */
+    if (window.WSAPI && window.WSAPI.available) {
+      flashStatus("正在创建项目…", "warn");
+      window.WSAPI.createProject(name, goal).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "创建失败");
+        pd.hidden = true;
+        flashStatus("已创建项目：" + name, "ok");
+        return window.WSAPI.projects();
+      }).then(function (r2) {
+        if (!r2 || !r2.ok) return;
+        projects = r2.items.map(mapProject);
+        renderSerialLibrary($("#serialSearch").value);
+        var hit = projects.filter(function (x) { return x.title === name; })[0] || projects[0];
+        if (hit) openSerialBook(hit.id);
+      }).catch(function (e) {
+        flashStatus("创建失败：" + e.message, "err");
+      });
+      return;
+    }
+
+    /* 浏览器演示：只建内存卡片 */
+    var c = coverFor(name + Date.now());
     var p = {
-      id: nextProjectId++,
-      title: name, sub: "新项目",
-      ch: 1, done: 0, words: "0",
-      c1: c[0], c2: c[1]
+      id: nextProjectId++, title: name, sub: "新项目",
+      ch: 1, done: 0, words: "0", c1: c[0], c2: c[1]
     };
     projects.unshift(p);
     renderSerialLibrary($("#serialSearch").value);
@@ -1288,6 +1568,8 @@
       flashStatus(
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
+      loadLibrary();               /* 顺带把书库也接上真实数据 */
+      loadProjects();              /* 连载项目库同理 */
     }).catch(function () {
       flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
     });

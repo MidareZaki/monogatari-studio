@@ -45,6 +45,56 @@
 
     historyContent: function (name) {
       return req("/api/history/content?name=" + encodeURIComponent(name));
+    },
+
+    /* 书库：列表 / 导入 / 读章节 / 进度 */
+    library: function () {
+      return req("/api/library");
+    },
+
+    importTxt: function (path) {
+      return req("/api/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ path: path })
+      });
+    },
+
+    book: function (path, i) {
+      return req("/api/book?path=" + encodeURIComponent(path) + "&i=" + (i || 0));
+    },
+
+    progress: function (path, chap, ratio, marks) {
+      return req("/api/book/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ path: path, chap: chap, ratio: ratio, bookmarks: marks })
+      });
+    },
+
+    /* 连载项目 */
+    projects: function () {
+      return req("/api/projects");
+    },
+
+    createProject: function (title, goal) {
+      return req("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ title: title, goal: goal })
+      });
+    },
+
+    project: function (dir, i) {
+      return req("/api/project?dir=" + encodeURIComponent(dir) + "&i=" + (i || 0));
+    },
+
+    saveChapter: function (dir, index, text) {
+      return req("/api/project/chapter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, index: index, text: text })
+      });
     }
   };
 })();

@@ -347,6 +347,10 @@
   <div class="modalbox">
     <h3>导入 txt</h3>
     <p class="modalnote">导入后自动识别「第 X 章 / 序章 / 卷」并分章；原文件不改动、不搬走。</p>
+    <div class="fd-path" style="margin-bottom: 12px">
+      <span class="fd-dir">路径</span>
+      <input id="importPath" placeholder="D:\aiwriting\某本.txt" spellcheck="false">
+    </div>
     <div class="picklist" id="pickList">
       <button class="pick" data-title="无职转生 第4卷" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">
         <span class="fname">无职转生 第4卷.txt</span><span class="fsize">128 KB</span>
@@ -358,7 +362,10 @@
         <span class="fname">1115.txt</span><span class="fsize">21 KB</span>
       </button>
     </div>
-    <div class="modalfoot"><button class="btn ghost" id="importCancel">取消</button></div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="importCancel">取消</button>
+      <button class="btn accent" id="importByPath">按路径导入</button>
+    </div>
   </div>
 </div>
 

@@ -10,8 +10,10 @@
 """
 import ctypes
 import functools
+import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -34,6 +36,16 @@ ALLOW_ROOTS = [
 ]
 
 ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
+
+# 项目根（连载）：可用环境变量 WS_PROJECTS 覆盖
+PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
+
+# 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
+CHAPTER_RE = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40})[ \t]*$",
+    re.M,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -59,6 +71,54 @@ def backup_dir():
     d = os.path.join(app_dir(), "data", "backups")
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def lib_file():
+    """书库登记文件（导入过的 txt 列表 + 阅读进度 + 书签）。"""
+    return os.path.join(app_dir(), "data", "library.json")
+
+
+def load_library():
+    try:
+        with open(lib_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("books"), list):
+            return data
+    except Exception:
+        pass
+    return {"books": []}
+
+
+def save_library(lib):
+    p = lib_file()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(lib, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
+def split_chapters(text):
+    """按章节标题切分；没有标题就当成一整章。"""
+    marks = list(CHAPTER_RE.finditer(text))
+    if not marks:
+        return [{"title": "全文", "start": 0, "end": len(text)}]
+    out = []
+    if marks[0].start() > 0 and text[:marks[0].start()].strip():
+        out.append({"title": "（开头）", "start": 0, "end": marks[0].start()})
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        out.append({"title": m.group(1).strip(), "start": m.start(), "end": end})
+    return out
+
+
+def book_id(path):
+    return hashlib.sha1(os.path.abspath(path).lower().encode("utf-8")).hexdigest()[:10]
+
+
+def count_chars(text):
+    """与编辑器一致的口径：去掉空白后的字符数。"""
+    return len(re.sub(r"\s", "", text))
 
 
 def path_allowed(path):
@@ -195,12 +255,36 @@ class AppHandler(QuietHandler):
         if route == "/api/history/content":
             self._api_history_content()
             return
+        if route == "/api/library":
+            self._api_library()
+            return
+        if route == "/api/book":
+            self._api_book()
+            return
+        if route == "/api/projects":
+            self._api_projects()
+            return
+        if route == "/api/project":
+            self._api_project()
+            return
         super().do_GET()
 
     def do_POST(self):
         route = urlparse(self.path).path
         if route == "/api/save":
             self._api_save()
+            return
+        if route == "/api/import":
+            self._api_import()
+            return
+        if route == "/api/book/progress":
+            self._api_progress()
+            return
+        if route == "/api/projects":
+            self._api_project_create()
+            return
+        if route == "/api/project/chapter":
+            self._api_project_chapter()
             return
         self._json({"ok": False, "error": "未知接口"}, 404)
 
@@ -317,6 +401,246 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    # ---------- 书库：导入 / 列表 / 读章节 / 进度 ----------
+    def _api_library(self):
+        lib = load_library()
+        books = []
+        for b in lib["books"]:
+            p = b.get("path", "")
+            books.append({
+                "id": b.get("id") or book_id(p),
+                "path": p,
+                "title": b.get("title") or os.path.basename(p),
+                "chapters": b.get("chapters", 0),
+                "chars": b.get("chars", 0),
+                "exists": os.path.isfile(p),
+                "progress": b.get("progress") or {"chap": 0, "ratio": 0},
+                "bookmarks": b.get("bookmarks") or [],
+            })
+        self._json({"ok": True, "books": books})
+
+    def _api_import(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        path = payload.get("path") or ""
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
+            return
+        if not path_allowed(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        try:
+            text, enc, newline = read_text(path)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        chaps = split_chapters(text)
+        bid = book_id(path)
+        lib = load_library()
+        entry = {
+            "id": bid,
+            "path": path,
+            "title": os.path.splitext(os.path.basename(path))[0],
+            "encoding": enc,
+            "newline": "CRLF" if newline == "\r\n" else ("CR" if newline == "\r" else "LF"),
+            "chapters": len(chaps),
+            "chars": count_chars(text),
+            "progress": {"chap": 0, "ratio": 0},
+            "bookmarks": [],
+        }
+        for i, b in enumerate(lib["books"]):
+            if b.get("id") == bid or b.get("path") == path:
+                entry["progress"] = b.get("progress") or entry["progress"]
+                entry["bookmarks"] = b.get("bookmarks") or []
+                lib["books"][i] = entry
+                break
+        else:
+            lib["books"].insert(0, entry)
+        save_library(lib)
+        self._json({"ok": True, "book": entry, "titles": [c["title"] for c in chaps]})
+
+    def _api_book(self):
+        qs = parse_qs(urlparse(self.path).query)
+        path = (qs.get("path") or [""])[0]
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件"}, 404)
+            return
+        try:
+            text, enc, _ = read_text(path)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        chaps = split_chapters(text)
+        try:
+            i = int((qs.get("i") or ["0"])[0])
+        except ValueError:
+            i = 0
+        i = max(0, min(i, len(chaps) - 1))
+        c = chaps[i]
+        self._json({
+            "ok": True,
+            "path": path,
+            "encoding": enc,
+            "titles": [x["title"] for x in chaps],
+            "index": i,
+            "title": c["title"],
+            "chars": count_chars(text),
+            "text": text[c["start"]:c["end"]],
+        })
+
+    def _api_progress(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        path = payload.get("path") or ""
+        lib = load_library()
+        for b in lib["books"]:
+            if b.get("path") == path:
+                if "chap" in payload:
+                    b["progress"] = {
+                        "chap": int(payload.get("chap") or 0),
+                        "ratio": float(payload.get("ratio") or 0),
+                    }
+                if "bookmarks" in payload and isinstance(payload["bookmarks"], list):
+                    b["bookmarks"] = [str(x) for x in payload["bookmarks"]][:200]
+                save_library(lib)
+                self._json({"ok": True})
+                return
+        self._json({"ok": False, "error": "书库里没有这本"}, 404)
+
+    # ---------- 连载项目 ----------
+    def _api_projects(self):
+        root = PROJECTS_ROOT
+        items = []
+        try:
+            os.makedirs(root, exist_ok=True)
+            for name in sorted(os.listdir(root)):
+                d = os.path.join(root, name)
+                pj = os.path.join(d, "project.json")
+                if not os.path.isdir(d) or not os.path.isfile(pj):
+                    continue
+                try:
+                    with open(pj, "r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                except Exception:
+                    meta = {}
+                chaps = meta.get("chapters") or []
+                items.append({
+                    "dir": d,
+                    "title": meta.get("title") or name,
+                    "chapters": len(chaps),
+                    "done": sum(1 for c in chaps if int(c.get("chars") or 0) > 0),
+                    "chars": sum(int(c.get("chars") or 0) for c in chaps),
+                    "updated": meta.get("updated") or meta.get("created") or "",
+                })
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "root": root, "items": items})
+
+    def _api_project_create(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        title = (payload.get("title") or "").strip() or "未命名新书"
+        try:
+            goal = int(payload.get("goal") or 3000)
+        except (TypeError, ValueError):
+            goal = 3000
+        safe = re.sub(r'[\\/:*?"<>|\s]+', "_", title)[:40] or "新项目"
+        d = os.path.join(PROJECTS_ROOT, safe)
+        n = 2
+        while os.path.exists(d):
+            d = os.path.join(PROJECTS_ROOT, "%s_%d" % (safe, n))
+            n += 1
+        try:
+            os.makedirs(os.path.join(d, "章节"), exist_ok=True)
+            meta = {
+                "title": title,
+                "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "goal": goal,
+                "chapters": [{"name": "001 第一章", "file": "001 第一章.txt", "chars": 0}],
+            }
+            with open(os.path.join(d, "project.json"), "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+            atomic_write(os.path.join(d, "章节", "001 第一章.txt"), "", "utf-8-sig", "\r\n")
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "dir": d, "project": meta})
+
+    def _api_project(self):
+        qs = parse_qs(urlparse(self.path).query)
+        d = (qs.get("dir") or [""])[0]
+        pj = os.path.join(d, "project.json") if d else ""
+        if not d or not os.path.isfile(pj):
+            self._json({"ok": False, "error": "不是项目目录"}, 404)
+            return
+        try:
+            with open(pj, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        chaps = meta.get("chapters") or []
+        try:
+            i = int((qs.get("i") or ["0"])[0])
+        except ValueError:
+            i = 0
+        text, title = "", ""
+        if chaps:
+            i = max(0, min(i, len(chaps) - 1))
+            title = chaps[i]["name"]
+            fp = os.path.join(d, "章节", chaps[i]["file"])
+            if os.path.isfile(fp):
+                text, _, _ = read_text(fp)
+        self._json({
+            "ok": True, "dir": d, "project": meta, "index": i,
+            "title": title, "text": text,
+            "chapters": [c["name"] for c in chaps],
+        })
+
+    def _api_project_chapter(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        text = payload.get("text")
+        if text is None:
+            self._json({"ok": False, "error": "缺少 text"}, 400)
+            return
+        pj = os.path.join(d, "project.json") if d else ""
+        if not d or not os.path.isfile(pj):
+            self._json({"ok": False, "error": "不是项目目录"}, 404)
+            return
+        try:
+            with open(pj, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            chaps = meta.get("chapters") or []
+            if not chaps:
+                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                return
+            i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
+            fp = os.path.join(d, "章节", chaps[i]["file"])
+            atomic_write(fp, text, "utf-8-sig", "\r\n")
+            chaps[i]["chars"] = count_chars(text)
+            meta["chapters"] = chaps
+            meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            tmp = pj + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "chars": chaps[i]["chars"], "time": time.strftime("%H:%M:%S")})
+
 
 # --------------------------------------------------------------------------- #
 # 外壳
@@ -385,6 +709,22 @@ class Api:
         w = self._win()
         if w:
             w.destroy()
+
+    def pick_file(self):
+        """原生「打开文件」对话框；取消返回空串（浏览器模式下前端会降级为手输路径）。"""
+        w = self._win()
+        if not w:
+            return ""
+        try:
+            res = w.create_file_dialog(
+                webview.OPEN_DIALOG,
+                directory=os.path.dirname(MAIN_DOC),
+                allow_multiple=False,
+                file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return ""
+        return res[0] if res else ""
 
     def pos(self):
         w = self._win()
