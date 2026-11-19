@@ -299,16 +299,19 @@
   }
 
   function goPage(delta) {
-    if (!document.body.classList.contains("read-paged")) {
+    var body = $("#readerBody");
+    if (!body || !document.body.classList.contains("read-paged")) {
       if (delta > 0) $("#btnNext").click();
       else $("#btnPrev").click();
       return;
     }
-    var next = pageIdx + delta;
-    if (next < 0) { pageDir = 1; $("#btnPrev").click(); return; }
-    if (next >= readPages) { pageDir = 0; $("#btnNext").click(); return; }
-    pageIdx = next;
-    $("#rtext").style.transform = "translateX(" + (-pageIdx * 100) + "%)";
+    var H = body.clientHeight || 1;
+    var max = Math.max(0, body.scrollHeight - H);
+    var cur = Math.round(body.scrollTop / H) * H;
+    var next = cur + delta * H;
+    if (next > max + 2) { $("#btnNext").click(); return; }   /* 到底 → 下一章 */
+    if (next < -2) { $("#btnPrev").click(); return; }        /* 到顶 → 上一章 */
+    body.scrollTop = Math.max(0, Math.min(next, max));
   }
 
   function setReadPaged(v) {
@@ -320,10 +323,9 @@
       b.title = readPaged ? "当前左右翻页（← → 翻屏，到章末自动翻章）"
                           : "当前上下滚动，点击切成左右翻页";
     }
-    paginate();
+    var rb = $("#readerBody");
+    if (rb) rb.scrollTop = 0;
   }
-
-  window.addEventListener("resize", function () { paginate(); });
 
   function setPureRead(v) {
     var on = !!v;
@@ -483,7 +485,6 @@
       box.appendChild(p);
     });
     delete box.dataset.src;
-    paginate();
   }
 
   /* 用真实章节标题重建目录树 */
@@ -496,7 +497,7 @@
     var lastVol = null;
     chapters.forEach(function (t, i) {
       var v = chapterVols[i] || "";
-      if (v !== lastVol) {
+      if (v && v !== lastVol) {
         html += '<div class="vol">' + (v ? esc(v) : "未分卷") + "</div>";
         lastVol = v;
       }

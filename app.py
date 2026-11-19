@@ -134,23 +134,8 @@ def split_chapters(text, rx=None):
 
 
 def book_chapters(text):
-    """阅读模式的分章：按章切，并把卷名拆出来（卷章同行也能处理）。"""
-    raw = split_chapters(text)
-    out = []
-    cur_vol = ""
-    for c in raw:
-        vol, name = split_title_vol(c["title"])
-        if vol:
-            cur_vol = vol
-        if not name:
-            name = "卷首"
-        out.append({
-            "title": name,
-            "volume": cur_vol,
-            "start": c["start"],
-            "end": c["end"],
-        })
-    return out
+    """阅读模式：沿用原来的分章规则，不再自己拆卷。"""
+    return split_chapters(text)
 
 
 def split_volumes(text):
@@ -742,7 +727,6 @@ class AppHandler(QuietHandler):
             "path": path,
             "encoding": enc,
             "titles": [x["title"] for x in chaps],
-            "volumes": [x["volume"] for x in chaps],
             "index": i,
             "title": c["title"],
             "chars": count_chars(text),
