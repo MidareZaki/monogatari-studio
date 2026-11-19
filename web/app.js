@@ -221,87 +221,55 @@
   /* ---------- 阅读方式：上下滚动 / 左右翻页 + 纯净全屏 ---------- */
   var readPaged = false;
 
-  /* ---------- 翻页：DOM 分页，一页一个容器，翻页只移动容器 ---------- */
-  var readPages = 0;
+  /* ---------- 翻页：CSS 原生分栏排版，一屏一列，翻页只做位移 ---------- */
+  var readPages = 1;
   var pageIdx = 0;
-  var pageDir = 0;   /* 0=首页 1=末页 */
+  var pageDir = 0;
+  var pageStep = 0;
 
-  function rtextSource() {
-    var text = $("#rtext");
-    if (!text) return "";
-    return text.dataset.src || text.innerHTML;
-  }
-
-  function paginate() {
+  function paginate(retry) {
     var body = $("#readerBody");
     var text = $("#rtext");
     if (!body || !text) return;
 
     if (!document.body.classList.contains("read-paged")) {
+      text.style.cssText = "";
       if (text.dataset.src) {
         text.innerHTML = text.dataset.src;
         delete text.dataset.src;
       }
-      text.style.transform = "";
-      readPages = 0;
+      readPages = 1;
       return;
     }
 
     var W = body.clientWidth;
     var H = body.clientHeight;
-    if (W < 240 || H < 240) return;         /* 布局还没稳定，等下一次 */
+    if (W < 240 || H < 240) {
+      var n = retry || 0;
+      if (n < 8) setTimeout(function () { paginate(n + 1); }, 120);
+      return;
+    }
 
-    var side = Math.max(24, Math.round((W - 860) / 2));
-    var availH = H - 48;                    /* 上下各 24 内边距 */
-    var src = rtextSource();
-    if (!text.dataset.src) text.dataset.src = src;
+    var colW = Math.max(420, Math.min(880, W - 120));
+    var gap = Math.max(48, W - colW);
+    var side = Math.max(16, Math.round((W - colW) / 2));
 
-    var cs = window.getComputedStyle(text);
-    var probe = document.createElement("div");
-    probe.style.cssText =
-      "position:absolute;left:-99999px;top:0;visibility:hidden;height:auto;" +
-      "width:" + (W - side * 2) + "px;margin:0;padding:0;max-width:none;" +
-      "font-family:" + cs.fontFamily + ";font-size:" + cs.fontSize +
-      ";line-height:" + cs.lineHeight +
-      ";letter-spacing:" + cs.letterSpacing + ";text-align:" + cs.textAlign + ";";
-    probe.className = "rtext";
-    document.body.appendChild(probe);
+    text.style.height = Math.max(240, H - 48) + "px";
+    text.style.columnWidth = colW + "px";
+    text.style.columnGap = gap + "px";
+    text.style.columnFill = "auto";
+    text.style.width = colW + "px";
+    text.style.maxWidth = "none";
+    text.style.marginLeft = side + "px";
+    text.style.marginTop = "0";
+    text.style.marginRight = "0";
+    text.style.padding = "24px 0";
 
-    var holder = document.createElement("div");
-    holder.innerHTML = src;
-    var nodes = Array.prototype.slice.call(holder.children);
-
-    var pages = [];
-    var cur = document.createElement("div");
-    probe.appendChild(cur);
-    nodes.forEach(function (n) {
-      cur.appendChild(n);
-      if (probe.scrollHeight > availH && cur.children.length > 1) {
-        cur.removeChild(n);
-        pages.push(cur);
-        cur = document.createElement("div");
-        probe.appendChild(cur);
-        cur.appendChild(n);
-      }
-    });
-    if (cur.children.length) pages.push(cur);
-    document.body.removeChild(probe);
-
-    text.innerHTML = "";
-    pages.forEach(function (pg) {
-      var p = document.createElement("div");
-      p.className = "rpage";
-      p.style.cssText =
-        "flex:0 0 100%;box-sizing:border-box;overflow:hidden;" +
-        "padding:24px " + side + "px;height:" + H + "px;";
-      while (pg.firstChild) p.appendChild(pg.firstChild);
-      text.appendChild(p);
-    });
-
-    readPages = pages.length;
-    pageIdx = pageDir === 1 ? Math.max(0, readPages - 1) : 0;
+    pageStep = colW + gap;
+    readPages = Math.max(1, Math.ceil((text.scrollWidth + 1) / pageStep));
+    pageIdx = pageDir === 1 ? readPages - 1 : 0;
     pageDir = 0;
-    text.style.transform = "translateX(" + (-pageIdx * 100) + "%)";
+    text.style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
   }
 
   function goPage(delta) {
@@ -311,10 +279,10 @@
       return;
     }
     var next = pageIdx + delta;
-    if (next < 0) { pageDir = 1; $("#btnPrev").click(); return; }   /* 到章首 → 上一章末页 */
-    if (next >= readPages) { pageDir = 0; $("#btnNext").click(); return; } /* 到章末 → 下一章首页 */
+    if (next < 0) { pageDir = 1; $("#btnPrev").click(); return; }
+    if (next >= readPages) { pageDir = 0; $("#btnNext").click(); return; }
     pageIdx = next;
-    $("#rtext").style.transform = "translateX(" + (-pageIdx * 100) + "%)";
+    $("#rtext").style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
   }
 
   function setReadPaged(v) {

@@ -496,16 +496,15 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
   transition: stroke-dashoffset var(--t-mid) linear;
 }
 
-/* ============================ 阅读：翻页模式（DOM 分页） / 纯净全屏 ============================ */
-body.read-paged .reader-body { overflow: hidden; }
+/* ============================ 阅读：翻页模式（CSS 原生分栏） / 纯净全屏 ============================ */
+body.read-paged .reader-body {
+  overflow: hidden;
+}
 body.read-paged #rtext {
-  display: flex;
-  flex-wrap: nowrap;
-  width: 100%;
-  max-width: none;
-  height: 100%;
   margin: 0;
-  padding: 0;
+  padding: 24px 0;
+  max-width: none;
+  column-fill: auto;
   transition: transform var(--t-mid) ease-out;
 }
 body.read-paged .chapnav { display: none; }
