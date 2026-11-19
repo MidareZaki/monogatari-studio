@@ -1348,7 +1348,9 @@
   function updateDailyEmpty() {
     var el = $("#dailyEmpty");
     if (!el) return;
-    el.hidden = $$("#view-daily .tab:not(.plus)").length > 0;
+    var n = $$("#view-daily .tab:not(.plus)").length;
+    el.hidden = n > 0;
+    document.body.classList.toggle("no-daily-doc", n === 0);
   }
 
   function openDailyFile(path) {
