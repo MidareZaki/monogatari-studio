@@ -329,9 +329,13 @@
   function loadLibrary() {
     if (!window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.library().then(function (r) {
-      if (!r || !r.ok || !r.books.length) return;   // 空库时保留演示数据
-      books = r.books.map(mapBook);
+      if (!r || !r.ok) return;
+      books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
+      if (!books.length && grid) {
+        grid.innerHTML = '<div class="libempty">书库是空的，点右上角「＋ 导入 txt」</div>';
+        $("#libCount").textContent = "0 本";
+      }
     }).catch(function () {});
   }
 
@@ -1398,9 +1402,14 @@
   function loadProjects() {
     if (!window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.projects().then(function (r) {
-      if (!r || !r.ok || !r.items.length) return;   // 空时保留演示数据
-      projects = r.items.map(mapProject);
+      if (!r || !r.ok) return;
+      projects = (r.items || []).map(mapProject);
       renderSerialLibrary($("#serialSearch").value);
+      if (!projects.length && serialGrid) {
+        serialGrid.innerHTML = '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
+        var cnt0 = $("#serialCount");
+        if (cnt0) cnt0.textContent = "0 个";
+      }
     }).catch(function () {});
   }
 
@@ -2034,9 +2043,33 @@
     window.WSAPI.health().then(function () {
       window.WSAPI.available = true;
       document.body.classList.add("has-api");
+      return window.WSAPI.settings();
+    }).then(function (r) {
+      var s = (r && r.ok && r.settings) ? r.settings : {};
+      var blank = !!s.dailyBlank;
+
+      loadLibrary();
+      loadProjects();
+      loadSettings();
+      loadStats();
+      loadMusic();
+
+      if (blank) {
+        /* 日常区留空：稿子以连载项目的形式保存 */
+        if (cmDaily) {
+          cmDaily.dispatch({ changes: { from: 0, to: cmDaily.state.doc.length, insert: "" } });
+        }
+        paintWordCount();
+        dirty = false;
+        clearAutosave();
+        setSaveState("日常区已清空");
+        flashStatus("日常区已清空，稿子在连载项目里", "ok");
+        return null;
+      }
       return window.WSAPI.doc();
     }).then(function (d) {
-      if (!d || !d.ok || !cmDaily) return;
+      if (!d) return;
+      if (!d.ok || !cmDaily) return;
       currentDoc = d.path;
       var view = cmDaily;
       view.dispatch({
@@ -2051,12 +2084,6 @@
       flashStatus(
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
-      loadLibrary();               /* 顺带把书库也接上真实数据 */
-      loadProjects();              /* 连载项目库同理 */
-      loadSettings();              /* 主题/字号/上次模式 */
-      loadStats();                 /* 今日字数与连更天数 */
-      loadMusic();                 /* 本地音频接管播放器 */
-      loadStats();                 /* 今日字数 / 连更天数 */
     }).catch(function () {
       flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
     });

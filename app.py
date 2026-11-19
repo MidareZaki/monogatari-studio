@@ -451,6 +451,9 @@ class AppHandler(QuietHandler):
         if route == "/api/project/move":
             self._api_project_move()
             return
+        if route == "/api/project/import":
+            self._api_project_import()
+            return
         if route == "/api/export":
             self._api_export()
             return
@@ -944,6 +947,65 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True, "index": j, "chapters": [c["name"] for c in chaps]})
+
+    def _api_project_import(self):
+        """把一个 txt 按章导入成项目：建目录、逐章落盘，原文件不改。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        path = payload.get("path") or ""
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件"}, 404)
+            return
+        if not path_allowed(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        title = (payload.get("title") or "").strip() or \
+            os.path.splitext(os.path.basename(path))[0]
+        try:
+            text, _enc, _nl = read_text(path)
+            chaps = split_chapters(text)
+            safe = re.sub(r'[\\/:*?"<>|\s]+', "_", title)[:40] or "导入项目"
+            d = os.path.join(PROJECTS_ROOT, safe)
+            n = 2
+            while os.path.exists(d):
+                d = os.path.join(PROJECTS_ROOT, "%s_%d" % (safe, n))
+                n += 1
+            os.makedirs(os.path.join(d, "章节"), exist_ok=True)
+            meta_chaps = []
+            for i, c in enumerate(chaps, 1):
+                body = text[c["start"]:c["end"]].strip()
+                name = c["title"] or ("第%d章" % i)
+                fn = "%03d %s.txt" % (i, re.sub(r'[\\/:*?"<>|]+', "_", name)[:60])
+                atomic_write(os.path.join(d, "章节", fn), body + "\r\n", "utf-8-sig", "\r\n")
+                meta_chaps.append({
+                    "name": name,
+                    "file": fn,
+                    "chars": count_chars(body),
+                })
+            meta = {
+                "title": title,
+                "source": path,
+                "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "goal": 3000,
+                "chapters": meta_chaps,
+            }
+            tmp = os.path.join(d, "project.json.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, os.path.join(d, "project.json"))
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({
+            "ok": True,
+            "dir": d,
+            "title": title,
+            "chapters": len(meta_chaps),
+            "chars": sum(c["chars"] for c in meta_chaps),
+        })
 
     def _api_export(self):
         """把项目（整本或某章）导出成 txt，落在 EXPORTS_ROOT。"""
