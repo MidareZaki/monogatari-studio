@@ -88,6 +88,9 @@
       <button class="navitem workonly" id="btnDock">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-dock"/></svg><span class="lbl">批量</span>
       </button>
+      <button class="navitem workonly" id="btnHelp">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">帮助</span>
+      </button>
     </nav>
 
     <div class="railfoot">
@@ -274,8 +277,8 @@
               <button class="citem"><span class="no">014</span><span class="ct">第九章 未命名</span><span class="cw">0</span></button>
             </div>
             <div class="sidefoot">
-              <button class="btn ghost">＋ 新章</button>
-              <button class="btn ghost">导出</button>
+              <button class="btn ghost" id="btnNewChapter">＋ 新章</button>
+              <button class="btn ghost" id="btnExportChapter">导出</button>
             </div>
           </aside>
 
@@ -554,6 +557,54 @@
     <div class="modalfoot">
       <button class="btn ghost" id="pdCancel">取消</button>
       <button class="btn accent" id="pdOk">创建并开始写</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 通用输入弹层（新建/重命名章节等） ============ -->
+<div class="modal" id="textPrompt" hidden>
+  <div class="modalbox">
+    <h3 id="tpTitle">请输入</h3>
+    <div class="fd-path" style="margin-bottom: 14px">
+      <input id="tpInput" spellcheck="false">
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="tpCancel">取消</button>
+      <button class="btn accent" id="tpOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 章节右键菜单 ============ -->
+<div class="ctxmenu" id="serialCtx" hidden>
+  <button data-act="rename">重命名</button>
+  <button data-act="delete">删除到回收</button>
+  <button data-act="export">导出本章</button>
+</div>
+
+<!-- ============ 帮助 / 快捷键 ============ -->
+<div class="modal" id="helpModal" hidden>
+  <div class="modalbox wide">
+    <h3>帮助 · 快捷键</h3>
+    <p class="modalnote">版本 <b id="helpVer">1.0.0</b> · 主稿 <span id="helpDoc">—</span></p>
+    <div class="keys">
+      <div><kbd>Ctrl</kbd><kbd>S</kbd><span>保存</span></div>
+      <div><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销</span></div>
+      <div><kbd>Ctrl</kbd><kbd>Y</kbd><span>重做</span></div>
+      <div><kbd>Ctrl</kbd><kbd>F</kbd><span>查找</span></div>
+      <div><kbd>Ctrl</kbd><kbd>B</kbd><span>收起侧栏</span></div>
+      <div><kbd>Ctrl</kbd><kbd>[</kbd><span>收起目录</span></div>
+      <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收起仪表</span></div>
+      <div><kbd>F9</kbd><span>专注模式</span></div>
+      <div><kbd>←</kbd><kbd>→</kbd><span>阅读翻章</span></div>
+      <div><kbd>Esc</kbd><span>关闭弹层</span></div>
+    </div>
+    <p class="modalnote">
+      数据位置：主稿 <code>D:\aiwriting</code> · 项目 <code>D:\aiwriting\_projects</code>
+      · 导出 <code>D:\aiwriting\_exports</code> · 备份与设置在程序目录的 <code>data\</code>
+    </p>
+    <div class="modalfoot">
+      <button class="btn accent" id="helpClose">知道了</button>
     </div>
   </div>
 </div>

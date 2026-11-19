@@ -1434,6 +1434,225 @@
     flashStatus("已创建项目：" + name, "ok");
   });
 
+  /* ---------- 通用输入弹层（新建 / 重命名章节） ---------- */
+  function askText(title, value) {
+    return new Promise(function (resolve) {
+      var box = $("#textPrompt");
+      if (!box) { resolve(null); return; }
+      $("#tpTitle").textContent = title;
+      $("#tpInput").value = value || "";
+      box.hidden = false;
+      $("#tpInput").focus();
+      $("#tpInput").select();
+
+      function cleanup() {
+        box.hidden = true;
+        $("#tpOk").removeEventListener("click", onOk);
+        $("#tpCancel").removeEventListener("click", onCancel);
+      }
+      function onOk() {
+        var v = ($("#tpInput").value || "").trim();
+        cleanup();
+        resolve(v || null);
+      }
+      function onCancel() { cleanup(); resolve(null); }
+      $("#tpOk").addEventListener("click", onOk);
+      $("#tpCancel").addEventListener("click", onCancel);
+    });
+  }
+
+  function currentChapterTitles() {
+    var out = [];
+    $$("#serialList .citem").forEach(function (x) {
+      var n = x.querySelector(".cname");
+      out.push(n ? n.textContent : "");
+    });
+    return out;
+  }
+
+  /* ---------- 连载：新建 / 导出整本 ---------- */
+  $("#btnNewChapter").addEventListener("click", function () {
+    if (!serialProject || !serialProject.dir) {
+      flashStatus("先进一个项目", "warn");
+      return;
+    }
+    askText("新章节名称（留空自动编号）", "").then(function (name) {
+      if (name === null) return;
+      window.WSAPI.projectAppend(serialProject.dir, name).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+        renderSerialChapters(r.chapters, r.index);
+        loadSerialChapter();
+        flashStatus("已新建：" + r.title, "ok");
+      }).catch(function (e) {
+        flashStatus("新建失败：" + e.message, "err");
+      });
+    });
+  });
+
+  $("#btnExportChapter").addEventListener("click", function () {
+    if (!serialProject || !serialProject.dir) {
+      flashStatus("先进一个项目", "warn");
+      return;
+    }
+    window.WSAPI.exportBook(serialProject.dir).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
+      flashStatus("已导出整本：" + r.path + " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
+    }).catch(function (e) {
+      flashStatus("导出失败：" + e.message, "err");
+    });
+  });
+
+  /* ---------- 章节右键菜单：重命名 / 删除到回收 / 导出本章 ---------- */
+  var serialCtx = $("#serialCtx");
+  var ctxIndex = 0;
+
+  $("#serialList").addEventListener("contextmenu", function (e) {
+    var item = e.target.closest(".citem");
+    if (!item || !serialProject) return;
+    e.preventDefault();
+    ctxIndex = Number(item.dataset.i || 0);
+    serialCtx.style.left = Math.min(e.clientX, window.innerWidth - 170) + "px";
+    serialCtx.style.top = Math.min(e.clientY, window.innerHeight - 130) + "px";
+    serialCtx.hidden = false;
+  });
+
+  document.addEventListener("click", function () {
+    if (serialCtx) serialCtx.hidden = true;
+  });
+
+  serialCtx.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    var act = b.dataset.act;
+    serialCtx.hidden = true;
+    if (!serialProject || !serialProject.dir) return;
+    var titles = currentChapterTitles();
+
+    if (act === "rename") {
+      askText("重命名章节", titles[ctxIndex] || "").then(function (name) {
+        if (!name) return;
+        window.WSAPI.projectRename(serialProject.dir, ctxIndex, name).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+          renderSerialChapters(r.chapters, serialChapter);
+          flashStatus("已重命名为：" + name, "ok");
+        }).catch(function (err) {
+          flashStatus("重命名失败：" + err.message, "err");
+        });
+      });
+      return;
+    }
+
+    if (act === "delete") {
+      window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+        renderSerialChapters(r.chapters, r.index);
+        loadSerialChapter();
+        flashStatus("已移到项目里的「回收」目录", "ok");
+      }).catch(function (err) {
+        flashStatus("删除失败：" + err.message, "err");
+      });
+      return;
+    }
+
+    if (act === "export") {
+      window.WSAPI.exportBook(serialProject.dir, ctxIndex).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
+        flashStatus("已导出本章：" + r.path, "ok");
+      }).catch(function (err) {
+        flashStatus("导出失败：" + err.message, "err");
+      });
+    }
+  });
+
+  /* ================================================================
+     设置持久化：主题 / 字号 / 行宽 / 阅读底色 / 上次模式与打开的书
+     ================================================================ */
+  var SETTINGS_KEY = "ws.settings";
+
+  function collectSettings() {
+    return {
+      theme: document.body.classList.contains("dark") ? "dark" : "light",
+      fontSize: Number(($("#setFontSize") || {}).value) || 18,
+      lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
+      readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
+      mode: document.body.dataset.mode || "daily",
+      lastBook: (currentBook && currentBook.path) || "",
+      lastProject: (serialProject && serialProject.dir) || "",
+      savedAt: new Date().toISOString()
+    };
+  }
+
+  function applySettings(s) {
+    if (!s || typeof s !== "object") return;
+    if (s.theme === "dark") document.body.classList.add("dark");
+    if (s.theme === "light") document.body.classList.remove("dark");
+
+    if (s.fontSize) {
+      $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });
+      if ($("#setFontSize")) {
+        $("#setFontSize").value = s.fontSize;
+        $("#setFontSizeVal").textContent = s.fontSize;
+      }
+    }
+    if (s.lineWidth) {
+      $$(".editor").forEach(function (e) { e.style.maxWidth = (s.lineWidth * 18) + "px"; });
+      if ($("#setLineWidth")) {
+        $("#setLineWidth").value = s.lineWidth;
+        $("#setLineWidthVal").textContent = s.lineWidth;
+      }
+    }
+    if (s.readBg && $("#readerView")) $("#readerView").dataset.bg = s.readBg;
+    if (s.mode && typeof setMode === "function") setMode(s.mode);
+  }
+
+  function saveSettings() {
+    var s = collectSettings();
+    if (window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.saveSettings(s).catch(function () {});
+    }
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* 忽略 */ }
+  }
+
+  function loadSettings() {
+    function applyLocal() {
+      try { applySettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null")); } catch (e) {}
+    }
+    if (window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.settings().then(function (r) {
+        if (r && r.ok && r.settings && Object.keys(r.settings).length) applySettings(r.settings);
+        else applyLocal();
+      }).catch(applyLocal);
+      return;
+    }
+    applyLocal();
+  }
+
+  var settingsTimer = 0;
+  function scheduleSaveSettings() {
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(saveSettings, 900);
+  }
+  document.addEventListener("click", scheduleSaveSettings, true);
+  document.addEventListener("input", scheduleSaveSettings, true);
+
+  /* ---------- 帮助 / 快捷键 ---------- */
+  $("#btnHelp").addEventListener("click", function () {
+    var box = $("#helpModal");
+    if (!box) return;
+    box.hidden = false;
+    if (window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.health().then(function (h) {
+        if (h && h.doc) $("#helpDoc").textContent = h.doc;
+      }).catch(function () {});
+    }
+  });
+  $("#helpClose").addEventListener("click", function () {
+    $("#helpModal").hidden = true;
+  });
+  $("#helpModal").addEventListener("click", function (e) {
+    if (e.target === $("#helpModal")) $("#helpModal").hidden = true;
+  });
+
   renderSerialLibrary("");
 
   /* ================================================================
@@ -1570,6 +1789,7 @@
         " · " + Math.round(d.size / 1024) + " KB", "ok");
       loadLibrary();               /* 顺带把书库也接上真实数据 */
       loadProjects();              /* 连载项目库同理 */
+      loadSettings();              /* 主题/字号/上次模式 */
     }).catch(function () {
       flashStatus("浏览器模式：未连接本地服务（保存只写浏览器）", "warn");
     });

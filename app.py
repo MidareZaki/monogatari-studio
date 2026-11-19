@@ -40,6 +40,9 @@ ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
 # 项目根（连载）：可用环境变量 WS_PROJECTS 覆盖
 PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
 
+# 导出目录
+EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or r"D:\aiwriting\_exports"
+
 # 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
 CHAPTER_RE = re.compile(
     r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
@@ -267,6 +270,9 @@ class AppHandler(QuietHandler):
         if route == "/api/project":
             self._api_project()
             return
+        if route == "/api/settings":
+            self._api_settings_get()
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -285,6 +291,21 @@ class AppHandler(QuietHandler):
             return
         if route == "/api/project/chapter":
             self._api_project_chapter()
+            return
+        if route == "/api/project/append":
+            self._api_project_append()
+            return
+        if route == "/api/project/rename":
+            self._api_project_rename()
+            return
+        if route == "/api/project/delete":
+            self._api_project_delete()
+            return
+        if route == "/api/export":
+            self._api_export()
+            return
+        if route == "/api/settings":
+            self._api_settings_set()
             return
         self._json({"ok": False, "error": "未知接口"}, 404)
 
@@ -641,6 +662,185 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": True, "chars": chaps[i]["chars"], "time": time.strftime("%H:%M:%S")})
 
+    # ---------- 项目章节增删改 ----------
+    def _project_meta(self, d):
+        pj = os.path.join(d, "project.json") if d else ""
+        if not d or not os.path.isfile(pj):
+            return None, None
+        with open(pj, "r", encoding="utf-8") as f:
+            return json.load(f), pj
+
+    def _save_meta(self, meta, pj):
+        meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        tmp = pj + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, pj)
+
+    def _api_project_append(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        name = (payload.get("name") or "").strip()
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            n = len(chaps) + 1
+            title = name or ("第%d章" % n)
+            fn = "%03d %s.txt" % (n, re.sub(r'[\\/:*?"<>|]+', "_", title))
+            os.makedirs(os.path.join(d, "章节"), exist_ok=True)
+            atomic_write(os.path.join(d, "章节", fn), "", "utf-8-sig", "\r\n")
+            chaps.append({"name": title, "file": fn, "chars": 0})
+            meta["chapters"] = chaps
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "index": len(chaps) - 1, "title": title,
+                    "chapters": [c["name"] for c in chaps]})
+
+    def _api_project_rename(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        name = (payload.get("name") or "").strip()
+        if not name:
+            self._json({"ok": False, "error": "名称不能为空"}, 400)
+            return
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
+            chaps[i]["name"] = name          # 只改显示名，文件名保持不变
+            meta["chapters"] = chaps
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "index": i, "title": name,
+                    "chapters": [c["name"] for c in chaps]})
+
+    def _api_project_delete(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            if not chaps:
+                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                return
+            i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
+            src = os.path.join(d, "章节", chaps[i]["file"])
+            recycle = os.path.join(d, "回收")
+            os.makedirs(recycle, exist_ok=True)
+            if os.path.isfile(src):
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                shutil.move(src, os.path.join(recycle, "%s_%s" % (stamp, chaps[i]["file"])))
+            chaps.pop(i)
+            meta["chapters"] = chaps
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "index": min(i, max(0, len(chaps) - 1)),
+                    "chapters": [c["name"] for c in chaps]})
+
+    # ---------- 导出 ----------
+    def _api_export(self):
+        """把项目（整本或某章）导出成 txt，落在 EXPORTS_ROOT。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        one = payload.get("index")
+        try:
+            meta, _ = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            if not chaps:
+                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                return
+            if one is None:
+                picked = list(enumerate(chaps))
+                suffix = "全书"
+            else:
+                i = max(0, min(int(one), len(chaps) - 1))
+                picked = [(i, chaps[i])]
+                suffix = chaps[i]["name"]
+            parts = []
+            for _, c in picked:
+                fp = os.path.join(d, "章节", c["file"])
+                text = ""
+                if os.path.isfile(fp):
+                    text, _, _ = read_text(fp)
+                if not text.strip():
+                    continue
+                parts.append(c["name"] + "\r\n\r\n" + text.strip())
+            body = "\r\n\r\n\r\n".join(parts)
+            if not body:
+                self._json({"ok": False, "error": "所选章节都是空的"}, 400)
+                return
+            os.makedirs(EXPORTS_ROOT, exist_ok=True)
+            safe = re.sub(r'[\\/:*?"<>|]+', "_", meta.get("title") or "导出")
+            fn = "%s_%s_%s.txt" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"))
+            out = os.path.join(EXPORTS_ROOT, re.sub(r'[\\/:*?"<>|]+', "_", fn))
+            atomic_write(out, body, "utf-8-sig", "\r\n")
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "path": out, "chars": count_chars(body)})
+
+    # ---------- 设置 ----------
+    def _api_settings_get(self):
+        p = os.path.join(app_dir(), "data", "settings.json")
+        data = {}
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+        self._json({"ok": True, "settings": data if isinstance(data, dict) else {}})
+
+    def _api_settings_set(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        settings = payload.get("settings")
+        if not isinstance(settings, dict):
+            self._json({"ok": False, "error": "settings 必须是对象"}, 400)
+            return
+        try:
+            p = os.path.join(app_dir(), "data", "settings.json")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(settings, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, p)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True})
+
 
 # --------------------------------------------------------------------------- #
 # 外壳
@@ -680,6 +880,36 @@ def work_area():
         return 1280, 800
 
 
+def window_state_file():
+    return os.path.join(app_dir(), "data", "window.json")
+
+
+def load_window_state():
+    """上次关闭时的窗口几何（没有就返回空字典）。"""
+    try:
+        with open(window_state_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_window_state(w):
+    try:
+        p = window_state_file()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        data = {
+            "x": int(w.x), "y": int(w.y),
+            "width": int(w.width), "height": int(w.height),
+        }
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
 class Api:
     """暴露给前端的窗口控制（自绘标题栏用）。"""
 
@@ -708,6 +938,7 @@ class Api:
     def close(self):
         w = self._win()
         if w:
+            save_window_state(w)      # 关窗前记住位置与尺寸
             w.destroy()
 
     def pick_file(self):
@@ -765,10 +996,16 @@ def main():
 
     framed = "--framed" in sys.argv          # 调试时用系统边框，便于移动窗口
     sw, sh = work_area()
-    width = min(1560, int(sw * 0.72))
-    height = min(1040, int(sh * 0.80))
-    x = max(0, (sw - width) // 2)
-    y = max(0, (sh - height) // 2)
+    st = load_window_state()
+    width = int(st.get("width") or min(1560, int(sw * 0.72)))
+    height = int(st.get("height") or min(1040, int(sh * 0.80)))
+    x = int(st.get("x", max(0, (sw - width) // 2)))
+    y = int(st.get("y", max(0, (sh - height) // 2)))
+    # 上次的位置可能来自别的显示器：落到屏幕外就回到居中
+    if x < -width + 240 or x > sw - 240:
+        x = max(0, (sw - width) // 2)
+    if y < 0 or y > sh - 160:
+        y = max(0, (sh - height) // 2)
 
     window = webview.create_window(
         "乱崎的无职工作台",

@@ -95,6 +95,51 @@
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ dir: dir, index: index, text: text })
       });
+    },
+
+    projectAppend: function (dir, name) {
+      return req("/api/project/append", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, name: name })
+      });
+    },
+
+    projectRename: function (dir, index, name) {
+      return req("/api/project/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, index: index, name: name })
+      });
+    },
+
+    projectDelete: function (dir, index) {
+      return req("/api/project/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, index: index })
+      });
+    },
+
+    /* 导出：index 省略为整本 */
+    exportBook: function (dir, index) {
+      return req("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, index: index })
+      });
+    },
+
+    settings: function () {
+      return req("/api/settings");
+    },
+
+    saveSettings: function (settings) {
+      return req("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ settings: settings })
+      });
     }
   };
 })();
