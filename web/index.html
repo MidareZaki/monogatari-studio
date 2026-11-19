@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/05-library.css">
 <link rel="stylesheet" href="css/06-music.css">
 <link rel="stylesheet" href="css/07-panels.css">
+<link rel="stylesheet" href="css/08-editor.css">
 </head>
 <body class="dark" data-mode="daily">
 
@@ -123,15 +124,7 @@
           <div class="tab plus">＋</div>
         </div>
         <div class="editorwrap">
-          <div class="editor">
-            <p class="doc-p">第一卷 幼年期 「回溯篇」</p>
-            <p class="doc-p">序章 「在那之后的几十年」</p>
-            <p class="doc-p dim">「就算吃了败仗，人生还是得继续过下去。」</p>
-            <p class="doc-p">眼前是绘画着巨大魔法阵的房间。</p>
-            <p class="doc-p">墙壁上乱七八糟的钉了一大堆绘画着草稿的图纸，地上同样是凌乱一片。</p>
-            <p class="doc-p">我站在那魔法阵的前方，缓缓闭上眼睛。</p>
-            <p class="doc-p dim">……（编辑器区域 · 原型占位，真实版本这里放 CodeMirror）</p>
-          </div>
+          <div class="editor" id="dailyEditor"></div>
         </div>
       </section>
 
@@ -288,12 +281,7 @@
 
           <div class="editcol">
             <div class="editorwrap">
-              <div class="editor">
-                <p class="doc-p">第三卷 · 第七章 启程</p>
-                <p class="doc-p">雨水顺着军旗的边角滴下来，落在泥里没有声音。</p>
-                <p class="doc-p">我站在队伍最后，看着远处那座还没醒来的城。</p>
-                <p class="doc-p dim">……（写作区 · 18pt / 43 字宽 / 光标在这里）</p>
-              </div>
+              <div class="editor" id="serialEditorBody"></div>
             </div>
 
           </div>
@@ -604,6 +592,7 @@
   </div>
 </div>
 
+<script src="vendor/cm6.js"></script>
 <script src="anim.js"></script>
 <script src="app.js"></script>
 </body>

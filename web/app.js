@@ -567,8 +567,28 @@
       : $("#view-daily .editor");
   }
   function editorText() {
+    var v = currentCM();
+    if (v && document.body.dataset.mode !== "read") return v.state.doc.toString();
     var ed = activeEditor();
     return ed ? ed.textContent : "";
+  }
+
+  /* 替换：有 CodeMirror 时走文档事务，阅读模式仍操作 DOM */
+  function replaceInActive(kw, to, all) {
+    var v = currentCM();
+    if (v && document.body.dataset.mode !== "read") {
+      var text = v.state.doc.toString();
+      var next = all ? text.split(kw).join(to) : text.replace(kw, to);
+      if (next !== text) {
+        v.dispatch({ changes: { from: 0, to: text.length, insert: next } });
+      }
+      updateFindCount();
+      return;
+    }
+    var ed = activeEditor();
+    if (!ed) return;
+    ed.innerHTML = all ? ed.innerHTML.split(kw).join(to) : ed.innerHTML.replace(kw, to);
+    updateFindCount();
   }
   function updateFindCount() {
     var kw = $("#fbFind").value.trim();
@@ -592,21 +612,13 @@
   $("#fbPrev").addEventListener("click", function () { updateFindCount(); });
   $("#fbReplaceOne").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
-    var ed = activeEditor();
-    if (!kw || !ed) return;
-    var to = $("#fbReplace").value || "（已替换）";
-    if (ed.innerHTML.indexOf(kw) >= 0) {
-      ed.innerHTML = ed.innerHTML.replace(kw, to);
-      updateFindCount();
-    }
+    if (!kw) return;
+    replaceInActive(kw, $("#fbReplace").value || "（已替换）", false);
   });
   $("#fbReplaceAll").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
-    var ed = activeEditor();
-    if (!kw || !ed) return;
-    var to = $("#fbReplace").value || "（已替换）";
-    ed.innerHTML = ed.innerHTML.split(kw).join(to);
-    updateFindCount();
+    if (!kw) return;
+    replaceInActive(kw, $("#fbReplace").value || "（已替换）", true);
   });
 
   /* ---------- 设置 / 历史抽屉（共用遮罩） ---------- */
@@ -784,15 +796,29 @@
   }
   function saveNow() {
     flashStatus("保存中…", "warn");
-    setTimeout(function () { flashStatus("已保存", "ok"); }, 450);
+    setTimeout(function () {
+      try {
+        if (cmDaily) localStorage.setItem("mn.doc.daily", cmDaily.state.doc.toString());
+        if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
+      } catch (e) { /* 隐私模式等场景静默 */ }
+      flashStatus("已保存", "ok");
+    }, 300);
   }
 
-  /* 撤销 / 重做（日常与连载两套按钮共用） */
+  /* 撤销 / 重做：接到 CodeMirror 的命令上 */
   $$("#btnUndo, .js-undo").forEach(function (b) {
-    b.addEventListener("click", function () { flashStatus("已撤销", "ok"); });
+    b.addEventListener("click", function () {
+      var v = currentCM();
+      if (v && window.CM6) { window.CM6.undo(v); v.focus(); paintWordCount(); }
+      flashStatus("已撤销", "ok");
+    });
   });
   $$("#btnRedo, .js-redo").forEach(function (b) {
-    b.addEventListener("click", function () { flashStatus("已重做", "ok"); });
+    b.addEventListener("click", function () {
+      var v = currentCM();
+      if (v && window.CM6) { window.CM6.redo(v); v.focus(); paintWordCount(); }
+      flashStatus("已重做", "ok");
+    });
   });
   $$("#btnSave, .js-save").forEach(function (b) {
     b.addEventListener("click", saveNow);
@@ -1039,4 +1065,84 @@
   });
 
   renderSerialLibrary("");
+
+  /* ================================================================
+     CodeMirror 6：日常与连载的真实编辑器（M0 技术验证）
+     ================================================================ */
+  var cmDaily = null;
+  var cmSerial = null;
+
+  function currentCM() {
+    return document.body.dataset.mode === "serial" ? cmSerial : cmDaily;
+  }
+
+  function cmCount(view) {
+    if (!view) return 0;
+    return view.state.doc.toString().replace(/\s/g, "").length;
+  }
+
+  function paintWordCount() {
+    var v = currentCM();
+    var st = $("#stLeft");
+    if (st && v) st.textContent = cmCount(v).toLocaleString("zh-CN") + " 字";
+  }
+
+  function makeEditor(hostId, text) {
+    var host = $("#" + hostId);
+    if (!host || !window.CM6) return null;
+    var CM = window.CM6;
+    return new CM.EditorView({
+      doc: text,
+      extensions: [
+        CM.basicSetup,
+        CM.EditorView.lineWrapping,
+        CM.EditorView.updateListener.of(function (u) {
+          if (u.docChanged) paintWordCount();
+        })
+      ],
+      parent: host
+    });
+  }
+
+  var DAILY_TEXT = [
+    "第一卷 幼年期 「回溯篇」",
+    "",
+    "序章 「在那之后的几十年」",
+    "",
+    "「就算吃了败仗，人生还是得继续过下去。」",
+    "",
+    "眼前是绘画着巨大魔法阵的房间。",
+    "",
+    "墙壁上乱七八糟的钉了一大堆绘画着草稿的图纸，地上同样是凌乱一片。",
+    "",
+    "我站在那魔法阵的前方，缓缓闭上眼睛。",
+    "",
+    "……（CodeMirror 6 已接管这里：试试输入、Ctrl+Z、点底部 A 换字号）"
+  ].join("\n");
+
+  var SERIAL_TEXT = [
+    "第三卷 · 第七章 启程",
+    "",
+    "雨水顺着军旗的边角滴下来，落在泥里没有声音。",
+    "",
+    "我站在队伍最后，看着远处那座还没醒来的城。",
+    "",
+    "……（写作区 · CodeMirror 6 · 43 字宽）"
+  ].join("\n");
+
+  function restore(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v == null ? fallback : v;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  cmDaily = makeEditor("dailyEditor", restore("mn.doc.daily", DAILY_TEXT));
+  cmSerial = makeEditor("serialEditorBody", restore("mn.doc.serial", SERIAL_TEXT));
+  paintWordCount();
+
+  /* 调试钩子：压测脚本用它直接操作编辑器（不影响正常使用） */
+  window.__WS_DEBUG__ = { daily: cmDaily, serial: cmSerial, CM6: window.CM6 };
 })();

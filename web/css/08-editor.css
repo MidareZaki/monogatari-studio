@@ -1,0 +1,53 @@
+/* ============================================================================
+   08-editor.css —— CodeMirror 6 接入样式
+   CM 自带一整套 DOM，这里只做三件事：
+     1) 去掉它的“编辑器皮肤”（背景/行号/高亮行），让它落在我们的纸面上
+     2) 继承父级的字号与行高（字号 A 按钮直接改 .editor 的 font-size 即可）
+     3) 光标与选区跟主题色走
+   ============================================================================ */
+
+.editor .cm-editor {
+  background: transparent;
+  font-family: inherit;
+  height: auto;
+}
+.editor .cm-editor.cm-focused { outline: none; }
+
+.editor .cm-scroller {
+  font-family: inherit;
+  line-height: 1.85;
+  overflow: visible;
+}
+.editor .cm-content {
+  padding: 0;
+  font-size: inherit;
+  caret-color: var(--accent);
+}
+.editor .cm-line { padding: 0; }
+
+.editor .cm-cursor { border-left-color: var(--accent); }
+.editor .cm-selectionBackground,
+.editor .cm-focused .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}
+
+/* 不要行号、不要当前行底色 —— 写作界面要干净 */
+.editor .cm-gutters { display: none; }
+.editor .cm-activeLine { background: transparent; }
+.editor .cm-activeLineGutter { background: transparent; }
+
+/* 搜索/替换面板（CM 自带）也跟着主题走 */
+.editor .cm-panels {
+  background: var(--face-3);
+  color: var(--text);
+  border-color: var(--line);
+}
+.editor .cm-panel input,
+.editor .cm-panel button {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+}
