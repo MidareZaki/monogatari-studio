@@ -102,3 +102,43 @@ python -m http.server 8765
 - [ ] 所有可点元素是否都有 hover 反馈
 - [ ] 动画总时长是否都在 300ms 内，打字路径上是否干净
 - [ ] 收起侧栏、切模式、开浮条三条路径是否都「关得快、开得慢」
+
+---
+
+## M0 技术验证结果（2026-11-19，已完成）
+
+| 项 | 结果 |
+| --- | --- |
+| 编辑器 | **CodeMirror 6**，离线打包 `web/vendor/cm6.js`（378 KB，esbuild） |
+| 压测 135 万字 | 批量灌入 35 ms · **单键 12.3 ms** · 滚动 0.3 ms |
+| 压测 1440 万字 | 单键约 130 ms（远超稿件量级，不追求） |
+| 外壳 | pywebview 6.2.1 + WebView2（pythonnet 3.2.1 / clr_loader） |
+| 打包 | PyInstaller onedir → `D:\ai-misc\dist\WritingStudio`（27 MB） |
+| exe 验证 | 双击出窗口，标题「乱崎的无职工作台」，CM 在 WebView2 内渲染正常 |
+
+### 必须遵守的两条约束
+
+1. **程序目录与数据目录都用纯 ASCII 路径**。pywebview 走 pythonnet/.NET，
+   路径含中文会出现 `Failed to resolve Python.Runtime.Loader.Initialize`
+   （MangaNest 就是被这个卡住的）。所以本工程源码目录虽然是
+   `D:\ai-misc\工程-进行中`，运行壳与打包产物要放到 `D:\ai-misc\dist` 这类纯英文路径。
+2. **PyInstaller 的 `--add-data` 要用绝对路径**。它按 spec 文件所在目录解析相对路径，
+   写 `--add-data "web;web"` 会报 `Unable to find ...\build\web`。
+
+### 重新构建
+
+首次准备：`python -m pip install pywebview pyinstaller`、`npm i`
+
+```bat
+:: 1) 前端 bundle（只有改了 src/cm6-entry.js 才需要重跑）
+npx esbuild src/cm6-entry.js --bundle --minify --format=iife --outfile=web/vendor/cm6.js
+
+:: 2) 打包（在 ASCII 目录里执行；把 <SRC> 换成本工程绝对路径）
+python -m PyInstaller --noconfirm --windowed --name WritingStudio ^
+  --add-data "<SRC>\web;web" ^
+  --collect-all webview --collect-all pythonnet --collect-all clr_loader ^
+  --distpath "D:\ai-misc\dist" --workpath "D:\ai-misc\build" --specpath "D:\ai-misc\build" ^
+  "<SRC>\app.py"
+```
+
+产物 `dist\WritingStudio\` 是绿色目录：整个文件夹拷走即可运行。
