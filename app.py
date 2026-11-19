@@ -75,6 +75,10 @@ ALLOW_ROOTS = [
 # 「另存为」写过的文件：用户已经用系统对话框明确选过位置，本次运行内放行后续保存
 EXTRA_ALLOWED = set()
 
+# WS_MAIN_DOC 指定的主稿可能不在上面的白名单里（临时换稿 / 隔离测试），显式放行它
+if os.environ.get("WS_MAIN_DOC"):
+    EXTRA_ALLOWED.add(os.path.normcase(os.path.abspath(MAIN_DOC)))
+
 ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
 
 # 项目根（连载）：可用环境变量 WS_PROJECTS 覆盖
@@ -2083,6 +2087,22 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def window_set_rect(self, x, y, width, height):
+        """一次设置位置与尺寸：拖边缘只调这一个，避免 resize+move 的中间态抖动。"""
+        w = self._win()
+        if not w:
+            return {"ok": False, "error": "窗口不可用"}
+        try:
+            width = max(900, int(width))
+            height = max(600, int(height))
+            x = int(x)
+            y = int(y)
+            w.resize(width, height)
+            w.move(x, y)
+            return {"ok": True, "x": x, "y": y, "width": width, "height": height}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def close(self):
         w = self._win()
         if w:
@@ -2180,6 +2200,90 @@ class Api:
         return True
 
 
+def _strip_caption(window):
+    """去掉系统标题栏但保留可缩放的边框。
+
+    外观仍由页面里的自绘标题栏负责，四周的拖拽缩放交给 Windows 自己处理，
+    这样就不会出现 JS 逐帧改窗口尺寸导致的抖动。
+    """
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.GetForegroundWindow.restype = wintypes.HWND
+
+        native = getattr(window, "native", None)
+        _boot_log("strip_caption: native=%s" % type(native).__name__)
+
+        hwnd = 0
+        # 1) pywebview 的 native 可能是 Form（自带 Handle），也可能只是子控件
+        if native is not None:
+            for probe in (lambda: native.Handle, lambda: native.Parent.Handle):
+                try:
+                    v = int(probe())
+                    if v:
+                        hwnd = v
+                        break
+                except Exception:
+                    continue
+        # 2) 按窗口标题查找
+        if not hwnd:
+            try:
+                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
+            except Exception:
+                hwnd = 0
+        # 3) 兜底：当前前台窗口
+        if not hwnd:
+            try:
+                hwnd = int(user32.GetForegroundWindow() or 0)
+            except Exception:
+                hwnd = 0
+        if not hwnd:
+            _boot_log("strip_caption: 拿不到窗口句柄，保持系统标题栏")
+            return
+
+        user32.GetParent.argtypes = [wintypes.HWND]
+        user32.GetParent.restype = wintypes.HWND
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_uint]
+
+        # 从 WebView 控件往上找到顶层窗口
+        top = hwnd
+        for _ in range(8):
+            parent = user32.GetParent(top)
+            if not parent:
+                break
+            top = parent
+
+        GWL_STYLE = -16
+        WS_CAPTION = 0x00C00000
+        WS_THICKFRAME = 0x00040000
+        WS_MINIMIZEBOX = 0x00020000
+        WS_MAXIMIZEBOX = 0x00010000
+        WS_SYSMENU = 0x00080000
+
+        style = user32.GetWindowLongW(top, GWL_STYLE)
+        style = (style | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU) & ~WS_CAPTION
+        user32.SetWindowLongW(top, GWL_STYLE, style)
+
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_NOZORDER = 0x0004
+        SWP_FRAMECHANGED = 0x0020
+        user32.SetWindowPos(top, 0, 0, 0, 0, 0,
+                            SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED)
+        _boot_log("已去掉系统标题栏，保留可缩放边框")
+    except Exception as exc:
+        _boot_log("strip_caption 失败: %s" % exc)
+
+
 def main():
     global PENDING_OPEN
     _boot_log("main enter, argv=%r" % (sys.argv,))
@@ -2238,7 +2342,7 @@ def main():
         x=x,
         y=y,
         min_size=(980, 640),
-        frameless=not framed,
+        frameless=False,                      # 用系统边框（可缩放），标题栏稍后去掉
         easy_drag=False,                      # 自己实现标题栏拖动，避免干扰正文选择
         background_color="#12161c",
         js_api=Api(),
@@ -2246,7 +2350,7 @@ def main():
     window  # noqa: B018 - 持有引用，防止被回收
 
     try:
-        webview.start(debug=bool(os.environ.get("WS_DEBUG")))
+        webview.start(_strip_caption, (window,), debug=bool(os.environ.get("WS_DEBUG")))
     finally:
         httpd.shutdown()
     return 0
