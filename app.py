@@ -9,6 +9,7 @@
       程序目录必须是纯 ASCII 路径（含中文会导致 CLR 加载失败）。
 """
 import ctypes
+import datetime
 import functools
 import hashlib
 import json
@@ -122,6 +123,64 @@ def book_id(path):
 def count_chars(text):
     """与编辑器一致的口径：去掉空白后的字符数。"""
     return len(re.sub(r"\s", "", text))
+
+
+# --------------------------------------------------------------------------- #
+# 每日字数统计：按文档记基线，只累加净增
+# --------------------------------------------------------------------------- #
+def stats_file():
+    return os.path.join(app_dir(), "data", "stats.json")
+
+
+def load_stats():
+    try:
+        with open(stats_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            data.setdefault("days", {})
+            data.setdefault("baseline", {})
+            return data
+    except Exception:
+        pass
+    return {"days": {}, "baseline": {}}
+
+
+def save_stats(st):
+    p = stats_file()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
+def stats_add(key, chars):
+    """按文档累计当日净增字数（只记增加，删字不倒扣）。"""
+    st = load_stats()
+    base = st["baseline"].get(key)
+    today = time.strftime("%Y-%m-%d")
+    if base is not None and chars > base:
+        day = st["days"].setdefault(today, {"chars": 0})
+        day["chars"] = int(day.get("chars") or 0) + (chars - base)
+    st["baseline"][key] = chars
+    save_stats(st)
+
+
+def compute_stats():
+    st = load_stats()
+    days = st.get("days", {})
+    today = datetime.date.today()
+    today_chars = int((days.get(today.strftime("%Y-%m-%d")) or {}).get("chars", 0))
+    streak = 0
+    d = today
+    while int((days.get(d.strftime("%Y-%m-%d")) or {}).get("chars", 0)) > 0:
+        streak += 1
+        d -= datetime.timedelta(days=1)
+    last7 = []
+    for i in range(6, -1, -1):
+        k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
+        last7.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
+    return {"today": today_chars, "streak": streak, "last7": last7}
 
 
 def path_allowed(path):
@@ -273,6 +332,9 @@ class AppHandler(QuietHandler):
         if route == "/api/settings":
             self._api_settings_get()
             return
+        if route == "/api/stats":
+            self._json({"ok": True, "stats": compute_stats()})
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -365,6 +427,7 @@ class AppHandler(QuietHandler):
                     return
                 make_backup(path)
             atomic_write(path, text, enc, newline)
+            stats_add(path, count_chars(text))
             st = os.stat(path)
             self._json({
                 "ok": True,
@@ -651,6 +714,7 @@ class AppHandler(QuietHandler):
             fp = os.path.join(d, "章节", chaps[i]["file"])
             atomic_write(fp, text, "utf-8-sig", "\r\n")
             chaps[i]["chars"] = count_chars(text)
+            stats_add(d + "#" + str(i), chaps[i]["chars"])
             meta["chapters"] = chaps
             meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
             tmp = pj + ".tmp"
