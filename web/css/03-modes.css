@@ -316,7 +316,7 @@
   box-shadow: 0 10px 24px rgba(0, 0, 0, .30);
   transition: none;
 }
-body.tab-dragging { cursor: grabbing; }
+body.tab-dragging { cursor: grabbing; user-select: none; }
 
 @keyframes tabEnter {
   from { opacity: 0; transform: translateY(6px) scale(.96); }

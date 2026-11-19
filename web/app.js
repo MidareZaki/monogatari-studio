@@ -1141,6 +1141,14 @@
   });
   $("#mpClose").addEventListener("click", closePanel);
 
+  /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算） */
+  document.addEventListener("click", function (e) {
+    if (!panel || panel.hidden) return;
+    var t = e.target;
+    if (t && t.closest && (t.closest("#musicPanel") || t.closest("#musicBlock"))) return;
+    closePanel();
+  });
+
   panel.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-act]");
     if (btn) {
@@ -1328,6 +1336,9 @@
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
     ember: { name: "暖褐", dark: true },
+    violet: { name: "墨紫", dark: true },
+    teal: { name: "深青", dark: true },
+    slate: { name: "石墨", dark: true },
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false }
   };
@@ -1438,7 +1449,7 @@
     window.WSAPI.historyContent(histSel).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "读取失败");
       if (!cmDaily) return;
-      cmDaily.dispatch({ changes: { from: 0, to: cmDaily.state.doc.length, insert: r.text } });
+      setDocText(cmDaily, r.text);
       paintWordCount();
       markDirty();
       flashStatus("已恢复到编辑器 · " + r.chars.toLocaleString("zh-CN") + " 字 · 保存后生效", "ok");
@@ -1767,12 +1778,19 @@
       if (!d || !d.ok) throw new Error((d && d.error) || "打不开");
       if (!cmDaily) return;
       currentDoc = d.path;
-      cmDaily.dispatch({
-        changes: { from: 0, to: cmDaily.state.doc.length, insert: d.text },
-        selection: { anchor: 0 }
+      setDocText(cmDaily, d.text);
+      var name = shortName(d.path);
+      /* 已经打开过的文件就切到那个标签，别重复开 */
+      var exist = null;
+      $$("#view-daily .tab:not(.plus)").forEach(function (x) {
+        if (x.__path && x.__path === d.path) exist = x;
       });
-      var name = d.path.split("\\").pop();
-      addTab(name, undefined, d.path);
+      if (exist) {
+        exist.__doc = d.text;
+        selectTab(exist);
+      } else {
+        addTab(name, undefined, d.path);
+      }
       setSaveState("已打开 " + d.mtime);
       flashStatus("已打开 " + name, "ok");
       updateDailyEmpty();
@@ -1780,6 +1798,18 @@
       flashStatus("打不开：" + e.message, "err");
     });
   }
+
+  /* ---------- 「用写作工作台打开」：启动参数 / 其它实例转交的文件 ---------- */
+  function takeOpenRequest() {
+    if (!window.WSAPI || !window.WSAPI.available) return;
+    window.WSAPI.openFile().then(function (r) {
+      if (!r || !r.ok || !r.path) return;
+      if (current !== "daily") setMode("daily");
+      openDailyFile(r.path);
+      flashStatus("已打开：" + r.path, "ok");
+    }).catch(function () {});
+  }
+  setInterval(takeOpenRequest, 1500);
 
   if ($("#deNew")) {
     $("#deNew").addEventListener("click", function () {
@@ -1840,9 +1870,7 @@
     /* 载入这个标签自己的正文与文件路径 */
     if (cmDaily && t.__doc !== undefined) {
       if (cmDaily.state.doc.toString() !== t.__doc) {
-        cmDaily.dispatch({
-          changes: { from: 0, to: cmDaily.state.doc.length, insert: t.__doc }
-        });
+        setDocText(cmDaily, t.__doc);
         dirty = false;
         clearAutosave();
       }
@@ -1861,7 +1889,9 @@
     }
   }
 
-  /* 标签拖拽：Pointer Events 跟随指针 + FLIP 让位，不用 HTML5 drag-and-drop */
+  /* 标签拖拽：Pointer Events + FLIP。
+     测量一律用 offsetLeft（布局位置，不受 transform 影响），
+     否则动画中的位移会被重复计入，标签会越滑越偏。 */
   var dragTab = null;
 
   function tabList() {
@@ -1874,10 +1904,13 @@
       if (e.target.classList.contains("x")) return;
       if (t.classList.contains("closing")) return;
       dragTab = { el: t, startX: e.clientX, active: false, dx: 0 };
-      try { t.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      /* move/up 挂在 document 上：拖动中 DOM 会重排，元素自身的指针事件不可靠 */
+      document.addEventListener("pointermove", onTabMove);
+      document.addEventListener("pointerup", onTabUp);
+      document.addEventListener("pointercancel", onTabUp);
     });
 
-    t.addEventListener("pointermove", function (e) {
+    function onTabMove(e) {
       if (!dragTab || dragTab.el !== t) return;
       var dx = e.clientX - dragTab.startX;
       if (!dragTab.active) {
@@ -1890,32 +1923,41 @@
       dragTab.dx = dx;
       t.style.transform = "translateX(" + dx + "px)";
 
-      /* 目标位置：指针越过某个标签的中线就插到它前面 */
-      var others = tabList().filter(function (x) { return x !== t; });
+      var tabs = $("#view-daily .tabs");
+      var contRect = tabs.getBoundingClientRect();
+      var pointerX = e.clientX - contRect.left + tabs.scrollLeft;
+
+      /* 目标位置：指针越过某个标签的中线就插到它前面（用布局坐标比较） */
+      var list = tabList();
+      var others = list.filter(function (x) { return x !== t; });
       var idx = others.length;
       for (var i = 0; i < others.length; i++) {
-        var r = others[i].getBoundingClientRect();
-        if (e.clientX < r.left + r.width / 2) { idx = i; break; }
+        if (pointerX < others[i].offsetLeft + others[i].offsetWidth / 2) {
+          idx = i;
+          break;
+        }
       }
-      if (idx === tabList().indexOf(t)) return;
+      if (idx === list.indexOf(t)) return;
 
-      /* FLIP：先记下其它标签的旧位置 */
+      /* FLIP：先记下其它标签的布局位置 */
       var before = others.map(function (x) {
-        return { el: x, left: x.getBoundingClientRect().left };
+        return { el: x, left: x.offsetLeft };
       });
-      var oldVisual = t.getBoundingClientRect().left + dragTab.dx;
+      var visual = t.offsetLeft + dragTab.dx;
 
-      var tabs = $("#view-daily .tabs");
       tabs.insertBefore(t, others[idx] || tabs.querySelector(".tab.plus"));
 
       /* 重排后重算位移，保证被拖的标签视觉上不跳 */
-      dragTab.dx = oldVisual - t.getBoundingClientRect().left;
+      dragTab.dx = visual - t.offsetLeft;
       t.style.transform = "translateX(" + dragTab.dx + "px)";
 
-      /* 其它标签从旧位置滑到新位置 */
+      /* 其它标签从旧布局位置滑到新布局位置 */
       before.forEach(function (b) {
-        var d = b.left - b.el.getBoundingClientRect().left;
-        if (!d) return;
+        var d = b.left - b.el.offsetLeft;
+        if (!d) {
+          b.el.style.transform = "";
+          return;
+        }
         b.el.style.transition = "none";
         b.el.style.transform = "translateX(" + d + "px)";
         requestAnimationFrame(function () {
@@ -1923,9 +1965,12 @@
           b.el.style.transform = "";
         });
       });
-    });
+    }
 
-    function endTabDrag() {
+    function onTabUp() {
+      document.removeEventListener("pointermove", onTabMove);
+      document.removeEventListener("pointerup", onTabUp);
+      document.removeEventListener("pointercancel", onTabUp);
       if (!dragTab || dragTab.el !== t) return;
       var wasActive = dragTab.active;
       dragTab = null;
@@ -1935,11 +1980,12 @@
       /* 松手后平滑落位 */
       t.style.transition = "transform 180ms cubic-bezier(.16,1,.3,1)";
       t.style.transform = "";
-      setTimeout(function () { t.style.transition = ""; }, 200);
+      setTimeout(function () {
+        t.style.transition = "";
+        /* 兜底：动画结束后不允许任何标签残留位移 */
+        tabList().forEach(function (el) { el.style.transform = ""; });
+      }, 200);
     }
-
-    t.addEventListener("pointerup", endTabDrag);
-    t.addEventListener("pointercancel", endTabDrag);
 
     t.addEventListener("click", function (e) {
       if (e.target.classList.contains("x")) {
@@ -2230,7 +2276,7 @@
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
       if (!r || !r.ok || !cmSerial) return;
-      cmSerial.dispatch({ changes: { from: 0, to: cmSerial.state.doc.length, insert: r.text } });
+      setDocText(cmSerial, r.text);
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);
@@ -2361,6 +2407,54 @@
     }
     if ($("#gaugeRemain")) {
       $("#gaugeRemain").textContent = Math.max(0, goal - chars).toLocaleString("zh-CN");
+    }
+    paintSpeed();
+  }
+
+  /* ---------- 打字速度：从本次会话第一次输入开始累计 ---------- */
+  var speedChars = 0;
+  var speedStart = 0;
+
+  function trackTyping(u) {
+    if (loadingDoc) return;          /* 打开文件 / 切章节不算打字 */
+    var add = 0;
+    u.changes.iterChanges(function (fromA, toA, fromB, toB, inserted) {
+      add += inserted.length - (toA - fromA);
+    });
+    if (add <= 0) return;
+    speedChars += add;
+    if (!speedStart) speedStart = Date.now();
+  }
+
+  function paintSpeed() {
+    var el = $("#gaugeSpeed");
+    if (!el) return;
+    if (!speedStart || speedChars <= 0) {
+      el.textContent = "—";
+      return;
+    }
+    var hours = (Date.now() - speedStart) / 3600000;
+    if (hours < 0.0015) {            /* 不满 ~5 秒先别给离谱数字 */
+      el.textContent = "计算中…";
+      return;
+    }
+    el.textContent = Math.round(speedChars / hours).toLocaleString("zh-CN") + " 字/时";
+  }
+  setInterval(paintSpeed, 3000);
+
+  /* 程序性整篇替换（打开文件 / 切标签 / 切章节）不算打字速度 */
+  var loadingDoc = false;
+
+  function setDocText(view, text) {
+    if (!view) return;
+    loadingDoc = true;
+    try {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: text },
+        selection: { anchor: 0 }
+      });
+    } finally {
+      loadingDoc = false;
     }
   }
 
@@ -2530,21 +2624,63 @@
   }
 
   /* ---------- 连载：新建 / 导出整本 ---------- */
-  $("#btnNewChapter").addEventListener("click", function () {
+  /* ---------- 新建：先选「新建卷 / 新建章节」 ---------- */
+  var serialNewMenu = $("#serialNewMenu");
+
+  function closeSerialNewMenu() {
+    if (!serialNewMenu) return;
+    serialNewMenu.classList.remove("open");
+    setTimeout(function () {
+      if (!serialNewMenu.classList.contains("open")) serialNewMenu.hidden = true;
+    }, 140);
+  }
+
+  $("#btnNewChapter").addEventListener("click", function (e) {
+    e.stopPropagation();
     if (!serialProject || !serialProject.dir) {
       flashStatus("先进一个项目", "warn");
       return;
     }
-    askText("新章节名称（留空自动编号）", "").then(function (name) {
+    var r = e.currentTarget.getBoundingClientRect();
+    serialNewMenu.style.left = Math.min(r.left, window.innerWidth - 190) + "px";
+    serialNewMenu.style.top = "auto";
+    serialNewMenu.style.bottom = (window.innerHeight - r.top + 6) + "px";
+    serialNewMenu.hidden = false;
+    requestAnimationFrame(function () { serialNewMenu.classList.add("open"); });
+  });
+
+  document.addEventListener("click", function (e) {
+    if (!serialNewMenu || serialNewMenu.hidden) return;
+    if (e.target.closest && e.target.closest("#serialNewMenu")) return;
+    closeSerialNewMenu();
+  });
+
+  serialNewMenu.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    e.stopPropagation();
+    closeSerialNewMenu();
+    if (!serialProject || !serialProject.dir) return;
+
+    var asVolume = b.dataset.act === "volume";
+    askText(asVolume ? "新卷名称（例如：第七卷 青年期 「xxx篇」）"
+                     : "新章节名称（留空自动编号）", "").then(function (name) {
       if (name === null) return;
-      window.WSAPI.projectAppend(serialProject.dir, name).then(function (r) {
+      if (asVolume && !name) {
+        flashStatus("卷名不能为空", "warn");
+        return;
+      }
+      /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
+      var chapName = asVolume ? "卷首" : name;
+      var volName = asVolume ? name : "";
+      return window.WSAPI.projectAppend(serialProject.dir, chapName, volName).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
-        flashStatus("已新建：" + r.title, "ok");
-      }).catch(function (e) {
-        flashStatus("新建失败：" + e.message, "err");
+        flashStatus((asVolume ? "已新建卷：" : "已新建：") + (asVolume ? volName : r.title), "ok");
       });
+    }).catch(function (e) {
+      flashStatus("新建失败：" + e.message, "err");
     });
   });
 
@@ -2865,7 +3001,7 @@
         CM.basicSetup,
         CM.EditorView.lineWrapping,
         CM.EditorView.updateListener.of(function (u) {
-          if (u.docChanged) { paintWordCount(); markDirty(); }
+          if (u.docChanged) { trackTyping(u); paintWordCount(); markDirty(); }
         })
       ],
       parent: host
@@ -2941,7 +3077,7 @@
   }
 
   function shortName(p) {
-    return p ? p.split("\\").pop() : "";
+    return p ? String(p).split(/[\\/]/).pop() : "";
   }
 
   function bootDoc() {
@@ -2964,7 +3100,7 @@
       if (blank) {
         /* 日常区留空：稿子以连载项目的形式保存 */
         if (cmDaily) {
-          cmDaily.dispatch({ changes: { from: 0, to: cmDaily.state.doc.length, insert: "" } });
+          setDocText(cmDaily, "");
         }
         paintWordCount();
         dirty = false;
@@ -2979,10 +3115,7 @@
       if (!d.ok || !cmDaily) return;
       currentDoc = d.path;
       var view = cmDaily;
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: d.text },
-        selection: { anchor: 0 }
-      });
+      setDocText(view, d.text);
       paintWordCount();
       dirty = false;
       clearAutosave();

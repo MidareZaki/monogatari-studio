@@ -69,6 +69,11 @@
       });
     },
 
+    /* 「打开方式」转交的文件：前端轮询这个接口 */
+    openFile: function () {
+      return req("/api/openfile");
+    },
+
     book: function (path, i) {
       return req("/api/book?path=" + encodeURIComponent(path) + "&i=" + (i || 0));
     },
@@ -132,11 +137,11 @@
       });
     },
 
-    projectAppend: function (dir, name) {
+    projectAppend: function (dir, name, volume) {
       return req("/api/project/append", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ dir: dir, name: name })
+        body: JSON.stringify({ dir: dir, name: name, volume: volume || "" })
       });
     },
 

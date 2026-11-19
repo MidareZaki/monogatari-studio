@@ -278,7 +278,7 @@
               <button class="citem"><span class="no">014</span><span class="ct">第九章 未命名</span><span class="cw">0</span></button>
             </div>
             <div class="sidefoot">
-              <button class="btn ghost" id="btnNewChapter">＋ 新章</button>
+              <button class="btn ghost" id="btnNewChapter">＋ 新建</button>
               <button class="btn ghost" id="btnExportChapter">导出</button>
             </div>
           </aside>
@@ -296,6 +296,7 @@
               <span id="gaugePct">61%</span>
             </div>
             <div class="gline"><span>今日已写</span><b id="gaugeToday">1,820</b></div>
+            <div class="gline"><span>速度</span><b id="gaugeSpeed">—</b></div>
             <div class="gline"><span>本章</span><b id="gaugeChapter">1,820 / 3,000</b></div>
             <div class="gline"><span>还差</span><b id="gaugeRemain">1,180</b></div>
             <div class="spark" id="sparkBars">
@@ -452,6 +453,9 @@
         <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
         <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
         <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
+        <button class="theme-chip" data-theme="violet" title="墨紫"><i style="background:#13101c;border-color:#b48ef7"></i>墨紫</button>
+        <button class="theme-chip" data-theme="teal" title="深青"><i style="background:#0b1618;border-color:#4cc9d4"></i>深青</button>
+        <button class="theme-chip" data-theme="slate" title="石墨"><i style="background:#15181d;border-color:#9fb0c7"></i>石墨</button>
         <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
         <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
       </div>
@@ -631,6 +635,12 @@
   <button data-act="rename">重命名</button>
   <button data-act="delete">删除到回收</button>
   <button data-act="export">导出本章</button>
+</div>
+
+<!-- ============ 新建：章节 / 卷 ============ -->
+<div class="ctxmenu" id="serialNewMenu" hidden>
+  <button data-act="chapter">新建章节</button>
+  <button data-act="volume">新建卷</button>
 </div>
 
 <!-- ============ 帮助 / 快捷键 ============ -->

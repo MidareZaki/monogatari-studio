@@ -149,6 +149,75 @@ body[data-theme="paper"] {
   --shadow-sm: 0 1px 3px rgba(90, 70, 45, .10);
 }
 
+/* 墨紫：深紫底 + 紫罗兰强调 */
+body.dark[data-theme="violet"] {
+  --bg: #13101c;
+  --text: #ece7f7;
+  --sub: #9c93b5;
+  --line: rgba(236, 231, 247, .12);
+  --line-strong: rgba(236, 231, 247, .20);
+  --hover: rgba(236, 231, 247, .07);
+
+  --accent: #b48ef7;
+  --accent-h: #cbb0fa;
+  --accent-soft: rgba(180, 142, 247, .16);
+  --ok: #5fd39a;
+  --warn: #e6b566;
+  --danger: #f27f9a;
+
+  --face: rgba(24, 20, 34, .62);
+  --face-2: rgba(24, 20, 34, .44);
+  --face-3: rgba(34, 28, 46, .90);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .55);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+/* 深青：墨绿青底 + 青色强调 */
+body.dark[data-theme="teal"] {
+  --bg: #0b1618;
+  --text: #e2f1f2;
+  --sub: #86a3a6;
+  --line: rgba(226, 241, 242, .12);
+  --line-strong: rgba(226, 241, 242, .20);
+  --hover: rgba(226, 241, 242, .07);
+
+  --accent: #4cc9d4;
+  --accent-h: #7adbe4;
+  --accent-soft: rgba(76, 201, 212, .16);
+  --ok: #5fd39a;
+  --warn: #e0b060;
+  --danger: #f27a7a;
+
+  --face: rgba(14, 26, 28, .62);
+  --face-2: rgba(14, 26, 28, .44);
+  --face-3: rgba(22, 36, 38, .90);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .55);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+/* 石墨：中性深灰 + 冷灰蓝强调，最克制的一套 */
+body.dark[data-theme="slate"] {
+  --bg: #15181d;
+  --text: #e6eaf0;
+  --sub: #96a0ad;
+  --line: rgba(230, 234, 240, .12);
+  --line-strong: rgba(230, 234, 240, .20);
+  --hover: rgba(230, 234, 240, .07);
+
+  --accent: #9fb0c7;
+  --accent-h: #bcc9da;
+  --accent-soft: rgba(159, 176, 199, .16);
+  --ok: #6fcf97;
+  --warn: #dfb26a;
+  --danger: #ef8080;
+
+  --face: rgba(26, 30, 36, .62);
+  --face-2: rgba(26, 30, 36, .44);
+  --face-3: rgba(36, 41, 48, .90);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .50);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .32);
+}
+
 html, body { height: 100%; }
 
 body {

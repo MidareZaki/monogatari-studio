@@ -23,7 +23,42 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+# --windowed 打包后 sys.stdout / sys.stderr 是 None：任何 print 或未捕获异常的
+# 回显都会直接让进程静默退出。这里兜底到 data/startup.log，既保命也方便排查。
+# 放在 import webview 之前，保证导入阶段崩溃也能留下痕迹。
+def _bind_std_streams():
+    """打包版一律把 stdout/stderr 落到 data/startup.log。
+
+    --windowed 下它们可能是 None 或无效句柄，任何写入都会让进程静默退出。
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        base = os.path.dirname(sys.executable)
+        d = os.path.join(base, "data")
+        os.makedirs(d, exist_ok=True)
+        f = open(os.path.join(d, "startup.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = f
+        sys.stderr = f
+    except Exception:
+        pass
+
+
+_bind_std_streams()
+
 import webview
+
+
+def _boot_log(msg):
+    try:
+        base = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
+                else os.path.dirname(os.path.abspath(__file__)))
+        d = os.path.join(base, "data")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "startup.log"), "a", encoding="utf-8") as f:
+            f.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), msg))
+    except Exception:
+        pass
 
 APP_ID = "Luanqi.WritingStudio"
 MUTEX_NAME = "Local\\LuanqiWritingStudio"
@@ -111,6 +146,57 @@ def covers_dir():
     d = os.path.join(app_dir(), "data", "covers")
     os.makedirs(d, exist_ok=True)
     return d
+
+
+# --------------------------------------------------------------------------- #
+# 「用写作工作台打开 txt」：启动参数接收文件；已有实例时落盘转交
+# --------------------------------------------------------------------------- #
+PENDING_OPEN = ""          # 本次启动带进来的文件，前端第一次轮询时取走
+
+
+def pick_open_arg(argv):
+    """从命令行里挑出要打开的文本文件（跳过 --serve-only 这类开关）。"""
+    for a in argv[1:]:
+        if not a or a.startswith("-"):
+            continue
+        try:
+            if os.path.isfile(a) and os.path.splitext(a)[1].lower() in (".txt", ".md", ".markdown"):
+                return os.path.abspath(a)
+        except Exception:
+            continue
+    return ""
+
+
+def open_request_file():
+    return os.path.join(app_dir(), "data", "open_request.json")
+
+
+def queue_open_request(path):
+    """已有实例在跑时，把「打开这个文件」的请求写到 data/ 供它取走。"""
+    try:
+        p = open_request_file()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"path": path, "ts": time.time()}, f, ensure_ascii=False)
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
+def take_open_request():
+    """取走待处理的打开请求（读后即删）。"""
+    p = open_request_file()
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        os.remove(p)
+        path = (data or {}).get("path") or ""
+        if path and os.path.isfile(path):
+            return path
+    except Exception:
+        pass
+    return ""
 
 
 def load_library():
@@ -597,6 +683,9 @@ class AppHandler(QuietHandler):
         if route == "/api/cover":
             self._api_cover()
             return
+        if route == "/api/openfile":
+            self._api_openfile()
+            return
         if route == "/api/book":
             self._api_book()
             return
@@ -1032,6 +1121,17 @@ class AppHandler(QuietHandler):
             "left": len(lib["books"]),
         })
 
+    def _api_openfile(self):
+        """取走待打开的文本（启动参数或另一个实例转交），前端拿到后切日常打开。"""
+        global PENDING_OPEN
+        path = PENDING_OPEN
+        PENDING_OPEN = ""
+        if not path:
+            path = take_open_request()
+        if path:
+            EXTRA_ALLOWED.add(os.path.normcase(path))
+        self._json({"ok": True, "path": path})
+
     def _api_cover(self):
         """返回书卡封面图片；没有就 404，前端回落到文字封面。"""
         qs = parse_qs(urlparse(self.path).query)
@@ -1264,6 +1364,7 @@ class AppHandler(QuietHandler):
             return
         d = payload.get("dir") or ""
         name = (payload.get("name") or "").strip()
+        volume = (payload.get("volume") or "").strip()
         try:
             meta, pj = self._project_meta(d)
             if meta is None:
@@ -1275,14 +1376,15 @@ class AppHandler(QuietHandler):
             fn = "%03d %s.txt" % (n, re.sub(r'[\\/:*?"<>|]+', "_", title))
             os.makedirs(os.path.join(d, "章节"), exist_ok=True)
             atomic_write(os.path.join(d, "章节", fn), "", "utf-8-sig", "\r\n")
-            chaps.append({"name": title, "file": fn, "chars": 0})
+            chaps.append({"name": title, "volume": volume, "file": fn, "chars": 0})
             meta["chapters"] = chaps
             self._save_meta(meta, pj)
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True, "index": len(chaps) - 1, "title": title,
-                    "chapters": [c["name"] for c in chaps]})
+                    "chapters": [c["name"] for c in chaps],
+                    "volumes": [c.get("volume") or "" for c in chaps]})
 
     def _api_project_rename(self):
         payload, err = self._body()
@@ -1340,7 +1442,8 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True, "index": min(i, max(0, len(chaps) - 1)),
-                    "chapters": [c["name"] for c in chaps]})
+                    "chapters": [c["name"] for c in chaps],
+                    "volumes": [c.get("volume") or "" for c in chaps]})
 
     # ---------- 导出 ----------
     def _api_project_move(self):
@@ -1792,11 +1895,22 @@ class Api:
 
 
 def main():
+    global PENDING_OPEN
+    _boot_log("main enter, argv=%r" % (sys.argv,))
     set_app_id()
     serve_only = "--serve-only" in sys.argv
 
+    # 「打开方式」把 txt 作为参数传进来时，放行该文件并记下待打开
+    open_path = pick_open_arg(sys.argv)
+    if open_path:
+        EXTRA_ALLOWED.add(os.path.normcase(open_path))
+        PENDING_OPEN = open_path
+
     # 只跑 HTTP 服务时不受单实例限制（调试 / 自动化测试用）
     if not serve_only and not single_instance():
+        # 已经有实例在跑：把这次要打开的文件转交给它，自己退出
+        if open_path:
+            queue_open_request(open_path)
         print("乱崎的无职工作台已经在运行了。")
         return 0
 
