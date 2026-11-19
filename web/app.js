@@ -493,6 +493,8 @@
       id: b.id, path: b.path, title: b.title,
       sub: b.exists ? "本地 txt" : "文件已丢失",
       ch: b.chapters, words: fmtWords(b.chars), pct: pct,
+      chars: Number(b.chars) || 0,
+      mtime: Number(b.mtime) || 0,
       c1: c[0], c2: c[1], real: true,
       /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
       cover: b.cover
@@ -594,11 +596,31 @@
     '</button>';
   }
 
+  /* ---------- 书库排序：时间 / 书名 / 字数 ---------- */
+  var SORT_KEY = "ws.libSort";
+  var LIB_SORTS = {
+    "time-desc": function (a, b) { return b.mtime - a.mtime; },
+    "time-asc": function (a, b) { return a.mtime - b.mtime; },
+    "name-asc": function (a, b) { return a.title.localeCompare(b.title, "zh-CN"); },
+    "name-desc": function (a, b) { return b.title.localeCompare(a.title, "zh-CN"); },
+    "chars-desc": function (a, b) { return b.chars - a.chars; },
+    "chars-asc": function (a, b) { return a.chars - b.chars; }
+  };
+  var libSort = "time-desc";
+  try { libSort = localStorage.getItem(SORT_KEY) || "time-desc"; } catch (e) { /* 忽略 */ }
+  if (!LIB_SORTS[libSort]) libSort = "time-desc";
+
+  function sortBooks(list) {
+    var cmp = LIB_SORTS[libSort];
+    return cmp ? list.slice().sort(cmp) : list;
+  }
+
   function renderLibrary(filter) {
     var kw = (filter || "").trim();
     var list = books.filter(function (b) {
       return !kw || b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
     });
+    list = sortBooks(list);
     grid.innerHTML = list.length
       ? list.map(cardHTML).join("")
       : '<div class="libempty">没有匹配的书</div>';
@@ -693,6 +715,16 @@
 
   $("#btnBack").addEventListener("click", backToLibrary);
   $("#libSearch").addEventListener("input", function () { renderLibrary(this.value); });
+
+  var libSortEl = $("#libSort");
+  if (libSortEl) {
+    libSortEl.value = libSort;
+    libSortEl.addEventListener("change", function () {
+      libSort = this.value;
+      try { localStorage.setItem(SORT_KEY, libSort); } catch (e) { /* 忽略 */ }
+      renderLibrary($("#libSearch").value);
+    });
+  }
 
   /* 网格 / 列表视图切换 */
   $$(".vt").forEach(function (b) {

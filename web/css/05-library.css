@@ -39,6 +39,19 @@
 .libsearch::placeholder { color: var(--sub); }
 .libsearch:focus { border-color: var(--accent); background: var(--face-3); }
 
+/* 书库排序下拉 */
+.libsort {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--face-2);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.libsort:focus { border-color: var(--accent); }
+
 .viewtoggle {
   display: flex; gap: 2px;
   padding: 2px;

@@ -139,6 +139,14 @@
             <div class="libtitle">书库 <span class="libcount" id="libCount">4 本</span></div>
             <div class="libtools">
               <input class="libsearch" id="libSearch" placeholder="搜索书名 / 章节…" aria-label="搜索书库">
+              <select class="libsort" id="libSort" aria-label="书库排序" title="排序方式">
+                <option value="time-desc">最近修改</option>
+                <option value="time-asc">最早修改</option>
+                <option value="name-asc">书名 升序</option>
+                <option value="name-desc">书名 降序</option>
+                <option value="chars-desc">字数 多→少</option>
+                <option value="chars-asc">字数 少→多</option>
+              </select>
               <button class="btn ghost" id="btnBatchLib" title="多选书目">批量</button>
               <button class="btn ghost" id="btnImport">＋ 导入 txt</button>
               <div class="viewtoggle" role="group" aria-label="视图">

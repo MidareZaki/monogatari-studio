@@ -990,6 +990,7 @@ class AppHandler(QuietHandler):
                 "chapters": b.get("chapters", 0),
                 "chars": b.get("chars", 0),
                 "exists": os.path.isfile(p),
+                "mtime": int(os.path.getmtime(p)) if os.path.isfile(p) else 0,
                 "cover": b.get("cover") or "",
                 "progress": b.get("progress") or {"chap": 0, "ratio": 0},
                 "bookmarks": b.get("bookmarks") or [],
