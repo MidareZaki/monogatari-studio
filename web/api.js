@@ -253,6 +253,19 @@
       return req("/api/music/state");
     },
 
+    /* 音乐播放偏好（上次听到哪首 / 模式 / 音量 / 位置），后端独立存一份 */
+    musicPrefs: function () {
+      return req("/api/music/prefs");
+    },
+
+    saveMusicPrefs: function (prefs) {
+      return req("/api/music/prefs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ prefs: prefs })
+      });
+    },
+
     openFolder: function () {
       return req("/api/openfolder", {
         method: "POST",

@@ -820,6 +820,9 @@ class AppHandler(QuietHandler):
             self._json({"ok": True, "dir": d, "items": items,
                         "state": music_state()})
             return
+        if route == "/api/music/prefs":
+            self._api_music_prefs_get()
+            return
         if route == "/api/music/state":
             self._json({"ok": True, "state": music_state()})
             return
@@ -889,6 +892,9 @@ class AppHandler(QuietHandler):
             return
         if route == "/api/settings":
             self._api_settings_set()
+            return
+        if route == "/api/music/prefs":
+            self._api_music_prefs_set()
             return
         if route == "/api/music":
             self._api_music()
@@ -2050,6 +2056,42 @@ class AppHandler(QuietHandler):
         except Exception:
             pass                                  # 客户端断开是常态，不吵
 
+    def _api_music_prefs_get(self):
+        """音乐播放偏好（上次听到哪首 / 模式 / 音量 / 位置）。
+
+        独立存 data/music_prefs.json：不依赖 WebView2 的 localStorage
+        （private_mode 或换机器都不会丢），也方便排查。
+        """
+        p = os.path.join(app_dir(), "data", "music_prefs.json")
+        data = {}
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+        self._json({"ok": True, "prefs": data if isinstance(data, dict) else {}})
+
+    def _api_music_prefs_set(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        prefs = payload.get("prefs")
+        if not isinstance(prefs, dict):
+            self._json({"ok": False, "error": "prefs 必须是对象"}, 400)
+            return
+        try:
+            p = os.path.join(app_dir(), "data", "music_prefs.json")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(prefs, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, p)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "prefs": prefs})
+
     def _api_music(self):
         payload, err = self._body()
         if err:
@@ -2542,7 +2584,18 @@ def main():
     window  # noqa: B018 - 持有引用，防止被回收
 
     try:
-        webview.start(debug=bool(os.environ.get("WS_DEBUG")))
+        # private_mode 默认 True 会让 localStorage 每次启动都清空（音乐状态、滑块值全丢），
+        # 这里改成持久化，并把 WebView2 的存储目录放进 data/，保持绿色目录自包含。
+        storage = os.path.join(app_dir(), "data", "webview")
+        try:
+            os.makedirs(storage, exist_ok=True)
+        except Exception:
+            storage = None
+        webview.start(
+            debug=bool(os.environ.get("WS_DEBUG")),
+            private_mode=False,
+            storage_path=storage,
+        )
     finally:
         httpd.shutdown()
     return 0

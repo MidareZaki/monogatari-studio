@@ -69,16 +69,22 @@
   /* ---------------- 记住上次听到哪一首、用什么循环模式、多大音量 ----------------
      只存在 localStorage（纯界面偏好），不占用 settings.json。 */
   var MUSIC_STATE_KEY = "ws.musicState";
+  var lastPath = "";       /* 上次听的曲目路径 */
+  var resumeAt = 0;        /* 上次听到第几秒，下次播放接着放 */
 
   function saveMusicState() {
     var t = tracks[trackIdx];
-    try {
-      lsSet(MUSIC_STATE_KEY, JSON.stringify({
-        path: t ? t.path : "",
-        mode: modeIdx,
-        volume: volume
-      }));
-    } catch (e) { /* 忽略 */ }
+    var state = {
+      path: t ? t.path : "",
+      mode: modeIdx,
+      volume: volume,
+      position: Math.max(0, Math.round(curSec() || 0))
+    };
+    try { lsSet(MUSIC_STATE_KEY, JSON.stringify(state)); } catch (e) { /* 忽略 */ }
+    /* 同时写后端一份：WebView2 的 localStorage 不一定保得住（private_mode / 换机器） */
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.saveMusicPrefs) {
+      window.WSAPI.saveMusicPrefs(state).catch(function () {});
+    }
   }
 
   function loadMusicState() {
@@ -92,20 +98,32 @@
     }
   }
 
-  /* 启动先恢复「模式 / 音量」，曲目要等歌单拉回来才能定位 */
-  (function restoreMusicPrefs() {
-    var s = loadMusicState();
-    if (!s) return;
+  function applyMusicState(s) {
+    if (!s || typeof s !== "object") return;
     if (typeof s.mode === "number" && s.mode >= 0 && s.mode < modes.length) {
       modeIdx = s.mode;
     }
     if (typeof s.volume === "number" && isFinite(s.volume)) {
       volume = Math.max(0, Math.min(100, Math.round(s.volume)));
     }
+    if (typeof s.position === "number" && isFinite(s.position)) {
+      resumeAt = Math.max(0, s.position);
+    }
+    if (s.path) lastPath = s.path;
     var vEl = document.querySelector("#mpVol");
     if (vEl) vEl.value = volume;
     var nEl = document.querySelector("#mpVolNum");
     if (nEl) nEl.textContent = volume;
+  }
+
+  /* 启动恢复：先用 localStorage（同步、立刻生效），后端那份到了再覆盖（更可靠） */
+  (function restoreMusicPrefs() {
+    applyMusicState(loadMusicState());
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.musicPrefs) {
+      window.WSAPI.musicPrefs().then(function (r) {
+        if (r && r.ok && r.prefs && r.prefs.path) applyMusicState(r.prefs);
+      }).catch(function () {});
+    }
   })();
 
   /* 有 /api/music 时接管成真实播放；没有就保持演示 */
@@ -132,12 +150,7 @@
         if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
         return;
       }
-      var oldPath = (tracks[trackIdx] || {}).path;
-      /* 新开一轮（内存里还没选过曲）时，接着上次听的那一首 */
-      if (!oldPath) {
-        var saved = loadMusicState();
-        if (saved && saved.path) oldPath = saved.path;
-      }
+      var oldPath = (tracks[trackIdx] || {}).path || lastPath;
       tracks = musicFiles.map(function (f) {
         return { name: f.name, artist: "本地", sec: 0, path: f.path };
       });
@@ -391,6 +404,14 @@
         var a = ensureAudio();
         a.volume = volume / 100;
         a.src = "/api/audio?path=" + encodeURIComponent(t.path);
+        /* flac/ogg 也要能接着上次的位置放 */
+        a.addEventListener("loadedmetadata", function once() {
+          a.removeEventListener("loadedmetadata", once);
+          if (resumeAt > 0) {
+            try { a.currentTime = resumeAt; } catch (e) { /* 忽略 */ }
+            resumeAt = 0;
+          }
+        });
         a.play().then(function () {
           playing = true;
           renderMusic();
@@ -407,6 +428,11 @@
         if (r && r.ok) {
           playing = true;
           startMusicPoll();
+          /* 上次听到一半的，接着放 */
+          if (resumeAt > 0) {
+            musicAction({ action: "seek", position: Math.round(resumeAt * 1000) });
+            resumeAt = 0;
+          }
         } else if (r && r.error) {
           flashStatus(r.error, "err");
         }
@@ -461,9 +487,15 @@
     if (btn) {
       var act = btn.dataset.act;
       if (act === "play") setPlaying(!playing);
-      else if (act === "next") playIdx(trackIdx + 1);
-      else if (act === "prev") playIdx(trackIdx - 1);
-      else if (act === "mode") cycleMode();
+      else if (act === "next") {
+        /* 随机模式下「下一首」也要走洗牌袋，否则看起来永远按顺序 */
+        if (modeIdx === 2 && tracks.length > 1) playIdx(nextShuffleIndex());
+        else if (modeIdx === 1) playIdx(trackIdx);
+        else playIdx(trackIdx + 1);
+      } else if (act === "prev") {
+        if (modeIdx === 2 && tracks.length > 1) playIdx(rnd(tracks.length));
+        else playIdx(trackIdx - 1);
+      } else if (act === "mode") cycleMode();
       return;
     }
     var item = e.target.closest(".mp-item");
