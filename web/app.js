@@ -1005,6 +1005,27 @@
     return window.WSAPI.musicControl(body);
   }
 
+  /* 每秒轮询只刷新「状态 + 进度 + 当前项高亮」，不重建歌单。
+     歌单可能有上千首，逐秒重建 innerHTML 会持续吃 CPU 和内存。 */
+  function paintMusicProgress() {
+    var t = tracks[trackIdx];
+    if (!t) return;
+    $("#mpPlay").textContent = playing ? "" : "▶";
+    $("#mpPlay").dataset.playing = playing ? "1" : "0";
+    $("#mpCur").textContent = fmt(curSec());
+    $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
+    $("#mpDur").textContent = fmt(t.sec);
+    $("#mpSub").textContent = t.artist + " · " + fmt(t.sec);
+    $("#mpTitle").textContent = t.name;
+    $("#musicTitle").textContent = "♪ " + t.name;
+    $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
+    $$("#mpList .mp-item").forEach(function (el, i) {
+      el.classList.toggle("on", i === trackIdx);
+      var idxEl = el.querySelector(".mp-idx");
+      if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
+    });
+  }
+
   function startMusicPoll() {
     if (musicPoll) return;
     musicPoll = setInterval(function () {
@@ -1027,7 +1048,7 @@
           }
           return;
         }
-        renderMusic();
+        paintMusicProgress();
       }).catch(function () {});
     }, 1000);
   }
@@ -2613,6 +2634,8 @@
     } finally {
       loadingDoc = false;
     }
+    /* 整篇替换后直接以新文本为准，别沿用增量结果 */
+    wordCounts.set(view, nonWsLen(text));
   }
 
   /* 每日统计：侧栏「今日」卡 + 仪表「今日已写」+ 近 7 天柱状图 */
@@ -3139,15 +3162,44 @@
     return document.body.dataset.mode === "serial" ? cmSerial : cmDaily;
   }
 
+  /* 字数统计：缓存 + 增量。主稿有 2.9 MB，每次按键都对全文 toString()+正则
+     会产生数 MB 临时字符串，是输入卡顿和渲染进程内存膨胀的主因。 */
+  var wordCounts = new WeakMap();
+
+  function nonWsLen(s) {
+    return String(s || "").replace(/\s/g, "").length;
+  }
+
   function cmCount(view) {
     if (!view) return 0;
-    return view.state.doc.toString().replace(/\s/g, "").length;
+    return nonWsLen(view.state.doc.toString());
+  }
+
+  function wordCountOf(view) {
+    if (!view) return 0;
+    var n = wordCounts.get(view);
+    if (n == null) {
+      n = cmCount(view);
+      wordCounts.set(view, n);
+    }
+    return n;
+  }
+
+  function applyWordDelta(u) {
+    var view = u.view;
+    if (!view || !u.docChanged) return;
+    var delta = 0;
+    u.changes.iterChanges(function (fromA, toA, fromB, toB, inserted) {
+      delta += nonWsLen(inserted.toString());
+      if (toA > fromA) delta -= nonWsLen(u.startState.sliceDoc(fromA, toA));
+    });
+    wordCounts.set(view, Math.max(0, wordCountOf(view) + delta));
   }
 
   function paintWordCount() {
     var v = currentCM();
     var st = $("#stLeft");
-    if (st && v) st.textContent = cmCount(v).toLocaleString("zh-CN") + " 字";
+    if (st && v) st.textContent = wordCountOf(v).toLocaleString("zh-CN") + " 字";
   }
 
   function makeEditor(hostId, text) {
@@ -3160,7 +3212,12 @@
         CM.basicSetup,
         CM.EditorView.lineWrapping,
         CM.EditorView.updateListener.of(function (u) {
-          if (u.docChanged) { trackTyping(u); paintWordCount(); markDirty(); }
+          if (u.docChanged) {
+            applyWordDelta(u);
+            trackTyping(u);
+            paintWordCount();
+            markDirty();
+          }
         })
       ],
       parent: host
