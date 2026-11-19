@@ -54,6 +54,20 @@ CHAPTER_RE = re.compile(
     re.M,
 )
 
+# 卷标题（项目导入时先按卷切，再在卷内按章切）
+VOLUME_RE = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]{0,40})[ \t]*$",
+    re.M,
+)
+
+# 卷内分章：不含「卷」，避免把卷标题又当成一章
+CHAPTER_RE_NOVOL = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}"
+    r"|间章[^\n]{0,40})[ \t]*$",
+    re.M,
+)
+
 
 # --------------------------------------------------------------------------- #
 # 文件工具
@@ -105,9 +119,9 @@ def save_library(lib):
     os.replace(tmp, p)
 
 
-def split_chapters(text):
+def split_chapters(text, rx=None):
     """按章节标题切分；没有标题就当成一整章。"""
-    marks = list(CHAPTER_RE.finditer(text))
+    marks = list((rx or CHAPTER_RE).finditer(text))
     if not marks:
         return [{"title": "全文", "start": 0, "end": len(text)}]
     out = []
@@ -117,6 +131,47 @@ def split_chapters(text):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         out.append({"title": m.group(1).strip(), "start": m.start(), "end": end})
     return out
+
+
+def split_volumes(text):
+    """按「第X卷」切分；没有卷标题就整篇算一个无卷区。"""
+    marks = list(VOLUME_RE.finditer(text))
+    if not marks:
+        return [{"volume": "", "start": 0, "end": len(text)}]
+    out = []
+    if marks[0].start() > 0 and text[:marks[0].start()].strip():
+        out.append({"volume": "", "start": 0, "end": marks[0].start()})
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        out.append({"volume": m.group(1).strip(), "start": m.start(), "end": end})
+    return out
+
+
+CHAPTER_IN_LINE = re.compile(
+    r"(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}|间章[^\n]{0,40})"
+)
+
+
+def split_title_vol(title):
+    """把「第一卷 幼年期 序章 在那之后」拆成 (卷名, 章名)。
+
+    原稿常常把卷名和章名写在同一行，这里按章标记切一刀：
+    前半是卷名，后半是章名；只有卷名时章名为空（表示卷首）。
+    """
+    t = (title or "").strip()
+    if not t:
+        return "", ""
+    m = re.match(
+        r"^(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]*?)"
+        r"(?=[ \t]*(?:第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回]|序章|楔子|尾声|后记|间章))",
+        t,
+    )
+    if m:
+        return m.group(1).strip(), t[m.end():].strip()
+    if re.match(r"^第[0-9零一二三四五六七八九十百千万两]{1,9}卷", t):
+        return t, ""
+    return "", t
 
 
 def book_id(path):
@@ -782,6 +837,7 @@ class AppHandler(QuietHandler):
             "ok": True, "dir": d, "project": meta, "index": i,
             "title": title, "text": text,
             "chapters": [c["name"] for c in chaps],
+            "volumes": [c.get("volume") or "" for c in chaps],
         })
 
     def _api_project_chapter(self):
@@ -965,7 +1021,7 @@ class AppHandler(QuietHandler):
             os.path.splitext(os.path.basename(path))[0]
         try:
             text, _enc, _nl = read_text(path)
-            chaps = split_chapters(text)
+            chaps_raw = split_chapters(text)          # 含「第X卷」标题
             safe = re.sub(r'[\\/:*?"<>|\s]+', "_", title)[:40] or "导入项目"
             d = os.path.join(PROJECTS_ROOT, safe)
             n = 2
@@ -974,13 +1030,30 @@ class AppHandler(QuietHandler):
                 n += 1
             os.makedirs(os.path.join(d, "章节"), exist_ok=True)
             meta_chaps = []
-            for i, c in enumerate(chaps, 1):
+            idx = 0
+            cur_vol = ""
+            for c in chaps_raw:
                 body = text[c["start"]:c["end"]].strip()
-                name = c["title"] or ("第%d章" % i)
-                fn = "%03d %s.txt" % (i, re.sub(r'[\\/:*?"<>|]+', "_", name)[:60])
+                vol, name = split_title_vol(c["title"])
+                if vol:
+                    cur_vol = vol
+                if not name:
+                    # 纯卷标题行：去掉标题行后剩下的当「卷首」
+                    lines = body.splitlines()
+                    if lines and lines[0].strip() == c["title"]:
+                        body = "\n".join(lines[1:]).strip()
+                    if not body:
+                        continue
+                    name = "卷首"
+                if not body:
+                    continue
+                idx += 1
+                base = (cur_vol[:8] + " " + name) if cur_vol else name
+                fn = "%03d %s.txt" % (idx, re.sub(r'[\\/:*?"<>|]+', "_", base)[:60])
                 atomic_write(os.path.join(d, "章节", fn), body + "\r\n", "utf-8-sig", "\r\n")
                 meta_chaps.append({
                     "name": name,
+                    "volume": cur_vol,
                     "file": fn,
                     "chars": count_chars(body),
                 })

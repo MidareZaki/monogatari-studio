@@ -74,14 +74,8 @@
   }
   $("#railfold").addEventListener("click", toggleRail);
 
-  /* ---------------------------------------------------------- 文件组 */
-  var filesOpen = true;
-  $("#btnFiles").classList.add("on");
-  $("#btnFiles").addEventListener("click", function () {
-    filesOpen = !filesOpen;
-    this.classList.toggle("on", filesOpen);
-    ANIM.collapse($("#files"), filesOpen, filesOpen ? 180 : 120);
-  });
+  /* ---------------------------------------------------------- 参考书入口 */
+  /* 侧栏只保留一条参考书，文件组折叠按钮已移除 */
 
   /* ---------------------------------------------------------- 浮条 */
   var dock = $("#dock");
@@ -1414,22 +1408,75 @@
   }
 
   /* 用真实章节目录重建左侧章节列表 */
-  function renderSerialChapters(titles, cur) {
+  function renderSerialChapters(titles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
     serialChapter = cur || 0;
-    box.innerHTML = titles.map(function (t, i) {
-      return '<button class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '">' +
+    volumes = volumes || [];
+
+    var html = "";
+    var lastVol = null;
+    titles.forEach(function (t, i) {
+      var v = volumes[i] || "";
+      if (v !== lastVol) {
+        html += '<div class="vol">' + (v ? esc(v) : "未分卷") + "</div>";
+        lastVol = v;
+      }
+      html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '">' +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
         '<span class="cname">' + esc(t) + '</span>' +
-        '<span class="cword">—</span></button>';
-    }).join("");
+        '<span class="cops">' +
+          '<button data-op="up" title="上移">↑</button>' +
+          '<button data-op="down" title="下移">↓</button>' +
+          '<button data-op="del" title="删除到回收">✕</button>' +
+        '</span></div>';
+    });
+    box.innerHTML = html;
+
     $$(".citem", box).forEach(function (el) {
-      el.addEventListener("click", function () {
+      el.addEventListener("click", function (e) {
+        var op = e.target.closest("[data-op]");
+        if (op) {
+          e.stopPropagation();
+          var idx = Number(el.dataset.i);
+          if (op.dataset.op === "del") doDeleteChapter(idx);
+          else doMoveChapter(idx, op.dataset.op === "up" ? -1 : 1);
+          return;
+        }
         serialChapter = Number(el.dataset.i);
         $$(".citem", box).forEach(function (x) { x.classList.toggle("on", x === el); });
         loadSerialChapter();
       });
+    });
+  }
+
+  /* 章节操作后统一重新拉一次目录（带卷信息） */
+  function reloadSerialChapters(index) {
+    if (!serialProject || !serialProject.dir) return;
+    window.WSAPI.project(serialProject.dir, index || 0).then(function (r) {
+      if (!r || !r.ok) return;
+      renderSerialChapters(r.chapters, r.index, r.volumes || []);
+      loadSerialChapter();
+    }).catch(function () {});
+  }
+
+  function doMoveChapter(index, delta) {
+    window.WSAPI.projectMove(serialProject.dir, index, delta).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
+      reloadSerialChapters(index + delta);
+      flashStatus(delta < 0 ? "已上移" : "已下移", "ok");
+    }).catch(function (e) {
+      flashStatus("移动失败：" + e.message, "err");
+    });
+  }
+
+  function doDeleteChapter(index) {
+    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+      reloadSerialChapters(Math.max(0, index - 1));
+      flashStatus("已移到项目里的「回收」目录", "ok");
+    }).catch(function (e) {
+      flashStatus("删除失败：" + e.message, "err");
     });
   }
 
@@ -1495,7 +1542,7 @@
         }
         serialProject = p;
         serialProject.goal = (r.project && r.project.goal) || 3000;
-        renderSerialChapters(r.chapters, r.index);
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         showSerialEditor(p);
       }).catch(function (e) {
@@ -1511,7 +1558,7 @@
       var t = el.querySelector(".ct");
       demoTitles.push(t ? t.textContent : "");
     });
-    if (demoTitles.length) renderSerialChapters(demoTitles, 0);
+    if (demoTitles.length) renderSerialChapters(demoTitles, 0, []);
     showSerialEditor(p);
   }
 
@@ -1725,7 +1772,7 @@
       if (name === null) return;
       window.WSAPI.projectAppend(serialProject.dir, name).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
-        renderSerialChapters(r.chapters, r.index);
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         flashStatus("已新建：" + r.title, "ok");
       }).catch(function (e) {
@@ -1776,7 +1823,7 @@
     if (act === "up" || act === "down") {
       window.WSAPI.projectMove(serialProject.dir, ctxIndex, act === "up" ? -1 : 1).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
-        renderSerialChapters(r.chapters, r.index);
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         flashStatus(act === "up" ? "已上移" : "已下移", "ok");
       }).catch(function (err) {
@@ -1790,7 +1837,7 @@
         if (!name) return;
         window.WSAPI.projectRename(serialProject.dir, ctxIndex, name).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
-          renderSerialChapters(r.chapters, serialChapter);
+          renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
           flashStatus("已重命名为：" + name, "ok");
         }).catch(function (err) {
           flashStatus("重命名失败：" + err.message, "err");
@@ -1802,7 +1849,7 @@
     if (act === "delete") {
       window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
-        renderSerialChapters(r.chapters, r.index);
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         flashStatus("已移到项目里的「回收」目录", "ok");
       }).catch(function (err) {
