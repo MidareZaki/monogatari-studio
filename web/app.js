@@ -31,6 +31,7 @@
     current = name;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
     if (typeof closePanel === "function") closePanel();   /* 切页时收起音乐面板，播放不中断 */
+    if (typeof closeFind === "function") closeFind();     /* 查找栏不跨模式残留 */
     ANIM.switchView(from, views[name]);
 
     $$(".modeitem").forEach(function (b) {
@@ -224,6 +225,25 @@
   });
 
   /* ---------------------------------------------------------- 快捷键 */
+  /* 全局 Esc：先关查找栏，再关弹层与抽屉 */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var handled = false;
+    ["#helpModal", "#textPrompt", "#projectDialog", "#importModal"].forEach(function (sel) {
+      var el = $(sel);
+      if (el && !el.hidden) { el.hidden = true; handled = true; }
+    });
+    if (findbar && !findbar.hidden) {
+      closeFind();
+      handled = true;
+    }
+    ["#settingsDrawer", "#historyDrawer"].forEach(function (sel) {
+      var el = $(sel);
+      if (el && !el.hidden) { closeSideDrawer(); handled = true; }
+    });
+    if (handled) e.preventDefault();
+  });
+
   document.addEventListener("keydown", function (e) {
     var k = (e.key || "").toLowerCase();
 
@@ -825,6 +845,24 @@
     });
   });
 
+  /* 设置：自动保存间隔 */
+  $$("#segAutoSave .seg-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#segAutoSave .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
+      AUTOSAVE_MS = Number(b.dataset.ms) || 30000;
+      flashStatus("自动保存间隔 " + (AUTOSAVE_MS / 1000) + " 秒", "ok");
+    });
+  });
+
+  /* 设置：启动行为 */
+  $$("#segBoot .seg-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#segBoot .seg-btn").forEach(function (x) { x.classList.toggle("on", x === b); });
+      bootMode = b.dataset.boot || "restore";
+      flashStatus(bootMode === "restore" ? "启动时恢复上次内容" : "启动时打开空白", "ok");
+    });
+  });
+
   /* 设置：字号 / 行宽（直接作用到日常与连载的正文区） */
   $("#setFontSize").addEventListener("input", function () {
     var v = this.value;
@@ -1171,7 +1209,16 @@
 
   function bindTab(t) {
     t.addEventListener("click", function (e) {
-      if (e.target.classList.contains("x")) { t.remove(); return; }
+      if (e.target.classList.contains("x")) {
+        var wasOn = t.classList.contains("on");
+        t.remove();
+        var rest = $$("#view-daily .tab:not(.plus)");
+        if (wasOn) {
+          if (rest.length) selectTab(rest[rest.length - 1]);
+          else $("#wintitle").textContent = titles.daily;
+        }
+        return;
+      }
       selectTab(t);
     });
   }
@@ -1304,6 +1351,7 @@
       setSaveState("已打开 " + r.title);
       $("#wbTitle").textContent = serialProject.title + " · " + r.title;
       $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + r.title;
+      paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
     }).catch(function () {});
   }
@@ -1354,6 +1402,7 @@
           return;
         }
         serialProject = p;
+        serialProject.goal = (r.project && r.project.goal) || 3000;
         renderSerialChapters(r.chapters, r.index);
         loadSerialChapter();
         showSerialEditor(p);
@@ -1364,13 +1413,47 @@
     }
 
     serialProject = p;
+    /* 演示项目也按标题重建章节列表，保证点击有选中态 */
+    var demoTitles = [];
+    $$("#serialList .citem").forEach(function (el) {
+      var t = el.querySelector(".ct");
+      demoTitles.push(t ? t.textContent : "");
+    });
+    if (demoTitles.length) renderSerialChapters(demoTitles, 0);
     showSerialEditor(p);
+  }
+
+  /* 左栏书名 / 统计 / 进度条跟着当前项目走 */
+  function paintSerialSide(p) {
+    var pct = p.ch ? Math.round((p.done / p.ch) * 100) : 0;
+    if ($("#serialBookTitle")) $("#serialBookTitle").textContent = p.title;
+    if ($("#serialBookSub")) $("#serialBookSub").textContent = p.ch + " 章 · " + p.words + " 字";
+    if ($("#serialBarFill")) $("#serialBarFill").style.width = pct + "%";
+    if ($("#serialBarText")) $("#serialBarText").textContent = p.done + " / " + p.ch;
+  }
+
+  /* 仪表按当前章节字数实时算，不再用写死的演示数 */
+  function paintSerialGauge(chars) {
+    var goal = (serialProject && serialProject.goal) || 3000;
+    var pct = goal ? Math.min(100, Math.round((chars / goal) * 100)) : 0;
+    var bar = $("#gaugeBar");
+    if (bar) bar.style.strokeDashoffset = String(Math.round(113 - (113 * pct) / 100));
+    if ($("#gaugePct")) $("#gaugePct").textContent = pct + "%";
+    if ($("#gaugeToday")) $("#gaugeToday").textContent = chars.toLocaleString("zh-CN");
+    if ($("#gaugeChapter")) {
+      $("#gaugeChapter").textContent =
+        chars.toLocaleString("zh-CN") + " / " + goal.toLocaleString("zh-CN");
+    }
+    if ($("#gaugeRemain")) {
+      $("#gaugeRemain").textContent = Math.max(0, goal - chars).toLocaleString("zh-CN");
+    }
   }
 
   function showSerialEditor(p) {
     $("#wbTitle").textContent = p.title;
     $("#wbMeta").textContent =
-      "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字 · 今日目标 3,000";
+      "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字";
+    paintSerialSide(p);
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
@@ -1577,6 +1660,7 @@
      设置持久化：主题 / 字号 / 行宽 / 阅读底色 / 上次模式与打开的书
      ================================================================ */
   var SETTINGS_KEY = "ws.settings";
+  var bootMode = "restore";
 
   function collectSettings() {
     return {
@@ -1585,6 +1669,8 @@
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
       mode: document.body.dataset.mode || "daily",
+      autosaveMs: AUTOSAVE_MS,
+      boot: bootMode,
       lastBook: (currentBook && currentBook.path) || "",
       lastProject: (serialProject && serialProject.dir) || "",
       savedAt: new Date().toISOString()
@@ -1611,7 +1697,20 @@
       }
     }
     if (s.readBg && $("#readerView")) $("#readerView").dataset.bg = s.readBg;
-    if (s.mode && typeof setMode === "function") setMode(s.mode);
+
+    if (s.autosaveMs) {
+      AUTOSAVE_MS = Number(s.autosaveMs) || 30000;
+      $$("#segAutoSave .seg-btn").forEach(function (b) {
+        b.classList.toggle("on", Number(b.dataset.ms) === AUTOSAVE_MS);
+      });
+    }
+    if (s.boot) {
+      bootMode = s.boot;
+      $$("#segBoot .seg-btn").forEach(function (b) {
+        b.classList.toggle("on", b.dataset.boot === bootMode);
+      });
+    }
+    if (s.mode && bootMode !== "blank" && typeof setMode === "function") setMode(s.mode);
   }
 
   function saveSettings() {

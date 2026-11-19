@@ -263,10 +263,10 @@
         <div class="cols">
           <aside class="side">
             <div class="sidehead">
-              <div class="ptitle">无职转生</div>
-              <div class="psub">42 章 · 18.6 万字</div>
+              <div class="ptitle" id="serialBookTitle">无职转生</div>
+              <div class="psub" id="serialBookSub">42 章 · 18.6 万字</div>
             </div>
-            <div class="chapbar"><i style="width:29%"></i><span>12 / 42</span></div>
+            <div class="chapbar"><i id="serialBarFill" style="width:29%"></i><span id="serialBarText">12 / 42</span></div>
             <div class="chapters" id="serialList">
               <button class="citem done"><span class="no">001</span><span class="ct">序章</span><span class="cw">2,140</span></button>
               <button class="citem done"><span class="no">002</span><span class="ct">第一章 回溯</span><span class="cw">3,980</span></button>
@@ -291,12 +291,12 @@
 
           <aside class="gauge">
             <div class="ring small" aria-label="今日目标 61%">
-              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" cx="22" cy="22" r="18" style="stroke-dashoffset:42"/></svg>
-              <span>61%</span>
+              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" id="gaugeBar" cx="22" cy="22" r="18" style="stroke-dashoffset:42"/></svg>
+              <span id="gaugePct">61%</span>
             </div>
-            <div class="gline"><span>今日已写</span><b>1,820</b></div>
-            <div class="gline"><span>本章</span><b>1,820 / 3,000</b></div>
-            <div class="gline"><span>还差</span><b>1,180</b></div>
+            <div class="gline"><span>今日已写</span><b id="gaugeToday">1,820</b></div>
+            <div class="gline"><span>本章</span><b id="gaugeChapter">1,820 / 3,000</b></div>
+            <div class="gline"><span>还差</span><b id="gaugeRemain">1,180</b></div>
             <div class="spark">
               <i style="height:20%"></i><i style="height:45%"></i><i style="height:70%"></i>
               <i style="height:35%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:100%"></i>
@@ -475,10 +475,10 @@
     <div class="sd-group">写作</div>
     <div class="sd-row">
       <span>自动保存</span>
-      <div class="seg">
-        <button class="seg-btn">15s</button>
-        <button class="seg-btn on">30s</button>
-        <button class="seg-btn">60s</button>
+      <div class="seg" id="segAutoSave">
+        <button class="seg-btn" data-ms="15000">15s</button>
+        <button class="seg-btn on" data-ms="30000">30s</button>
+        <button class="seg-btn" data-ms="60000">60s</button>
       </div>
     </div>
     <div class="sd-row">
@@ -490,16 +490,16 @@
     </div>
     <div class="sd-row">
       <span>启动时</span>
-      <div class="seg">
-        <button class="seg-btn on">恢复上次</button>
-        <button class="seg-btn">空白</button>
+      <div class="seg" id="segBoot">
+        <button class="seg-btn on" data-boot="restore">恢复上次</button>
+        <button class="seg-btn" data-boot="blank">空白</button>
       </div>
     </div>
 
     <div class="sd-group">关于</div>
     <div class="sd-note">
-      乱崎的无职工作台 · Web 原型 v0.1<br>
-      当前是 UI 阶段：所有开关只改界面，不落盘。
+      乱崎的无职工作台 v1.0<br>
+      本地优先：稿子只存在你自己的磁盘上，不联网。停手 30 秒自动保存，每次保存前自动留一份快照。
     </div>
   </div>
 </aside>
