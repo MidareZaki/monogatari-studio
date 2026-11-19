@@ -153,7 +153,9 @@
     },
 
     project: function (dir, i) {
-      return req("/api/project?dir=" + encodeURIComponent(dir) + "&i=" + (i || 0));
+      var url = "/api/project?dir=" + encodeURIComponent(dir);
+      if (i != null) url += "&i=" + i;      /* 不传 i 时由后端返回上次编辑的章节 */
+      return req(url);
     },
 
     saveChapter: function (dir, index, text) {

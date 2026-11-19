@@ -2706,7 +2706,7 @@
 
     /* 真实项目：先拉 project.json 与最后一章正文（-1 = 最后一章） */
     if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.project(p.dir, -1).then(function (r) {
+      window.WSAPI.project(p.dir).then(function (r) {
         if (!r || !r.ok) {
           flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
           return;
@@ -3275,6 +3275,11 @@
       dailyBlank: !!window.__dailyBlank,
       lastBook: (currentBook && currentBook.path) || "",
       lastProject: (serialProject && serialProject.dir) || "",
+      uiZoom: Number(($("#setUiZoom") || {}).value) || 100,
+      pageAnim: Number(($("#setPageAnim") || {}).value) || 480,
+      lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
+      libCardSize: Number(($("#libCardSize") || {}).value) || 150,
+      serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
       savedAt: new Date().toISOString()
     };
   }
@@ -3298,6 +3303,34 @@
       }
     }
     if (s.readBg && $("#readerView")) $("#readerView").dataset.bg = s.readBg;
+
+    /* 滑块类设置：退出后按上次的值恢复 */
+    if (s.uiZoom) {
+      document.body.style.zoom = String(s.uiZoom / 100);
+      if ($("#setUiZoom")) {
+        $("#setUiZoom").value = s.uiZoom;
+        $("#setUiZoomVal").textContent = s.uiZoom + "%";
+      }
+    }
+    if (s.pageAnim) {
+      document.documentElement.style.setProperty("--t-page", s.pageAnim + "ms");
+      if ($("#setPageAnim")) {
+        $("#setPageAnim").value = s.pageAnim;
+        $("#setPageAnimVal").textContent = s.pageAnim + "ms";
+      }
+    }
+    if (s.lineHeight) {
+      document.documentElement.style.setProperty("--read-line-height", String(s.lineHeight));
+      if ($("#readLineHeight")) $("#readLineHeight").value = s.lineHeight;
+    }
+    if (s.libCardSize && $("#thumbgrid")) {
+      $("#thumbgrid").style.setProperty("--card-min", s.libCardSize + "px");
+      if ($("#libCardSize")) $("#libCardSize").value = s.libCardSize;
+    }
+    if (s.serialCardSize && $("#serialGrid")) {
+      $("#serialGrid").style.setProperty("--card-min", s.serialCardSize + "px");
+      if ($("#serialCardSize")) $("#serialCardSize").value = s.serialCardSize;
+    }
 
     if (s.autosaveMs) {
       AUTOSAVE_MS = Number(s.autosaveMs) || 30000;
@@ -3344,6 +3377,23 @@
   }
   document.addEventListener("click", scheduleSaveSettings, true);
   document.addEventListener("input", scheduleSaveSettings, true);
+
+  /* 关窗口时立刻落盘：避免 900ms 防抖还没执行就退出，导致设置丢失 */
+  function saveSettingsNow() {
+    var s = collectSettings();
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* 忽略 */ }
+    if (!(window.WSAPI && window.WSAPI.available)) return;
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/settings",
+          new Blob([JSON.stringify(s)], { type: "application/json; charset=utf-8" }));
+        return;
+      }
+    } catch (e) { /* 退回普通请求 */ }
+    window.WSAPI.saveSettings(s).catch(function () {});
+  }
+  window.addEventListener("beforeunload", saveSettingsNow);
+  window.addEventListener("pagehide", saveSettingsNow);
 
   /* ---------- 帮助 / 快捷键 ---------- */
   $("#btnHelp").addEventListener("click", function () {

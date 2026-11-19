@@ -1517,10 +1517,12 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         chaps = meta.get("chapters") or []
+        raw_i = (qs.get("i") or [""])[0]
+        last = meta.get("lastIndex")
         try:
-            i = int((qs.get("i") or ["0"])[0])
-        except ValueError:
-            i = 0
+            i = int(raw_i) if raw_i != "" else (int(last) if last is not None else -1)
+        except (TypeError, ValueError):
+            i = -1
         text, title = "", ""
         if chaps:
             if i < 0:
@@ -1564,6 +1566,7 @@ class AppHandler(QuietHandler):
             chaps[i]["chars"] = count_chars(text)
             stats_add(d + "#" + str(i), chaps[i]["chars"])
             meta["chapters"] = chaps
+            meta["lastIndex"] = i            # 记住最后编辑的章节
             meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
             tmp = pj + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
