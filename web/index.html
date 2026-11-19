@@ -163,6 +163,8 @@
             <button class="btn ghost iconbtn" id="btnFindRead" title="查找 (Ctrl+F)">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>查找</span>
             </button>
+            <button class="btn ghost iconbtn" id="btnReadMode" title="切换滚动 / 翻页">滚动</button>
+            <button class="btn ghost iconbtn" id="btnPure" title="全屏纯净阅读 (F11)">全屏</button>
             <span class="rb-name" id="rbName">无职转生</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
             <span class="rb-tools">
@@ -192,6 +194,8 @@
               <span class="chapnav-mid" id="chapPos">7 / 42</span>
               <button class="btn ghost" id="btnNext">下一章 →</button>
             </div>
+
+            <button class="pure-exit" id="pureExit" hidden>退出全屏 · Esc</button>
           </div>
 
           <!-- 目录抽屉：覆盖在正文上，正文宽度不变 -->
@@ -219,10 +223,6 @@
               <div class="vol">卷三 进行中</div>
               <button class="chap cur">第七章 启程</button>
               <button class="chap">第八章 未命名</button>
-            </div>
-            <div class="sidefoot">
-              <button class="btn ghost">＋ 新章</button>
-              <button class="btn ghost">导出</button>
             </div>
           </aside>
         </div>

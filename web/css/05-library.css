@@ -326,6 +326,10 @@ body.no-anim .chapterizing .spin { animation: none; }
   font-size: 20px;
   line-height: 1.9;
   color: var(--read-fg);
+  /* 阅读时允许选中复制 */
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 .rtitle {
   font-size: 19px;
@@ -491,3 +495,43 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
   stroke-dasharray: 119;          /* 2πr, r=19 */
   transition: stroke-dashoffset var(--t-mid) linear;
 }
+
+/* ============================ 阅读：翻页模式 / 纯净全屏 ============================ */
+body.read-paged .reader-body { overflow-x: auto; overflow-y: hidden; }
+body.read-paged .rtext {
+  max-width: none;
+  width: auto;
+  column-width: calc(100vw - 300px);
+  column-gap: 90px;
+  height: calc(100vh - 250px);
+  column-fill: auto;
+  padding: 24px 60px;
+}
+body.read-paged .chapnav { display: none; }
+
+body.pure-read .rail,
+body.pure-read .titlebar,
+body.pure-read .statusbar,
+body.pure-read .bottomtools,
+body.pure-read .readerbar { display: none; }
+body.pure-read .reader-body { height: 100vh; }
+body.pure-read .rtext { max-width: 820px; padding-top: 56px; }
+
+.pure-exit {
+  position: fixed; right: 20px; bottom: 20px; z-index: 90;
+  padding: 8px 14px; border-radius: 999px;
+  background: rgba(0, 0, 0, .45); color: #fff;
+  font-size: 12px; border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(6px);
+}
+.pure-exit[hidden] { display: none; }
+
+/* 连载：卷标题可折叠 */
+.vol.vtoggle {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; text-align: left;
+  padding: 10px 8px 4px;
+  font-size: 11px; color: var(--sub); letter-spacing: .06em;
+}
+.vol.vtoggle:hover { color: var(--text); }
+.vol.vtoggle .vcaret { font-size: 9px; opacity: .7; }

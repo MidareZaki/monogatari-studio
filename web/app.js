@@ -203,13 +203,61 @@
     });
   });
 
-  /* ← / → 翻章，Esc 关抽屉（只在阅读器可见时生效） */
+  /* ← / → 翻屏（翻页模式）或翻章（滚动模式），Esc 关抽屉 */
   document.addEventListener("keydown", function (e) {
     if ($("#readerView").hidden) return;
     if (e.key === "Escape") { closeDrawer(); return; }
-    if (e.key === "ArrowLeft") { e.preventDefault(); $("#btnPrev").click(); }
-    if (e.key === "ArrowRight") { e.preventDefault(); $("#btnNext").click(); }
+    var paged = document.body.classList.contains("read-paged");
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (paged) {
+        var rb = $("#readerBody");
+        rb.scrollLeft -= rb.clientWidth * 0.92;
+      } else {
+        $("#btnPrev").click();
+      }
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      if (paged) {
+        var rb2 = $("#readerBody");
+        rb2.scrollLeft += rb2.clientWidth * 0.92;
+      } else {
+        $("#btnNext").click();
+      }
+    }
   });
+
+  /* ---------- 阅读方式：上下滚动 / 左右翻页 + 纯净全屏 ---------- */
+  var readPaged = false;
+
+  function setReadPaged(v) {
+    readPaged = !!v;
+    document.body.classList.toggle("read-paged", readPaged);
+    var b = $("#btnReadMode");
+    if (b) {
+      b.textContent = readPaged ? "翻页" : "滚动";
+      b.title = readPaged ? "当前左右翻页（← → 翻屏），点击切成上下滚动"
+                          : "当前上下滚动，点击切成左右翻页";
+    }
+  }
+
+  function setPureRead(v) {
+    var on = !!v;
+    document.body.classList.toggle("pure-read", on);
+    var exit = $("#pureExit");
+    if (exit) exit.hidden = !on;
+  }
+
+  if ($("#btnReadMode")) {
+    $("#btnReadMode").addEventListener("click", function () { setReadPaged(!readPaged); });
+  }
+  if ($("#btnPure")) {
+    $("#btnPure").addEventListener("click", function () { setPureRead(true); });
+  }
+  if ($("#pureExit")) {
+    $("#pureExit").addEventListener("click", function () { setPureRead(false); });
+  }
   $$("#serialList .citem").forEach(function (b) {
     b.addEventListener("click", function () {
       $$("#serialList .citem").forEach(function (x) { x.classList.remove("cur"); });
@@ -235,6 +283,10 @@
       var el = $(sel);
       if (el && !el.hidden) { closeSideDrawer(); handled = true; }
     });
+    if (document.body.classList.contains("pure-read")) {
+      setPureRead(false);
+      handled = true;
+    }
     if (handled) e.preventDefault();
   });
 
@@ -1408,6 +1460,9 @@
   }
 
   /* 用真实章节目录重建左侧章节列表 */
+  /* 卷折叠状态（内存里记，重新打开界面保留） */
+  var collapsedVols = {};
+
   function renderSerialChapters(titles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
@@ -1419,10 +1474,14 @@
     titles.forEach(function (t, i) {
       var v = volumes[i] || "";
       if (v !== lastVol) {
-        html += '<div class="vol">' + (v ? esc(v) : "未分卷") + "</div>";
+        var folded = !!collapsedVols[v];
+        html += '<button class="vol vtoggle" data-vol="' + esc(v) + '">' +
+          '<span class="vcaret">' + (folded ? "▸" : "▾") + "</span>" +
+          (v ? esc(v) : "未分卷") + "</button>";
         lastVol = v;
       }
-      html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '">' +
+      html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
+        (collapsedVols[v] ? " hidden" : "") + ">" +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
         '<span class="cname">' + esc(t) + '</span>' +
         '<span class="cops">' +
@@ -1432,6 +1491,16 @@
         '</span></div>';
     });
     box.innerHTML = html;
+
+    /* 点卷标题折叠 / 展开这一卷 */
+    $$(".vtoggle", box).forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var key = el.dataset.vol || "";
+        collapsedVols[key] = !collapsedVols[key];
+        renderSerialChapters(titles, serialChapter, volumes);
+      });
+    });
 
     $$(".citem", box).forEach(function (el) {
       el.addEventListener("click", function (e) {
