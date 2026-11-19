@@ -210,42 +210,105 @@
     var paged = document.body.classList.contains("read-paged");
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      if (paged) {
-        var rb = $("#readerBody");
-        var w = rb.clientWidth;
-        rb.scrollLeft = Math.max(0, Math.round((rb.scrollLeft - w) / w) * w);
-      } else {
-        $("#btnPrev").click();
-      }
+      goPage(-1);
     }
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (paged) {
-        var rb2 = $("#readerBody");
-        var w2 = rb2.clientWidth;
-        rb2.scrollLeft = Math.round((rb2.scrollLeft + w2) / w2) * w2;
-      } else {
-        $("#btnNext").click();
-      }
+      goPage(1);
     }
   });
 
   /* ---------- 阅读方式：上下滚动 / 左右翻页 + 纯净全屏 ---------- */
   var readPaged = false;
 
-  function layoutPaged() {
-    if (!document.body.classList.contains("read-paged")) return;
+  /* ---------- 翻页：按容器宽高真实分页，一页正好一屏 ---------- */
+  var readPages = 0;
+  var pageIdx = 0;
+  var pageDir = 0;   /* 换章后定位：0=首页，1=末页 */
+
+  function paginate() {
     var body = $("#readerBody");
     var text = $("#rtext");
     if (!body || !text) return;
 
-    /* 一屏 = 列宽 + 两侧留白；滚一屏正好落到下一列开头 */
-    var w = body.clientWidth;
-    var pad = Math.max(28, Math.round((w - 860) / 2));   // 正文目标宽度 860px ≈ 43 字
-    text.style.columnWidth = (w - pad * 2) + "px";
-    text.style.columnGap = pad * 2 + "px";
-    text.style.width = "auto";
-    text.style.padding = "0";
+    if (!document.body.classList.contains("read-paged")) {
+      if (text.dataset.src) {
+        text.innerHTML = text.dataset.src;
+        delete text.dataset.src;
+      }
+      text.style.transform = "";
+      readPages = 0;
+      return;
+    }
+
+    var W = body.clientWidth;
+    var H = body.clientHeight;
+    if (W < 200 || H < 200) return;
+    var side = Math.max(24, Math.round((W - 860) / 2));
+
+    var src = text.dataset.src;
+    if (!src) {
+      src = text.innerHTML;
+      text.dataset.src = src;
+    }
+
+    /* 离屏探针：和正式正文同样字号行高，逐段塞进去量高度 */
+    var probe = document.createElement("div");
+    probe.className = "rtext";
+    probe.style.cssText =
+      "position:absolute;left:-99999px;top:0;visibility:hidden;" +
+      "width:" + W + "px;height:" + H + "px;box-sizing:border-box;overflow:hidden;" +
+      "padding:24px " + side + "px;margin:0;max-width:none;";
+    document.body.appendChild(probe);
+
+    var holder = document.createElement("div");
+    holder.innerHTML = src;
+    var nodes = Array.prototype.slice.call(holder.children);
+
+    var pages = [];
+    var cur = document.createElement("div");
+    probe.appendChild(cur);
+    nodes.forEach(function (n) {
+      cur.appendChild(n);
+      if (probe.scrollHeight > H && cur.children.length > 1) {
+        cur.removeChild(n);
+        pages.push(cur);
+        cur = document.createElement("div");
+        probe.appendChild(cur);
+        cur.appendChild(n);
+      }
+    });
+    if (cur.children.length) pages.push(cur);
+    document.body.removeChild(probe);
+
+    text.innerHTML = "";
+    pages.forEach(function (pg) {
+      var p = document.createElement("div");
+      p.className = "rpage";
+      p.style.cssText =
+        "flex:0 0 100%;box-sizing:border-box;overflow:hidden;" +
+        "padding:24px " + side + "px;";
+      while (pg.firstChild) p.appendChild(pg.firstChild);
+      text.appendChild(p);
+    });
+
+    readPages = pages.length;
+    pageIdx = pageDir === 1 ? Math.max(0, readPages - 1) : 0;
+    pageDir = 0;
+    text.style.transform = "translateX(" + (-pageIdx * 100) + "%)";
+  }
+
+  function goPage(delta) {
+    if (!document.body.classList.contains("read-paged")) {
+      if (delta > 0) $("#btnNext").click();
+      else $("#btnPrev").click();
+      return;
+    }
+    var next = pageIdx + delta;
+    if (next < 0) { pageDir = 1; $("#btnPrev").click(); return; }
+    if (next >= readPages) { pageDir = 0; $("#btnNext").click(); return; }
+    pageIdx = next;
+    $("#rtext").style.transform = "translateX(" + (-pageIdx * 100) + "%)";
   }
 
   function setReadPaged(v) {
@@ -254,13 +317,13 @@
     var b = $("#btnReadMode");
     if (b) {
       b.textContent = readPaged ? "翻页" : "滚动";
-      b.title = readPaged ? "当前左右翻页（← → 翻屏），点击切成上下滚动"
+      b.title = readPaged ? "当前左右翻页（← → 翻屏，到章末自动翻章）"
                           : "当前上下滚动，点击切成左右翻页";
     }
-    layoutPaged();
+    paginate();
   }
 
-  window.addEventListener("resize", layoutPaged);
+  window.addEventListener("resize", function () { paginate(); });
 
   function setPureRead(v) {
     var on = !!v;
@@ -419,6 +482,8 @@
       p.textContent = t;
       box.appendChild(p);
     });
+    delete box.dataset.src;
+    paginate();
   }
 
   /* 用真实章节标题重建目录树 */

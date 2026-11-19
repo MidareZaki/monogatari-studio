@@ -498,17 +498,21 @@ body.dark .mball { background: rgba(22, 26, 33, .96); }
 
 /* ============================ 阅读：翻页模式 / 纯净全屏 ============================ */
 body.read-paged .reader-body {
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 20px 0 0;
+  overflow: hidden;
 }
-body.read-paged .rtext {
+body.read-paged #rtext {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
   max-width: none;
-  width: auto;
-  height: calc(100vh - 250px);
-  column-fill: auto;
+  height: 100%;
+  margin: 0;
   padding: 0;
-  /* 列宽与列间距由 JS 按容器宽度算：列宽 + 间距 = 一屏宽 */
+  transition: transform var(--t-mid) ease-out;
+}
+body.read-paged #rtext .rpage {
+  flex: 0 0 100%;
+  box-sizing: border-box;
 }
 body.read-paged .chapnav { display: none; }
 
