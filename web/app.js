@@ -3438,13 +3438,7 @@
 
     window.addEventListener("pywebviewready", initShell, { once: true });
   }
-  /* ---------- 阅读：一键上/下一章 + 右键复制 ---------- */
-  if ($("#btnPrevChap")) {
-    $("#btnPrevChap").addEventListener("click", function () { $("#btnPrev").click(); });
-  }
-  if ($("#btnNextChap")) {
-    $("#btnNextChap").addEventListener("click", function () { $("#btnNext").click(); });
-  }
+  /* ---------- 阅读：右键复制（翻章走底部「上一章 / 下一章」） ---------- */
 
   /* ---------- 编辑区右键菜单：剪切 / 复制 / 粘贴 / 全选 ---------- */
   var editCtx = $("#editCtx");
