@@ -1176,7 +1176,16 @@
     });
   }
   $$("#view-daily .tab").forEach(function (t) {
-    if (!t.classList.contains("plus")) bindTab(t);
+    if (t.classList.contains("plus")) {
+      /* 加号：新建一个空白标签页 */
+      t.addEventListener("click", function () {
+        var n = $$("#view-daily .tab:not(.plus)").length + 1;
+        addTab("未命名 " + n + ".txt");
+        flashStatus("新建文件", "ok");
+      });
+      return;
+    }
+    bindTab(t);
   });
 
   /* 文件菜单项 */
