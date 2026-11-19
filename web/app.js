@@ -4011,8 +4011,135 @@
     function (v) { document.documentElement.style.setProperty("--rail-w", v + "px"); },
     "ws.railWidth", 184);
 
-  /* 每行字数：启动时按上次的值恢复（设置与阅读器顶栏共用） */
-  applyReadWidth(lsGet("ws.lineWidth", 43));
+  /* ================================================================
+     无边框窗口：四边拖拽缩放
+     窗口是 frameless 的，没有系统边框可拉，这里在页面四边做热区。
+     位移用屏幕坐标算（不受窗口自身移动影响），每帧只发一次原子调用，
+     拖动期间给 body 加 .win-resizing 关掉过渡动画，避免卡片忽大忽小。
+     ================================================================ */
+  (function bindWindowResize() {
+    function api() {
+      return (window.pywebview && window.pywebview.api) || null;
+    }
+    function ready() {
+      var a = api();
+      return !!(a && a.window_set_rect && a.window_rect);
+    }
 
+    var EDGE = 6;
+    var MIN_W = 900;
+    var MIN_H = 600;
+    var dragging = "";
+    var start = null;
+    var winRect = null;
+    var pending = null;
+    var raf = 0;
+
+    function refreshRect() {
+      var a = api();
+      if (!a || !a.window_rect) return;
+      a.window_rect().then(function (r) {
+        if (r && r.ok) winRect = r;
+      }).catch(function () {});
+    }
+    refreshRect();
+    window.addEventListener("pywebviewready", refreshRect);
+
+    function edgeAt(x, y) {
+      var w = window.innerWidth;
+      var h = window.innerHeight;
+      var dir = "";
+      if (y <= EDGE) dir += "n";
+      else if (y >= h - EDGE) dir += "s";
+      if (x <= EDGE) dir += "w";
+      else if (x >= w - EDGE) dir += "e";
+      return dir;
+    }
+
+    function cursorFor(dir) {
+      if (dir === "n" || dir === "s") return "ns-resize";
+      if (dir === "e" || dir === "w") return "ew-resize";
+      if (dir === "nw" || dir === "se") return "nwse-resize";
+      if (dir === "ne" || dir === "sw") return "nesw-resize";
+      return "";
+    }
+
+    function flush() {
+      raf = 0;
+      if (!pending) return;
+      var p = pending;
+      pending = null;
+      var a = api();
+      if (!a) return;
+      a.window_set_rect(p.x, p.y, p.width, p.height).catch(function () {});
+      winRect = p;
+    }
+
+    document.addEventListener("mousemove", function (e) {
+      if (!ready()) return;
+      if (!dragging) {
+        document.body.style.cursor = cursorFor(edgeAt(e.clientX, e.clientY));
+        return;
+      }
+      if (!start) return;
+
+      var dx = e.screenX - start.sx;
+      var dy = e.screenY - start.sy;
+      var r = start.rect;
+      var x = r.x, y = r.y, w = r.width, h = r.height;
+
+      if (dragging.indexOf("e") >= 0) w = r.width + dx;
+      if (dragging.indexOf("s") >= 0) h = r.height + dy;
+      if (dragging.indexOf("w") >= 0) { w = r.width - dx; x = r.x + dx; }
+      if (dragging.indexOf("n") >= 0) { h = r.height - dy; y = r.y + dy; }
+
+      if (w < MIN_W) {
+        if (dragging.indexOf("w") >= 0) x = r.x + (r.width - MIN_W);
+        w = MIN_W;
+      }
+      if (h < MIN_H) {
+        if (dragging.indexOf("n") >= 0) y = r.y + (r.height - MIN_H);
+        h = MIN_H;
+      }
+
+      pending = {
+        x: Math.round(x), y: Math.round(y),
+        width: Math.round(w), height: Math.round(h)
+      };
+      if (!raf) raf = requestAnimationFrame(flush);
+    });
+
+    document.addEventListener("mousedown", function (e) {
+      if (!ready() || e.button !== 0) return;
+      var dir = edgeAt(e.clientX, e.clientY);
+      if (!dir) return;
+      if (!winRect) { refreshRect(); return; }
+      dragging = dir;
+      start = {
+        sx: e.screenX,
+        sy: e.screenY,
+        rect: { x: winRect.x, y: winRect.y, width: winRect.width, height: winRect.height }
+      };
+      document.body.classList.add("win-resizing");
+      document.body.style.cursor = cursorFor(dir);
+      e.preventDefault();
+      e.stopPropagation();     /* 别让自绘标题栏的拖动逻辑抢走边缘 */
+    }, true);
+
+    document.addEventListener("mouseup", function () {
+      if (!dragging) return;
+      dragging = "";
+      start = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      flush();
+      document.body.classList.remove("win-resizing");
+      document.body.style.cursor = "";
+      setTimeout(refreshRect, 120);
+    }, true);
+
+    document.addEventListener("mouseleave", function () {
+      if (!dragging) document.body.style.cursor = "";
+    });
+  })();
 
 })();

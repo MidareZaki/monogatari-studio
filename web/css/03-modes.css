@@ -355,3 +355,7 @@ body[data-mode="read"] #findbar .fb-row:nth-child(2) { display: none; }
 
 /* 空态时把正文藏起来，避免示例文字和引导语叠在一起 */
 body.no-daily-doc #view-daily .editor { visibility: hidden; }
+
+/* 拖动窗口边缘缩放时关掉所有过渡：否则卡片/标签会跟着宽度变化做动画，看着像忽大忽小 */
+body.win-resizing,
+body.win-resizing * { transition: none !important; }
