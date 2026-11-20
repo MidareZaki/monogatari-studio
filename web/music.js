@@ -566,10 +566,9 @@
     requestAnimationFrame(function () { loadMusic(false); });
   }
   function closePanel() {
+    /* 只摘掉 .open：CSS 里 visibility 带 140ms 延迟隐藏，
+       收起动画才播得完；不能再靠 hidden/display 硬切。 */
     panel.classList.remove("open");
-    setTimeout(function () {
-      if (!panel.classList.contains("open")) panel.hidden = true;
-    }, 240);
   }
 
   /* ================================================================
