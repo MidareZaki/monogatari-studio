@@ -174,6 +174,28 @@ async function main() {
     await page.waitForTimeout(5500);                      /* gamma 3 秒，留足播完 + 切歌时间 */
     const afterTitle = (await page.locator("#musicTitle").textContent()).trim();
     ok("播完自动切到下一首", !afterTitle.includes("gamma"), afterTitle);
+
+    /* 切过去的新歌必须从头播：resumeAt 只能作用于「上次那一首」，
+       否则会出现「拉到末尾切歌，下一首从中间开始」的怪现象 */
+    const st4 = await page.evaluate(() => fetch("/api/music/state").then((r) => r.json()));
+    ok("切过去的新歌从头开始", Number(st4.state.position) < 3000,
+      "position=" + st4.state.position + " length=" + st4.state.length);
+
+    /* 第五轮：歌单排序可以切换 */
+    console.log("\n第五轮：歌单排序");
+    const panelStillOpen = await page.locator("#musicPanel").isVisible();
+    if (!panelStillOpen) {
+      console.log("  ！音乐面板在播放期间被关闭了，重新打开");
+      await page.locator("#musicBlock").click();
+      await page.waitForTimeout(700);
+    }
+    ok("音乐面板可打开", await page.locator("#musicPanel").isVisible());
+    const sortBefore = (await page.locator("#mpSort").textContent()).trim();
+    await page.locator("#mpSort").click();
+    await page.waitForTimeout(500);
+    const sortAfter = (await page.locator("#mpSort").textContent()).trim();
+    ok("排序方式可切换", sortBefore !== sortAfter, `${sortBefore} → ${sortAfter}`);
+    ok("切换后歌单数量不变", (await page.locator("#mpList .mp-item").count()) === 3);
   } finally {
     await browser.close();
     await server.close();

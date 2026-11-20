@@ -71,6 +71,34 @@
   var MUSIC_STATE_KEY = "ws.musicState";
   var lastPath = "";       /* 上次听的曲目路径 */
   var resumeAt = 0;        /* 上次听到第几秒，下次播放接着放 */
+  var resumePath = "";     /* resumeAt 属于哪一首歌：只对这首生效，别的歌一律从头 */
+
+  /* 歌单排序：0 文件名（后端顺序）/ 1 歌名 / 2 时长 / 3 倒序 */
+  var SORTS = ["文件名", "歌名", "时长", "倒序"];
+  var sortMode = 0;
+  var tracksRaw = [];      /* 后端给的原始顺序，切换排序时从它重新排 */
+
+  function applySort(keepPath) {
+    if (!tracksRaw.length) return;   /* 还没有真实歌单（浏览器演示模式）就别动 */
+    tracks = tracksRaw.slice();
+    if (sortMode === 1) {
+      tracks.sort(function (a, b) {
+        return String(a.name).localeCompare(String(b.name), "zh-Hans-CN");
+      });
+    } else if (sortMode === 2) {
+      /* 时长：播过的才有 sec，未知的按 0 排到最后 */
+      tracks.sort(function (a, b) { return (b.sec || 0) - (a.sec || 0); });
+    } else if (sortMode === 3) {
+      tracks.reverse();
+    }
+    var el = document.querySelector("#mpSort");
+    if (el) el.textContent = SORTS[sortMode];
+    if (keepPath) {
+      for (var i = 0; i < tracks.length; i++) {
+        if (tracks[i].path === keepPath) { trackIdx = i; break; }
+      }
+    }
+  }
 
   function saveMusicState() {
     var t = tracks[trackIdx];
@@ -78,6 +106,7 @@
       path: t ? t.path : "",
       mode: modeIdx,
       volume: volume,
+      sort: sortMode,
       /* 没有当前曲目时 curSec() 会抛错，这里要挡住 */
       position: t ? Math.max(0, Math.round(curSec() || 0)) : 0
     };
@@ -112,6 +141,7 @@
       }
       if (typeof r.prefs.position === "number" && r.prefs.position > 0) {
         resumeAt = r.prefs.position;
+        resumePath = r.prefs.path || "";
       }
     }).catch(function () {});
   }
@@ -135,10 +165,15 @@
     if (typeof s.volume === "number" && isFinite(s.volume)) {
       volume = Math.max(0, Math.min(100, Math.round(s.volume)));
     }
+    if (typeof s.sort === "number" && s.sort >= 0 && s.sort < SORTS.length) {
+      sortMode = s.sort;
+      var sEl = document.querySelector("#mpSort");
+      if (sEl) sEl.textContent = SORTS[sortMode];
+    }
     if (typeof s.position === "number" && isFinite(s.position)) {
       resumeAt = Math.max(0, s.position);
     }
-    if (s.path) lastPath = s.path;
+    if (s.path) { lastPath = s.path; resumePath = s.path; }
     var vEl = document.querySelector("#mpVol");
     if (vEl) vEl.value = volume;
     var nEl = document.querySelector("#mpVolNum");
@@ -180,9 +215,10 @@
         return;
       }
       var oldPath = (tracks[trackIdx] || {}).path || lastPath;
-      tracks = musicFiles.map(function (f) {
+      tracksRaw = musicFiles.map(function (f) {
         return { name: f.name, artist: "本地", sec: 0, path: f.path };
       });
+      applySort(oldPath);            /* 按当前排序模式重建 tracks，并保持正在播的那首 */
       var keep = -1;
       tracks.forEach(function (t, i) { if (t.path === oldPath) keep = i; });
       trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
@@ -443,10 +479,12 @@
         /* flac/ogg 也要能接着上次的位置放 */
         a.addEventListener("loadedmetadata", function once() {
           a.removeEventListener("loadedmetadata", once);
-          if (resumeAt > 0) {
+          /* 只有「上次那首」才续播，其余一律从头 */
+          if (resumeAt > 0 && t.path === resumePath) {
             try { a.currentTime = resumeAt; } catch (e) { /* 忽略 */ }
-            resumeAt = 0;
           }
+          resumeAt = 0;
+          resumePath = "";
         });
         a.play().then(function () {
           playing = true;
@@ -467,10 +505,12 @@
           startMusicPoll();
           startProgressSaver();
           /* 上次听到一半的，接着放 */
-          if (resumeAt > 0) {
+          /* 只有「上次那首」才续播，其余一律从头（拉进度条到末尾切歌也该从头） */
+          if (resumeAt > 0 && t.path === resumePath) {
             musicAction({ action: "seek", position: Math.round(resumeAt * 1000) });
-            resumeAt = 0;
           }
+          resumeAt = 0;
+          resumePath = "";
         } else if (r && r.error) {
           flashStatus(r.error, "err");
         }
@@ -512,9 +552,18 @@
   });
   $("#mpClose").addEventListener("click", closePanel);
 
-  /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算） */
+  /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算）。
+     注意：按下时先在面板内记一笔 —— 播完自动切歌会重建 #mpList，
+     click 阶段的 e.target 可能已经脱离文档树，用它判断会把「点歌」误判成「点外面」，
+     表现为听歌时面板莫名自己关掉。 */
+  var downInPanel = false;
+  document.addEventListener("mousedown", function (e) {
+    downInPanel = !!(e.target && e.target.closest &&
+      (e.target.closest("#musicPanel") || e.target.closest("#musicBlock")));
+  }, true);
   document.addEventListener("click", function (e) {
     if (!panel || panel.hidden) return;
+    if (downInPanel) return;
     var t = e.target;
     if (t && t.closest && (t.closest("#musicPanel") || t.closest("#musicBlock"))) return;
     closePanel();
@@ -582,6 +631,23 @@
       flashStatus("打不开文件夹", "err");
     });
   });
+
+  var mpSort = $("#mpSort");
+  if (mpSort) {
+    mpSort.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!tracksRaw.length) {
+        flashStatus("音乐目录里还没有音频", "warn");
+        return;
+      }
+      var cur = (tracks[trackIdx] || {}).path;
+      sortMode = (sortMode + 1) % SORTS.length;
+      applySort(cur);
+      renderMusic();
+      saveMusicState();
+      flashStatus("歌单排序：" + SORTS[sortMode], "ok");
+    });
+  }
 
   var mpRefresh = $("#mpRefresh");
   if (mpRefresh) {
