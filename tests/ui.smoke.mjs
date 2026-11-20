@@ -195,6 +195,19 @@ async function main() {
     ok("写作界面打开", await page.locator("#serialEditor").isVisible());
     ok("章节列表非空", await page.locator("#serialList .citem").count() >= 1);
 
+    /* 新建章节：标题留空应当自动编号并真的建出来
+       （曾经的 bug：askText 把空串当取消，点确认后毫无反应） */
+    const beforeNew = await page.locator("#serialList .citem").count();
+    await page.locator("#btnNewChapter").click();
+    await page.waitForTimeout(400);
+    await page.locator('#serialNewMenu [data-act="chapter"]').click();
+    await page.waitForTimeout(450);
+    await page.locator("#tpInput").fill("");
+    await page.locator("#tpOk").click();
+    await page.waitForTimeout(900);
+    const afterNew = await page.locator("#serialList .citem").count();
+    ok("留空新建章节会真的建出来", afterNew === beforeNew + 1, `${beforeNew} → ${afterNew}`);
+
     /* ---- 4. 音乐面板 ---- */
     console.log("音乐与设置");
     await page.locator("#musicBlock").click();

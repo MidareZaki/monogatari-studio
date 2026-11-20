@@ -87,8 +87,10 @@
     });
   };
 
-  /* 输入弹层：resolve(去空后的字符串 / null) */
-  window.askText = function (title, value) {
+  /* 输入弹层：resolve(去空后的字符串 / null)
+     allowEmpty=true 时，确认空输入返回 ""（而不是 null），
+     用于「留空表示自动编号」这类场景；取消始终返回 null。 */
+  window.askText = function (title, value, allowEmpty) {
     return new Promise(function (resolve) {
       var box = document.querySelector("#textPrompt");
       if (!box) { resolve(null); return; }
@@ -106,7 +108,7 @@
       function onOk() {
         var v = (document.querySelector("#tpInput").value || "").trim();
         cleanup();
-        resolve(v || null);
+        resolve(v || (allowEmpty ? "" : null));
       }
       function onCancel() { cleanup(); resolve(null); }
       document.querySelector("#tpOk").addEventListener("click", onOk);

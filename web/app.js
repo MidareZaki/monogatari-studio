@@ -2683,8 +2683,8 @@
 
     var asVolume = b.dataset.act === "volume";
     askText(asVolume ? "新卷名称（例如：第七卷 青年期 「xxx篇」）"
-                     : "新章节名称（留空自动编号）", "").then(function (name) {
-      if (name === null) return;
+                     : "新章节名称（留空自动编号）", "", true).then(function (name) {
+      if (name === null) return;          /* 只有「取消」才返回 null，留空会返回 "" */
       if (asVolume && !name) {
         flashStatus("卷名不能为空", "warn");
         return;
