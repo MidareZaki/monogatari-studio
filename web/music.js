@@ -823,7 +823,10 @@
   document.addEventListener("click", closeBallMenu);
 
   $("#musicBlock").addEventListener("click", function () {
-    if (panel.hidden) openPanel(); else closePanel();
+    /* 显隐现在由 visibility/.open 控制，panel.hidden 不再变化，
+       所以这里必须看 .open 类，否则第一次点开之后再点就永远走「关闭」分支（点了没反应） */
+    if (panel.classList.contains("open")) closePanel();
+    else openPanel();
   });
   $("#mpClose").addEventListener("click", closePanel);
 
