@@ -199,3 +199,79 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 }
 .mp-item .mp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-item .mp-dur { font-size: 10.5px; font-variant-numeric: tabular-nums; }
+
+/* ============================================================================
+   音乐球（对齐 Qt 版 BallPlayer / BallPanel）
+   侧栏音乐块右上角「◯」→ 球化；球可拖动、悬停展开、双击放回侧栏
+   ============================================================================ */
+.musicwrap { position: relative; }
+
+.mballbtn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--sub);
+  background: var(--face);
+  border: 1px solid var(--line);
+  opacity: .55;
+  cursor: pointer;
+  transition: opacity var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.musicwrap:hover .mballbtn { opacity: 1; }
+.mballbtn:hover { color: var(--accent); border-color: var(--accent); }
+.shell.compact .mballbtn { display: none; }   /* 收起的窄侧栏放不下 */
+
+.musicball {
+  position: fixed;
+  right: 24px;
+  bottom: 120px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--face-2);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  z-index: 95;
+  cursor: grab;
+  transition: transform var(--t-fast), box-shadow var(--t-fast);
+}
+.musicball[hidden] { display: none; }
+.musicball:hover { transform: scale(1.05); }
+.musicball.dragging { cursor: grabbing; transform: scale(1.02); }
+
+/* 外圈进度环：r=29 → 周长约 182.2 */
+.mb-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.mb-track { fill: none; stroke: var(--line); stroke-width: 2; }
+.mb-prog {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 182.2;
+  stroke-dashoffset: 182.2;
+  transition: stroke-dashoffset 400ms linear;
+}
+.mb-icon {
+  font-size: 19px;
+  line-height: 1;
+  color: var(--text);
+  pointer-events: none;
+}

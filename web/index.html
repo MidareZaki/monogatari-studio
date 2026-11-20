@@ -91,10 +91,13 @@
         <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim">/ 12,000 字</span></div>
         <div class="tcbar"><i id="todayBar" style="width:10.3%"></i></div>
       </div>
-      <button class="musicblock" id="musicBlock">
-        <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
-        <span class="mstate" id="musicState">单曲循环</span>
-      </button>
+      <div class="musicwrap">
+        <button class="musicblock" id="musicBlock">
+          <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
+          <span class="mstate" id="musicState">单曲循环</span>
+        </button>
+        <button class="mballbtn" id="btnToBall" title="变成悬浮音乐球">◯</button>
+      </div>
     </div>
   </aside>
 
@@ -402,6 +405,16 @@
 </div>
 
 <!-- 音乐面板（侧栏音乐块展开；阅读模式的悬浮球共用同一份播放状态） -->
+<!-- 悬浮音乐球：侧栏音乐块「球化」后的形态（对齐 Qt 版 BallPlayer） -->
+<button class="musicball" id="musicBall" hidden
+        title="单击播放/暂停 · 拖动移动 · 双击放回侧栏">
+  <svg class="mb-ring" viewBox="0 0 64 64" aria-hidden="true">
+    <circle class="mb-track" cx="32" cy="32" r="29"></circle>
+    <circle class="mb-prog" id="mbProg" cx="32" cy="32" r="29"></circle>
+  </svg>
+  <span class="mb-icon" id="mbIcon">▶</span>
+</button>
+
 <div class="musicpanel" id="musicPanel" hidden>
   <div class="mp-head">
     <span class="mp-label">正在播放</span>

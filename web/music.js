@@ -72,6 +72,10 @@
   var lastPath = "";       /* 上次听的曲目路径 */
   var resumeAt = 0;        /* 上次听到第几秒，下次播放接着放 */
   var resumePath = "";     /* resumeAt 属于哪一首歌：只对这首生效，别的歌一律从头 */
+  /* 侧栏 / 音乐球 形态与球位置：必须在文件顶部声明，
+     否则下面的 applyMusicState()（顶部 IIFE）赋的值会被中部的 var 初始化覆盖回默认值 */
+  var playerMode = "inline";       /* inline | ball */
+  var ballPos = null;              /* { left, top } */
 
   /* 歌单排序：0 文件名（后端顺序）/ 1 歌名 / 2 修改时间 / 3 时长 / 4 倒序 */
   var SORTS = ["文件名", "歌名", "修改时间", "时长", "倒序"];
@@ -110,6 +114,8 @@
       mode: modeIdx,
       volume: volume,
       sort: sortMode,
+      playerMode: playerMode,      /* inline | ball：关窗口时是哪种形态 */
+      ballPos: ballPos,            /* 球的位置 */
       /* 没有当前曲目时 curSec() 会抛错，这里要挡住 */
       position: t ? Math.max(0, Math.round(curSec() || 0)) : 0
     };
@@ -172,6 +178,11 @@
       sortMode = s.sort;
       var sEl = document.querySelector("#mpSort");
       if (sEl) sEl.textContent = SORTS[sortMode];
+    }
+    /* 侧栏 / 音乐球 形态与球的位置（具体切换在 applyPlayerMode 里做） */
+    if (s.playerMode === "ball" || s.playerMode === "inline") playerMode = s.playerMode;
+    if (s.ballPos && typeof s.ballPos.left === "number" && typeof s.ballPos.top === "number") {
+      ballPos = { left: s.ballPos.left, top: s.ballPos.top };
     }
     if (typeof s.position === "number" && isFinite(s.position)) {
       resumeAt = Math.max(0, s.position);
@@ -316,6 +327,7 @@
       var idxEl = el.querySelector(".mp-idx");
       if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
     });
+    paintBall();          /* 球的图标与进度环跟着走 */
   }
 
   function startMusicPoll() {
@@ -556,6 +568,241 @@
     }, 240);
   }
 
+  /* ================================================================
+     音乐球（对齐 Qt 版 BallPlayer）
+     侧栏音乐块右上角「◯」→ 球化；球可拖动 / 悬停展开 / 双击回侧栏
+     ================================================================ */
+  var ballEl = document.querySelector("#musicBall");
+  var toBallBtn = document.querySelector("#btnToBall");
+  var musicWrap = document.querySelector(".musicwrap");
+  var mbIcon = document.querySelector("#mbIcon");
+  var mbProg = document.querySelector("#mbProg");
+  var RING_LEN = 182.2;            /* 2πr，r=29 */
+
+  function placeBall(left, top) {
+    if (!ballEl) return;
+    var w = 64, h = 64;
+    left = Math.max(4, Math.min(left, window.innerWidth - w - 4));
+    top = Math.max(4, Math.min(top, window.innerHeight - h - 4));
+    ballEl.style.left = left + "px";
+    ballEl.style.top = top + "px";
+    ballEl.style.right = "auto";
+    ballEl.style.bottom = "auto";
+    ballPos = { left: Math.round(left), top: Math.round(top) };
+  }
+
+  /* 松手后吸附到最近的屏幕边缘（Qt 版 snap()） */
+  function snapBall() {
+    if (!ballEl || !ballPos) return;
+    var m = 16, w = 64, h = 64;
+    var d = [
+      ballPos.left - m,
+      window.innerWidth - ballPos.left - w - m,
+      ballPos.top - m,
+      window.innerHeight - ballPos.top - h - m
+    ].map(function (x) { return Math.abs(x); });
+    var i = d.indexOf(Math.min.apply(null, d));
+    var left = ballPos.left, top = ballPos.top;
+    if (i === 0) left = m;
+    else if (i === 1) left = window.innerWidth - w - m;
+    else if (i === 2) top = m;
+    else top = window.innerHeight - h - m;
+    placeBall(left, top);
+  }
+
+  /* 球的图标与进度环 */
+  function paintBall() {
+    if (!ballEl || ballEl.hidden) return;
+    if (mbIcon) mbIcon.textContent = playing ? "❚❚" : "▶";
+    if (mbProg) {
+      var frac = Math.max(0, Math.min(100, prog)) / 100;
+      mbProg.style.strokeDashoffset = (RING_LEN * (1 - frac)).toFixed(1);
+    }
+  }
+
+  /* 展开面板：贴在球的左侧，放不下就放右侧（Qt 版 expand()） */
+  function openBallPanel() {
+    if (!ballEl || ballEl.hidden) return;
+    var r = ballEl.getBoundingClientRect();
+    panel.hidden = false;
+    panel.classList.add("open");
+    loadMusic(false);
+    var pw = panel.offsetWidth || 300;
+    var ph = panel.offsetHeight || 320;
+    var left = r.left - pw - 10;
+    if (left < 8) left = r.right + 10;
+    if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8;
+    var top = Math.max(8, Math.min(r.top, window.innerHeight - ph - 8));
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+    panel.style.bottom = "auto";
+  }
+
+  function clearPanelAnchor() {
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.bottom = "";
+  }
+
+  function toBall(silent) {
+    if (!ballEl || !musicWrap) return;
+    musicWrap.hidden = true;          /* 侧栏音乐块消失（三个模式通用） */
+    ballEl.hidden = false;
+    if (ballPos) placeBall(ballPos.left, ballPos.top);
+    else placeBall(window.innerWidth - 88, window.innerHeight - 200);
+    playerMode = "ball";
+    closePanel();
+    clearPanelAnchor();
+    paintBall();
+    if (!silent) saveMusicState();
+  }
+
+  function toInline(silent) {
+    if (!ballEl || !musicWrap) return;
+    ballEl.hidden = true;
+    musicWrap.hidden = false;
+    playerMode = "inline";
+    closePanel();
+    clearPanelAnchor();
+    if (!silent) saveMusicState();
+  }
+
+  function applyPlayerMode() {
+    if (playerMode === "ball") toBall(true);
+    else toInline(true);
+  }
+
+  /* ---- 球交互：拖动移动 / 单击播放暂停 / 双击回侧栏 / 右键菜单 ---- */
+  var ballDown = null;
+  var ballMoved = false;
+  var hoverIn = 0;
+  var hoverOut = 0;
+
+  function cancelHover() {
+    if (hoverIn) { clearTimeout(hoverIn); hoverIn = 0; }
+    if (hoverOut) { clearTimeout(hoverOut); hoverOut = 0; }
+  }
+
+  if (ballEl) {
+    ballEl.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      cancelHover();
+      closePanel();
+      var r = ballEl.getBoundingClientRect();
+      ballDown = { x: e.clientX - r.left, y: e.clientY - r.top, ox: r.left, oy: r.top };
+      ballMoved = false;
+      ballEl.classList.add("dragging");
+      try { ballEl.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      e.preventDefault();
+    });
+
+    ballEl.addEventListener("pointermove", function (e) {
+      if (!ballDown) return;
+      var left = e.clientX - ballDown.x;
+      var top = e.clientY - ballDown.y;
+      if (!ballMoved &&
+          (Math.abs(left - ballDown.ox) > 3 || Math.abs(top - ballDown.oy) > 3)) {
+        ballMoved = true;
+      }
+      placeBall(left, top);
+    });
+
+    ballEl.addEventListener("pointerup", function (e) {
+      if (!ballDown) return;
+      ballDown = null;
+      ballEl.classList.remove("dragging");
+      try { ballEl.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      if (ballMoved) {
+        snapBall();
+        saveMusicState();             /* 记住球的位置 */
+      } else {
+        setPlaying(!playing);         /* 没拖动就是单击：播放 / 暂停 */
+        paintBall();
+      }
+    });
+
+    ballEl.addEventListener("dblclick", function (e) {
+      e.stopPropagation();
+      toInline();
+      flashStatus("已放回侧栏", "ok");
+    });
+
+    ballEl.addEventListener("mouseenter", function () {
+      if (ballDown) return;
+      cancelHover();
+      hoverIn = setTimeout(function () { hoverIn = 0; openBallPanel(); }, 280);
+    });
+
+    ballEl.addEventListener("mouseleave", function () {
+      if (hoverIn) { clearTimeout(hoverIn); hoverIn = 0; }
+      if (panel && !panel.hidden) {
+        hoverOut = setTimeout(function () { hoverOut = 0; closePanel(); }, 650);
+      }
+    });
+
+    ballEl.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openBallMenu(e.clientX, e.clientY);
+    });
+  }
+
+  /* 鼠标移到面板上时不要收起 */
+  if (panel) {
+    panel.addEventListener("mouseenter", function () {
+      if (hoverOut) { clearTimeout(hoverOut); hoverOut = 0; }
+    });
+    panel.addEventListener("mouseleave", function () {
+      if (playerMode === "ball" && !panel.hidden) {
+        hoverOut = setTimeout(function () { hoverOut = 0; closePanel(); }, 650);
+      }
+    });
+  }
+
+  if (toBallBtn) {
+    toBallBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      e.preventDefault();
+      toBall();
+      flashStatus("已变成悬浮音乐球 · 双击球可放回侧栏", "ok");
+    });
+  }
+
+  /* 球的右键菜单（Qt 版四项：展开面板 / 播放暂停 / 下一首 / 放回侧栏） */
+  var ballMenu = null;
+
+  function closeBallMenu() {
+    if (ballMenu) { ballMenu.remove(); ballMenu = null; }
+  }
+
+  function openBallMenu(x, y) {
+    closeBallMenu();
+    ballMenu = document.createElement("div");
+    ballMenu.className = "ctxmenu open";
+    ballMenu.innerHTML =
+      '<button data-b="expand">展开面板</button>' +
+      '<button data-b="toggle">播放 / 暂停</button>' +
+      '<button data-b="next">下一首</button>' +
+      '<button data-b="inline">放回侧栏</button>';
+    document.body.appendChild(ballMenu);
+    var w = 136, h = 4 * 30 + 8;
+    ballMenu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 8)) + "px";
+    ballMenu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 8)) + "px";
+    ballMenu.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-b]");
+      if (!b) return;
+      e.stopPropagation();
+      var act = b.dataset.b;
+      closeBallMenu();
+      if (act === "expand") openBallPanel();
+      else if (act === "toggle") { setPlaying(!playing); paintBall(); }
+      else if (act === "next") { playIdx(trackIdx + 1); }
+      else if (act === "inline") toInline();
+    });
+  }
+
+  document.addEventListener("click", closeBallMenu);
+
   $("#musicBlock").addEventListener("click", function () {
     if (panel.hidden) openPanel(); else closePanel();
   });
@@ -678,6 +925,9 @@
   /* 关窗口 / 切页时补记一次，保证「最后听到哪」不丢 */
   window.addEventListener("pagehide", saveMusicState);
   window.addEventListener("beforeunload", saveMusicState);
+
+  /* 启动时按上次的形态应用：上次是球就还原成球 */
+  applyPlayerMode();
 
   /* ---------------- 对外接口 ---------------- */
   window.WSMusic = {
