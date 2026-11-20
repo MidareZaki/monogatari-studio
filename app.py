@@ -582,6 +582,9 @@ def music_play(path):
         if code != 0:
             return False, "打不开这个音频文件（可能损坏或格式不支持）"
         mci("set ws_music time format milliseconds")
+        # 音量是「设备级」的：close + open 之后会回到满音量，
+        # 所以每次开新文件都要把用户设的音量重新套上去（否则点下一首会突然很大声）
+        mci("setaudio ws_music volume to %d" % _music_volume)
         mci("play ws_music")
         return True, ""
 
@@ -591,16 +594,22 @@ def music_play(path):
         return False, str(exc)
 
 
+# 用户设定的 MCI 音量（0-1000）。设备级状态，open 之后要重新应用。
+_music_volume = 800
+
+
 def music_state():
     def job():
         _, mode = mci("status ws_music mode")
         _, pos = mci("status ws_music position")
         _, length = mci("status ws_music length")
+        _, vol = mci("status ws_music volume")
         return {
             "playing": mode.strip() == "playing",
             "paused": mode.strip() == "paused",
             "position": int(pos) if pos.strip().isdigit() else 0,
             "length": int(length) if length.strip().isdigit() else 0,
+            "volume": int(vol) if vol.strip().isdigit() else 0,
         }
 
     try:
@@ -2143,7 +2152,9 @@ class AppHandler(QuietHandler):
                 v = max(0, min(100, int(payload.get("volume") or 75)))
             except (TypeError, ValueError):
                 v = 75
-            _mci_run(lambda v=v: mci("setaudio ws_music volume to %d" % (v * 10)))
+            global _music_volume
+            _music_volume = max(0, min(1000, v * 10))
+            _mci_run(lambda: mci("setaudio ws_music volume to %d" % _music_volume))
             self._json({"ok": True, "volume": v})
             return
         if action == "seek":
