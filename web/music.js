@@ -73,8 +73,8 @@
   var resumeAt = 0;        /* 上次听到第几秒，下次播放接着放 */
   var resumePath = "";     /* resumeAt 属于哪一首歌：只对这首生效，别的歌一律从头 */
 
-  /* 歌单排序：0 文件名（后端顺序）/ 1 歌名 / 2 时长 / 3 倒序 */
-  var SORTS = ["文件名", "歌名", "时长", "倒序"];
+  /* 歌单排序：0 文件名（后端顺序）/ 1 歌名 / 2 修改时间 / 3 时长 / 4 倒序 */
+  var SORTS = ["文件名", "歌名", "修改时间", "时长", "倒序"];
   var sortMode = 0;
   var tracksRaw = [];      /* 后端给的原始顺序，切换排序时从它重新排 */
 
@@ -86,9 +86,12 @@
         return String(a.name).localeCompare(String(b.name), "zh-Hans-CN");
       });
     } else if (sortMode === 2) {
+      /* 修改时间：最近改动的排前面 */
+      tracks.sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
+    } else if (sortMode === 3) {
       /* 时长：播过的才有 sec，未知的按 0 排到最后 */
       tracks.sort(function (a, b) { return (b.sec || 0) - (a.sec || 0); });
-    } else if (sortMode === 3) {
+    } else if (sortMode === 4) {
       tracks.reverse();
     }
     var el = document.querySelector("#mpSort");
@@ -216,7 +219,13 @@
       }
       var oldPath = (tracks[trackIdx] || {}).path || lastPath;
       tracksRaw = musicFiles.map(function (f) {
-        return { name: f.name, artist: "本地", sec: 0, path: f.path };
+        return {
+          name: f.name,
+          artist: "本地",
+          sec: 0,
+          path: f.path,
+          mtime: f.mtime || 0,      /* 供「修改时间」排序用 */
+        };
       });
       applySort(oldPath);            /* 按当前排序模式重建 tracks，并保持正在播的那首 */
       var keep = -1;

@@ -619,11 +619,13 @@ def music_list():
                 continue
             p = os.path.join(d, name)
             if os.path.isfile(p):
+                st = os.stat(p)
                 items.append({
                     "name": os.path.splitext(name)[0],
                     "file": name,
                     "path": p,
-                    "size": os.path.getsize(p),
+                    "size": st.st_size,
+                    "mtime": st.st_mtime,      # 歌单可以按修改时间排序
                 })
     except Exception:
         pass
