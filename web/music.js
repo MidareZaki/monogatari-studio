@@ -287,8 +287,12 @@
         if (t && st.length > 0) t.sec = st.length / 1000;      /* 真实时长 */
         playing = !!st.playing;
         if (st.length > 0) prog = Math.min(100, (st.position / st.length) * 100);
-        /* 这首放完了：按循环模式接下一首 */
-        if (playing && st.length > 0 && st.position >= st.length - 300) {
+        /* 这首放完了：按循环模式接下一首。
+           注意这里不能要求 playing=true —— MCI 播完后 mode 会变成 stopped，
+           playing 变 false、position 停在 length（实测 5574 / 5573），
+           带上那个条件就永远不命中（旧 bug：一首放完就停在那儿不动） */
+        var ended = st.length > 0 && st.position >= st.length - 400;
+        if (ended) {
           if (switching) return;
           switching = true;
           setTimeout(function () { switching = false; }, 1500);

@@ -57,6 +57,8 @@ async function startServer() {
      两个文件都给足长度，才测得出「播放进度」 */
   await writeFile(path.join(music, "alpha.wav"), makeWav(12));
   await writeFile(path.join(music, "beta.wav"), makeWav(20));
+  /* 短的一首，用来验证「播完自动切下一首」 */
+  await writeFile(path.join(music, "gamma.wav"), makeWav(3));
 
   const mainDoc = path.join(tmp, "main.txt");
   await writeFile(mainDoc, "序章\r\n第一章\r\n正文\r\n", "utf8");
@@ -112,7 +114,7 @@ async function main() {
     await page.locator("#musicBlock").click();
     await page.waitForTimeout(500);
     const names = await page.locator("#mpList .mp-item .mp-name").allTextContents();
-    ok("歌单读到 2 首", names.length === 2, names.join("/"));
+    ok("歌单读到 3 首", names.length === 3, names.join("/"));
 
     /* 播放第二首（beta） */
     await page.locator("#mpList .mp-item").nth(1).click();
@@ -158,6 +160,20 @@ async function main() {
     await page.waitForTimeout(400);
     const mode2 = (await page.locator("#mpMode").textContent()).trim();
     ok("刷新后仍是随机", mode2 === "随机", mode2);
+
+    /* 第四轮：一首放完要自动接下一首
+       （旧 bug：播完判定要求 playing=true，而 MCI 播完是 stopped，导致永远不切） */
+    console.log("\n第四轮：播完自动下一首");
+    await page.locator('[data-act="mode"]').click();      /* 随机 → 列表 */
+    await page.waitForTimeout(500);
+    const list = await page.evaluate(() =>
+      [...document.querySelectorAll("#mpList .mp-item .mp-name")].map((x) => x.textContent));
+    const gidx = list.indexOf("gamma");
+    ok("歌单里有 gamma", gidx >= 0, list.join("/"));
+    await page.locator("#mpList .mp-item").nth(gidx).click();
+    await page.waitForTimeout(5500);                      /* gamma 3 秒，留足播完 + 切歌时间 */
+    const afterTitle = (await page.locator("#musicTitle").textContent()).trim();
+    ok("播完自动切到下一首", !afterTitle.includes("gamma"), afterTitle);
   } finally {
     await browser.close();
     await server.close();
