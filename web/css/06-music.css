@@ -14,8 +14,8 @@
   border-radius: 16px;
   background: var(--face-3);
   box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
+  /* 这里刻意不用 backdrop-filter：面板背景 --face-3 已 88% 不透明，模糊看不出效果，
+     却会让动画每帧重算模糊 → 掉帧 → 表现成「啪一下直接出现」。 */
   opacity: 0;
   visibility: hidden;
   transform: translateY(14px) scale(.96);
