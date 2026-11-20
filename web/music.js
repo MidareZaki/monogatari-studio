@@ -558,8 +558,12 @@
 
   function openPanel() {
     panel.hidden = false;
-    requestAnimationFrame(function () { panel.classList.add("open"); });
-    loadMusic(false);        /* 外部往目录里放了音频，打开面板就重扫一次 */
+    /* 强制先应用初始状态（opacity:0 / translateY），
+       否则「hidden 移除」和「加 .open」可能被浏览器合并成一帧，过渡不触发、看着就是硬切 */
+    void panel.offsetHeight;
+    panel.classList.add("open");
+    /* 歌单刷新放到下一帧，别在过渡进行时重建 DOM */
+    requestAnimationFrame(function () { loadMusic(false); });
   }
   function closePanel() {
     panel.classList.remove("open");
