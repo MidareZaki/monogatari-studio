@@ -2689,9 +2689,10 @@
         flashStatus("卷名不能为空", "warn");
         return;
       }
-      /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
+      /* 新建卷：卷名写进 volume，章节名固定「卷首」；
+         新建章节：不传 volume，交给后端默认并进最后一卷 */
       var chapName = asVolume ? "卷首" : name;
-      var volName = asVolume ? name : "";
+      var volName = asVolume ? name : undefined;
       return window.WSAPI.projectAppend(serialProject.dir, chapName, volName).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
