@@ -646,7 +646,12 @@
 
   function toBall(silent) {
     if (!ballEl || !musicWrap) return;
-    musicWrap.hidden = true;          /* 侧栏音乐块消失（三个模式通用） */
+    var block = document.querySelector("#musicBlock");
+    if (block) block.hidden = true;   /* 只隐藏音乐条：球化按钮留着，再点一次能回侧栏 */
+    if (toBallBtn) {
+      toBallBtn.textContent = "▣";
+      toBallBtn.title = "回到侧栏模式";
+    }
     ballEl.hidden = false;
     if (ballPos) placeBall(ballPos.left, ballPos.top);
     else placeBall(window.innerWidth - 88, window.innerHeight - 200);
@@ -660,7 +665,12 @@
   function toInline(silent) {
     if (!ballEl || !musicWrap) return;
     ballEl.hidden = true;
-    musicWrap.hidden = false;
+    var block = document.querySelector("#musicBlock");
+    if (block) block.hidden = false;
+    if (toBallBtn) {
+      toBallBtn.textContent = "◯";
+      toBallBtn.title = "变成悬浮音乐球";
+    }
     playerMode = "inline";
     closePanel();
     clearPanelAnchor();
@@ -763,8 +773,14 @@
     toBallBtn.addEventListener("click", function (e) {
       e.stopPropagation();
       e.preventDefault();
-      toBall();
-      flashStatus("已变成悬浮音乐球 · 双击球可放回侧栏", "ok");
+      /* 同一个按钮切换两种形态：球化 ↔ 回侧栏 */
+      if (playerMode === "ball") {
+        toInline();
+        flashStatus("已放回侧栏", "ok");
+      } else {
+        toBall();
+        flashStatus("已变成悬浮音乐球 · 双击球可放回侧栏", "ok");
+      }
     });
   }
 

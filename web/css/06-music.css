@@ -208,7 +208,11 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
   position: relative;
   display: flex;              /* 让 .musicblock 撑满（原来是 railfoot 的 flex 子项） */
   width: 100%;
+  min-height: 34px;           /* 音乐条收起（球化）后仍给球化按钮留出定位高度 */
 }
+
+/* 球化后只隐藏音乐条，球化按钮留着（再点一次回侧栏） */
+.musicblock[hidden] { display: none; }
 
 /* 右侧留出球化按钮的位置，避免文字被盖住 */
 .musicwrap .musicblock {
@@ -240,6 +244,7 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 .mballbtn:hover { color: var(--accent); border-color: var(--accent); }
 .shell.compact .mballbtn { display: none; }   /* 收起的窄侧栏放不下 */
 
+/* 拖动时不能给 left/top 加过渡，否则跟手会滞后；松手后恢复，吸附才有滑行动画 */
 .musicball {
   position: fixed;
   right: 24px;
@@ -255,11 +260,18 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
   box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
   z-index: 95;
   cursor: grab;
-  transition: transform var(--t-fast), box-shadow var(--t-fast);
+  transition: transform var(--t-fast), box-shadow var(--t-fast),
+              left 240ms cubic-bezier(.16, 1, .3, 1),
+              top 240ms cubic-bezier(.16, 1, .3, 1);
 }
 .musicball[hidden] { display: none; }
 .musicball:hover { transform: scale(1.05); }
-.musicball.dragging { cursor: grabbing; transform: scale(1.02); }
+/* 拖动途中不插值 left/top（否则跟手滞后），松手移除这个类后吸附才有滑行 */
+.musicball.dragging {
+  cursor: grabbing;
+  transform: scale(1.02);
+  transition: transform var(--t-fast), box-shadow var(--t-fast);
+}
 
 /* 外圈进度环：r=29 → 周长约 182.2 */
 .mb-ring {
