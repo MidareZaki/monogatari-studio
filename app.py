@@ -1692,9 +1692,15 @@ class AppHandler(QuietHandler):
                 self._json({"ok": False, "error": "不是项目目录"}, 404)
                 return
             chaps = meta.get("chapters") or []
-            # 没指定卷时默认并进最后一卷，避免新章节单开一个「未分卷」
+            # 没指定卷时，并进「最后一个有名字的卷」：
+            # 跳过未分卷的章节（项目里历史遗留的未分卷不该把新章节也拖进去）
             if not explicit_volume and chaps:
-                volume = (chaps[-1].get("volume") or "").strip()
+                volume = ""
+                for c in reversed(chaps):
+                    v = (c.get("volume") or "").strip()
+                    if v:
+                        volume = v
+                        break
             n = len(chaps) + 1
             title = name or ("第%d章" % n)
             fn = "%03d %s.txt" % (n, re.sub(r'[\\/:*?"<>|]+', "_", title))

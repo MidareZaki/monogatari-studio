@@ -196,14 +196,18 @@ async function main() {
     ok("章节列表非空", await page.locator("#serialList .citem").count() >= 1);
 
     /* 新建章节：标题留空应当自动编号并真的建出来
-       （曾经的 bug：askText 把空串当取消，点确认后毫无反应） */
+       （曾经的 bug：askText 把空串当取消，点确认后毫无反应）
+       同时校验请求体不带 volume 字段——后端靠「没有这个键」来判断继承最后一卷 */
     const beforeNew = await page.locator("#serialList .citem").count();
     await page.locator("#btnNewChapter").click();
     await page.waitForTimeout(400);
+    const appendReqP = page.waitForRequest((r) => r.url().includes("/api/project/append"));
     await page.locator('#serialNewMenu [data-act="chapter"]').click();
     await page.waitForTimeout(450);
     await page.locator("#tpInput").fill("");
     await page.locator("#tpOk").click();
+    const appendBody = JSON.parse((await appendReqP).postData() || "{}");
+    ok("新建章节请求不带 volume 字段", !("volume" in appendBody), JSON.stringify(appendBody));
     await page.waitForTimeout(900);
     const afterNew = await page.locator("#serialList .citem").count();
     ok("留空新建章节会真的建出来", afterNew === beforeNew + 1, `${beforeNew} → ${afterNew}`);

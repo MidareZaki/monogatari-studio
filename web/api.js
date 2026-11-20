@@ -167,10 +167,14 @@
     },
 
     projectAppend: function (dir, name, volume) {
+      /* 只有明确给了卷名才带 volume 字段：后端据此区分「没指定（继承最后一卷）」
+         和「显式空串（故意未分卷）」。写成 volume || "" 会把两者混成一谈。 */
+      var body = { dir: dir, name: name };
+      if (volume !== undefined && volume !== null) body.volume = volume;
       return req("/api/project/append", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ dir: dir, name: name, volume: volume || "" })
+        body: JSON.stringify(body)
       });
     },
 
