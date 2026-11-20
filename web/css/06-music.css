@@ -204,12 +204,23 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
    音乐球（对齐 Qt 版 BallPlayer / BallPanel）
    侧栏音乐块右上角「◯」→ 球化；球可拖动、悬停展开、双击放回侧栏
    ============================================================================ */
-.musicwrap { position: relative; }
+.musicwrap {
+  position: relative;
+  display: flex;              /* 让 .musicblock 撑满（原来是 railfoot 的 flex 子项） */
+  width: 100%;
+}
+
+/* 右侧留出球化按钮的位置，避免文字被盖住 */
+.musicwrap .musicblock {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 30px;
+}
 
 .mballbtn {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  right: 4px;                 /* 右下角 */
+  bottom: 4px;
   width: 20px;
   height: 20px;
   padding: 0;
