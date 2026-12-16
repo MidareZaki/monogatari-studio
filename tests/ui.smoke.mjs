@@ -153,6 +153,19 @@ async function main() {
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
     ok("启动遮罩已淡出", await page.locator("#bootVeil").isHidden());
     ok("今日目标环形进度存在", await page.locator("#todayRing").count() === 1);
+    ok("查找/历史/专注在标题栏",
+      (await page.locator("#titlebar #btnFind").count()) === 1 &&
+      (await page.locator("#titlebar #btnHistory").count()) === 1 &&
+      (await page.locator("#titlebar #btnFocus").count()) === 1);
+    ok("侧栏页面组只剩四个模式",
+      (await page.locator("#nav .modeitem").count()) === 4 &&
+      (await page.locator("#nav #btnFind, #nav #btnHistory, #nav #btnFocus").count()) === 0);
+    await page.locator("#btnFind").click();
+    await page.waitForTimeout(320);
+    ok("标题栏查找按钮可打开查找栏", await page.locator("#findbar").isVisible());
+    await page.locator("#btnFind").click();
+    await page.waitForTimeout(380);
+    ok("再次点击闭合查找栏", await page.locator("#findbar").isHidden());
     ok("窗口按钮保留字符按钮", await page.locator(".winbtns .winbtn").count() === 3 && ((await page.locator('.winbtn[data-win="close"]').textContent()) || "").trim() === "✕");
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");

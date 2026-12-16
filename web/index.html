@@ -77,16 +77,6 @@
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span>
       </button>
 
-      <button class="navitem workonly" id="btnFind">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">查找</span>
-      </button>
-      <button class="navitem workonly" id="btnHistory">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span class="lbl">历史</span>
-      </button>
-      <button class="navitem workonly" id="btnFocus">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span class="lbl">专注</span>
-      </button>
-
       <div class="navgroup"><span>偏好</span></div>
       <button class="navitem" id="btnTheme" title="设置">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-gear"/></svg><span class="lbl">设置</span>
@@ -124,6 +114,17 @@
 
     <header class="titlebar" id="titlebar">
       <span class="wintitle" id="wintitle">日常</span>
+      <div class="titlebar-tools workonly" id="titlebarTools">
+        <button class="tbtool" id="btnFind" title="查找 (Ctrl+F)">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>查找</span>
+        </button>
+        <button class="tbtool" id="btnHistory" title="历史版本">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span>历史</span>
+        </button>
+        <button class="tbtool" id="btnFocus" title="专注模式 (F9)">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span>专注</span>
+        </button>
+      </div>
       <div class="winbtns">
         <button class="winbtn" data-win="min" title="最小化">─</button>
         <button class="winbtn" data-win="max" title="最大化">▢</button>
