@@ -37,6 +37,7 @@
   var penName = "";                /* 导出默认署名（可选） */
   var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
   var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
+  var guideDone = true;            /* 新手指引是否已看过（全新用户在命名完成后弹出；老用户默认 true） */
   var settingsOpen = false;        /* 当前是否在独立设置页 */
   var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */

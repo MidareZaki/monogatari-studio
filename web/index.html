@@ -1078,6 +1078,24 @@
   </div>
 </div>
 
+<!-- ============ 新手指引（首次命名后出现；帮助里可重看） ============ -->
+<div class="modal onboard guide" id="guideModal" hidden>
+  <div class="modalbox guide-box">
+    <div class="guide-top">
+      <div class="onboard-kicker" id="guideKicker">新手指引 · 1 / 5</div>
+      <button class="guide-x" id="guideClose" title="关闭" aria-label="关闭">✕</button>
+    </div>
+    <div class="guide-step" id="guideStep"></div>
+    <div class="guide-dots" id="guideDots"></div>
+    <div class="modalfoot guide-foot">
+      <button class="btn ghost" id="guideSkip">跳过指引</button>
+      <span class="guide-spacer"></span>
+      <button class="btn ghost" id="guidePrev">上一步</button>
+      <button class="btn accent" id="guideNext">下一步</button>
+    </div>
+  </div>
+</div>
+
 <!-- ============ 帮助 / 快捷键 ============ -->
 <div class="modal" id="helpModal" hidden>
   <div class="modalbox wide">
@@ -1101,6 +1119,7 @@
       主稿与项目默认在 <code>data\workspace\</code>（可用环境变量 WS_WORKSPACE 调整）。
     </p>
     <div class="modalfoot">
+      <button class="btn ghost" id="helpGuide">新手指引</button>
       <button class="btn accent" id="helpClose">知道了</button>
     </div>
   </div>

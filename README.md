@@ -24,7 +24,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 暂缓：回收站独立页。
 
-首次启动会弹出「为你的工坊命名」（默认名「物语工坊」，可跳过，设置里可随时改）；默认工作区在 `data/workspace`（可用 WS_WORKSPACE 覆盖）。
+首次启动会弹出「为你的工坊命名」（默认名「物语工坊」，可跳过，设置里可随时改），随后显示 5 步新手指引（可跳过；左侧「帮助」里可重看）；默认工作区在 `data/workspace`（可用 WS_WORKSPACE 覆盖）。
 
 设置是独立页面（侧栏齿轮进入）：左分类导航（外观/阅读/写作/数据与备份/快捷键/关于）+ 搜索过滤 + 每项/全部恢复默认 + 数据目录/一键自检 + 工坊名与笔名。
 
@@ -87,7 +87,7 @@ cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法 + ESLint + ruff（lint 已并入 check）
 npm run test:fast    # check + 后端 31 组
-npm test             # 后端 31 + 前端 150 + 音乐 27 + 首次命名 16 + 保存流程 21 = 245 项
+npm test             # 后端 31 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 = 264 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

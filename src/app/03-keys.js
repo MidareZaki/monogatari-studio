@@ -15,6 +15,8 @@
       });
       if (top.id === "onboardModal") {
         if (typeof finishOnboarding === "function") finishOnboarding("", "");
+      } else if (top.id === "guideModal") {
+        if (typeof closeGuide === "function") closeGuide(); else top.hidden = true;
       } else if (top.id === "confirmPrompt") {
         var cfCancel = $("#cfCancel"); if (cfCancel) cfCancel.click(); else top.hidden = true;
       } else if (top.id === "textPrompt") {

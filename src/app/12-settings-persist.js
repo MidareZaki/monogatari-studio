@@ -78,6 +78,8 @@
     closeOnboardingModal();
     saveSettings();
     flashStatus("欢迎，" + workshopName + (penName ? " · 笔名 " + penName : ""), "ok");
+    /* 命名完成 → 稍后弹出新手指引（guideDone 此时为 false，关闭/跳过后落盘 true） */
+    setTimeout(function () { if (typeof openGuide === "function") openGuide(); }, 260);
   }
 
   function showOnboardingModal() {
@@ -104,10 +106,12 @@
     applySettings(s);
     applyWorkshopName(s.workshopName || "物语工坊", true);
     applyPenName(s.penName || "");
+    maybeResumeGuide();
   }
 
   function startFresh() {
     applyWorkshopName("物语工坊", true);
+    guideDone = false;
     onboardingPending = true;
     showOnboardingModal();
   }
@@ -169,6 +173,7 @@
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
+      guideDone: guideDone,
       bgImage: bgImage,
       bgDim: bgDim,
       bgBlur: bgBlur,
@@ -180,6 +185,7 @@
 
   function applySettings(s) {
     if (!s || typeof s !== "object") return;
+    if (typeof s.guideDone === "boolean") guideDone = s.guideDone;
     if (s.workshopName) applyWorkshopName(s.workshopName, true);
     if (typeof s.penName === "string") applyPenName(s.penName);
     bgImage = (typeof s.bgImage === "string") ? s.bgImage : "";
@@ -325,6 +331,114 @@
   }
   window.addEventListener("beforeunload", saveSettingsNow);
   window.addEventListener("pagehide", saveSettingsNow);
+
+  /* ---------- 新手指引（首次启动命名后出现；帮助里可重看） ---------- */
+  var GUIDE_STEPS = [
+    {
+      title: "四个模式，各管一摊",
+      body: "左侧可以在四种模式之间切换：<br>" +
+        "· <b>日常</b>：写正文、管文件，最常用的写作区<br>" +
+        "· <b>阅读</b>：读参考文稿与主稿<br>" +
+        "· <b>连载</b>：按卷、按章整理长文并导出<br>" +
+        "· <b>设定</b>：管人物卡、世界观、大纲和关系图"
+    },
+    {
+      title: "写就是了，默认自动保存",
+      body: "停手约 <b>1.5 秒</b>就会自动保存，状态栏中间显示「未保存 / 已保存」。<br>" +
+        "新文件第一次保存会弹出另存为；另存为后可以把所在的文件夹设为<b>默认保存文件夹</b>，以后新文件就会直接存进去（重名自动加序号，不覆盖）。",
+      hint: "自动保存间隔：设置 → 写作 → 自动保存　·　默认文件夹：设置 → 数据与备份"
+    },
+    {
+      title: "导入旧稿，或用文件菜单",
+      body: "左侧<b>书库</b>可以把 .txt / .md 导入成书；把文件直接<b>拖进窗口</b>也会新建标签打开。<br>" +
+        "底部工具栏右侧的「文件」菜单里有新建、打开、保存、另存为。"
+    },
+    {
+      title: "几个常用快捷键",
+      body: "<kbd>Ctrl</kbd>+<kbd>S</kbd> 保存　<kbd>Ctrl</kbd>+<kbd>F</kbd> 查找　<kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏　<kbd>F9</kbd> 专注　<kbd>Esc</kbd> 关闭弹层<br>" +
+        "日常工具栏最左边还有 <b>查找 / 历史 / 专注</b> 三个快捷按钮。"
+    },
+    {
+      title: "随时回来",
+      body: "这份指引以后可以在左侧<b>帮助</b>里重新查看；所有偏好都在<b>设置</b>里，改完即时生效。<br>好了，开始写下第一句吧。"
+    }
+  ];
+
+  var guideIdx = 0;
+
+  function maybeResumeGuide() {
+    if (onboardingDone && guideDone === false) {
+      setTimeout(function () { if (typeof openGuide === "function") openGuide(); }, 700);
+    }
+  }
+
+  function renderGuideStep() {
+    var box = $("#guideStep");
+    if (!box) return;
+    var st = GUIDE_STEPS[guideIdx];
+    box.innerHTML = "<h3>" + st.title + "</h3><div class=\"guide-body\">" + st.body + "</div>" +
+      (st.hint ? "<div class=\"guide-hint\">" + st.hint + "</div>" : "");
+    var kicker = $("#guideKicker");
+    if (kicker) kicker.textContent = "新手指引 · " + (guideIdx + 1) + " / " + GUIDE_STEPS.length;
+    var dots = $("#guideDots");
+    if (dots) {
+      var html = "";
+      for (var i = 0; i < GUIDE_STEPS.length; i++) {
+        html += "<span class=\"guide-dot" + (i === guideIdx ? " on" : "") + "\"></span>";
+      }
+      dots.innerHTML = html;
+    }
+    var prev = $("#guidePrev");
+    if (prev) prev.disabled = guideIdx === 0;
+    var next = $("#guideNext");
+    if (next) next.textContent = guideIdx === GUIDE_STEPS.length - 1 ? "开始写作" : "下一步";
+    box.classList.remove("in");
+    void box.offsetWidth;
+    box.classList.add("in");
+  }
+
+  function openGuide() {
+    var m = $("#guideModal");
+    if (!m) return;
+    guideIdx = 0;
+    renderGuideStep();
+    m.hidden = false;
+    m.classList.remove("out");
+  }
+
+  function closeGuide() {
+    var m = $("#guideModal");
+    if (!m || m.hidden) return;
+    guideDone = true;
+    if (typeof saveSettings === "function") saveSettings();
+    if (typeof ANIM !== "undefined" && ANIM.reduced && ANIM.reduced()) {
+      m.hidden = true;
+      m.classList.remove("out");
+      return;
+    }
+    m.classList.add("out");
+    setTimeout(function () { m.hidden = true; m.classList.remove("out"); }, 180);
+  }
+
+  (function bindGuideUI() {
+    var m = $("#guideModal");
+    if (!m) return;
+    $("#guideNext").addEventListener("click", function () {
+      if (guideIdx < GUIDE_STEPS.length - 1) { guideIdx += 1; renderGuideStep(); }
+      else closeGuide();
+    });
+    $("#guidePrev").addEventListener("click", function () {
+      if (guideIdx > 0) { guideIdx -= 1; renderGuideStep(); }
+    });
+    $("#guideSkip").addEventListener("click", closeGuide);
+    $("#guideClose").addEventListener("click", closeGuide);
+    m.addEventListener("click", function (e) { if (e.target === this) closeGuide(); });
+    if ($("#helpGuide")) $("#helpGuide").addEventListener("click", function () {
+      var hm = $("#helpModal");
+      if (hm) hm.hidden = true;
+      openGuide();
+    });
+  })();
 
   /* ---------- 帮助 / 快捷键 ---------- */
   $("#btnHelp").addEventListener("click", function () {
