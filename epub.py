@@ -47,10 +47,17 @@ ALLOWED_TAGS = {
 }
 VOID_TAGS = {"br", "hr", "img"}
 SKIP_TAGS = {
-    "script", "style", "iframe", "object", "embed", "svg", "math",
+    "script", "style", "iframe", "object", "embed", "math",
     "form", "input", "button", "select", "textarea", "link", "meta",
     "base", "noscript", "template", "canvas", "audio", "video", "source",
     "head", "title",
+}
+# SVG 里只认 <image>（EPUB 常用 <svg><image xlink:href=.../></svg> 包插图），其余图形标签忽略
+SVG_IGNORE_TAGS = {
+    "svg", "g", "defs", "path", "circle", "ellipse", "rect", "line",
+    "polyline", "polygon", "text", "tspan", "use", "symbol", "clippath",
+    "mask", "lineargradient", "radialgradient", "stop", "pattern", "marker",
+    "filter", "desc", "image",
 }
 ALLOWED_ATTRS = {"id", "title", "lang", "dir", "alt", "colspan", "rowspan", "scope", "abbr"}
 SAFE_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]{0,80}$")
@@ -296,11 +303,21 @@ class _Sanitizer(HTMLParser):
             return
         if self.skip:
             return
+        a = dict(attrs)
         if tag in ("html", "body"):
+            return
+        if tag in SVG_IGNORE_TAGS:
+            if tag != "image":
+                return
+            src = _resolve(self.base_dir, a.get("xlink:href") or a.get("href") or a.get("src") or "")
+            if not src or src not in self.zip_names:
+                return
+            if os.path.splitext(src)[1].lower() not in IMG_TYPES:
+                return
+            self.out.append('<img src="%s">' % html.escape(self._asset_url(src), quote=True))
             return
         if tag not in ALLOWED_TAGS:
             return
-        a = dict(attrs)
         if tag == "img":
             src = _resolve(self.base_dir, a.get("src") or "")
             if not src or src not in self.zip_names:
@@ -410,15 +427,15 @@ def _sanitize_chapter(book_path, base_dir, zip_names, spine_index, chapter_index
 
 
 def _strip_dup_title(html_out, title):
-    """章节正文开头若自带的 h1/h2 与章节标题相同，去掉这个重复标题。"""
+    """章节正文开头（可带一层或多层开头 div）若自带的 h1/h2 与章节标题相同，去掉重复标题。"""
     if not html_out or not title:
         return html_out
-    m = re.match(r'^\s*<h([1-3])[^>]*>(.*?)</h\1>\s*', html_out, re.S)
+    m = re.match(r'^(\s*(?:<(?:div|header|section|article|main)[^>]*>\s*)*)<h([1-3])[^>]*>(.*?)</h\2>\s*', html_out, re.S)
     if not m:
         return html_out
-    inner = re.sub(r"(?s)<[^>]+>", "", m.group(2))
+    inner = re.sub(r"(?s)<[^>]+>", "", m.group(3))
     if re.sub(r"\s+", "", html.unescape(inner)) == re.sub(r"\s+", "", title):
-        return html_out[m.end():]
+        return m.group(1) + html_out[m.end():]
     return html_out
 
 
@@ -562,6 +579,7 @@ def _parse(path):
                 toc_titles[idx] = title
 
         chapters = []
+        title_fallback = []
         kept_old_to_new = {}
         for old_i, sp in enumerate(spine_paths):
             raw = z.read_text(sp)
@@ -569,7 +587,13 @@ def _parse(path):
                 path, posixpath.dirname(sp), z.names, spine_index, old_i, raw)
             if not text and "<img" not in html_out:
                 continue
-            title = toc_titles.get(old_i) or _first_heading(raw) or _doc_title(raw) or ("第 %d 章" % (len(chapters) + 1))
+            title = toc_titles.get(old_i) or _first_heading(raw)
+            fallback = False
+            if not title:
+                title = _doc_title(raw)
+                fallback = True
+            if not title:
+                title = "第 %d 章" % (len(chapters) + 1)
             html_out = _strip_dup_title(html_out, title)
             chapters.append({
                 "title": title,
@@ -578,10 +602,26 @@ def _parse(path):
                 "chars": len(re.sub(r"\s", "", text)),
                 "source": sp,
             })
+            title_fallback.append(fallback)
             kept_old_to_new[old_i] = len(chapters) - 1
 
         if not chapters:
             raise EpubError("EPUB 没有可阅读的章节")
+
+        # 真实 EPUB 里常见：多章共用同一个 <title>（例如 Project Gutenberg 中文书）
+        # 这种回退出来的同名标题没有辨识度，改成「第 N 章」；目录/首标题给出的名字保持不动。
+        from collections import Counter
+        title_counts = Counter(c["title"] for c in chapters)
+        for ci, c in enumerate(chapters):
+            if title_counts[c["title"]] > 1 and title_fallback[ci]:
+                new_title = "第 %d 章" % (ci + 1)
+                bump = 2
+                while any(x["title"] == new_title for x in chapters):
+                    new_title = "第 %d 章 (%d)" % (ci + 1, bump)
+                    bump += 1
+                c["title"] = new_title
+        # 目录如果只覆盖极少数章节（比如只剩版权页链接），把没覆盖的章节按阅读顺序补进去
+        sparse_toc = any(title_fallback)
 
         toc = []
         seen = set()
@@ -603,6 +643,13 @@ def _parse(path):
             toc.append({"title": title, "chapter": ci, "level": max(1, min(4, int(it.get("level") or 1)))})
         if not toc:
             toc = [{"title": c["title"], "chapter": i, "level": 1} for i, c in enumerate(chapters)]
+        elif sparse_toc:
+            have = {t["chapter"] for t in toc}
+            if len(have) < len(chapters):
+                for ci, c in enumerate(chapters):
+                    if ci not in have:
+                        toc.append({"title": c["title"], "chapter": ci, "level": 1})
+                toc.sort(key=lambda t: (t["chapter"], t["level"]))
 
         title = meta["title"] or os.path.splitext(os.path.basename(path))[0]
         total_chars = sum(c["chars"] for c in chapters)

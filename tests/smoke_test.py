@@ -790,8 +790,11 @@ class SmokeTest(unittest.TestCase):
             '</body></html>')
         ch2 = (
             '<?xml version="1.0" encoding="utf-8"?>'
-            '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
-            '<h1>第二章 继续</h1><p>第二章正文</p></body></html>')
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><body>'
+            '<div class="wrap"><header class="hdr"><h1>第二章 继续</h1><p>第二章正文</p>'
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">'
+            '<image xlink:href="img/pic.png" width="1" height="1"/></svg>'
+            '</header></div></body></html>')
         with zipfile.ZipFile(epub_path, "w") as z:
             z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
             z.writestr("META-INF/container.xml", container)
@@ -839,6 +842,11 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(j2.get("ok"), j2)
         self.assertEqual(j2["title"], "第二章 继续")
         self.assertIn("第二章正文", j2["chapter_html"])
+        # 真实 EPUB 常见：章标题嵌在开头 <div> 里 → 与章名相同的 h1 也要去掉
+        self.assertNotIn("<h1>第二章 继续</h1>", j2["chapter_html"])
+        # 真实 EPUB 常见：<svg><image xlink:href=.../></svg> 包插图 → 转成 <img>
+        self.assertIn('/api/epub/asset?path=', j2["chapter_html"])
+        self.assertIn("<img ", j2["chapter_html"])
 
         code, data = call(self.url("/api/epub/asset") + "?" + urllib.parse.urlencode(
             {"path": epub_path, "href": "OEBPS/img/pic.png"}))
@@ -859,6 +867,36 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(items, sr)
         self.assertEqual(items[0]["index"], 1)
         self.assertEqual(items[0]["chapter"], "第二章 继续")
+
+        # 真实书常见：多章共用同一个 <title> 且没有标题标签 → 回退成「第 N 章」，目录补齐
+        dup_path = os.path.join(self.tmp, "无标题.epub")
+        dup_opf = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:identifier id="bid">urn:uuid:dup</dc:identifier>'
+            '<dc:title>无标题书</dc:title><dc:creator>某作者</dc:creator></metadata>'
+            '<manifest>'
+            '<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>'
+            '</manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+        dup_a = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+                 '<head><title>无标题书</title></head><body><p>甲章正文</p></body></html>')
+        dup_b = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
+                 '<head><title>无标题书</title></head><body><p>乙章正文</p></body></html>')
+        with zipfile.ZipFile(dup_path, "w") as z:
+            z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+            z.writestr("META-INF/container.xml", container)
+            z.writestr("OEBPS/content.opf", dup_opf)
+            z.writestr("OEBPS/a.xhtml", dup_a)
+            z.writestr("OEBPS/b.xhtml", dup_b)
+        code, jdup = call(self.url("/api/import"), {"path": dup_path})
+        self.assertTrue(jdup.get("ok"), jdup)
+        self.assertEqual(jdup["titles"], ["第 1 章", "第 2 章"])
+        code, jd = call(self.url("/api/epub") + "?" + urllib.parse.urlencode({"path": dup_path, "i": 0}))
+        self.assertTrue(jd.get("ok"), jd)
+        self.assertEqual(jd["titles"], ["第 1 章", "第 2 章"])
+        self.assertEqual(len(jd["toc"]), 2)
 
         # 损坏的 EPUB：导入给出明确错误，不影响服务
         bad_path = os.path.join(self.tmp, "坏书.epub")
