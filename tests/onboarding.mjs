@@ -108,7 +108,7 @@ async function main() {
     ok("左上角工坊名自动替换",
       (await page.locator(".brand").first().textContent()).trim() === "小满的工坊",
       await page.locator(".brand").first().textContent());
-    ok("页面标题自动替换", (await page.title()) === "小满的工坊", await page.title());
+    ok("页面标题自动替换", (await page.title()) === "小满的工坊 / Monogatari Studio", await page.title());
     const st1 = await waitSettings(server.base,
       (s) => s.workshopName === "小满的工坊" && s.penName === "小满" && s.onboarded === true && s.guideDone === true);
     ok("工坊名 / 笔名 / onboarded / guideDone 已写入 settings.json",

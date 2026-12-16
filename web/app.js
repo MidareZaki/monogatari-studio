@@ -4969,11 +4969,11 @@
 
   function paintWorkshopName(silent) {
     $$(".js-workshop-name").forEach(function (el) { el.textContent = workshopName; });
-    document.title = workshopName;
+    document.title = workshopName + " / Monogatari Studio";
     var inp = $("#setWorkshopName");
     if (inp && document.activeElement !== inp) inp.value = workshopName;
     if (!silent && window.pywebview && window.pywebview.api && window.pywebview.api.set_title) {
-      try { window.pywebview.api.set_title(workshopName); } catch (e) { wsLog("app", e); }
+      try { window.pywebview.api.set_title(workshopName + " / Monogatari Studio"); } catch (e) { wsLog("app", e); }
     }
   }
 

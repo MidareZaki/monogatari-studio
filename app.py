@@ -93,7 +93,8 @@ store.set_logger(_boot_log)
 
 APP_ID = "Wuyu.Workshop"
 MUTEX_NAME = "Local\\WuyuWorkshop"
-APP_NAME = "物语工坊"
+APP_NAME = "物语工坊 / Monogatari Studio"
+APP_NAME_SHORT = "物语工坊"
 
 # 工作区根：默认在程序目录 data/workspace 下（通用版不预设任何私人目录）。
 # 主稿 / 项目 / 导出都由它派生；可用 WS_WORKSPACE / WS_MAIN_DOC / WS_PROJECTS / WS_EXPORTS 覆盖（测试用）。
@@ -131,7 +132,7 @@ def default_author():
                 return name[:32]
     except Exception:
         pass
-    return APP_NAME
+    return APP_NAME_SHORT
 
 def _settings_path():
     return os.path.join(app_dir(), "data", "settings.json")
@@ -2992,7 +2993,7 @@ class Api:
         if not w:
             return False
         try:
-            t = str(title or "").strip()[:24] or APP_NAME
+            t = str(title or "").strip()[:60] or APP_NAME
             w.set_title(t)
             return True
         except Exception:
