@@ -11,9 +11,9 @@
      真实实现时把 playing / prog 换成 player.py 的 MCI 状态，走本地 API。
      ================================================================ */
   var tracks = [
-    { name: "与义妹的绫濑…", artist: "夜行", sec: 204 },
-    { name: "无职转生 OST · 旅路", artist: "OST", sec: 252 },
-    { name: "夜行", artist: "乱崎", sec: 178 }
+    { name: "示例曲目 · 夜航", artist: "工坊", sec: 204 },
+    { name: "示例曲目 · 晨雾", artist: "工坊", sec: 252 },
+    { name: "示例曲目 · 归途", artist: "工坊", sec: 178 }
   ];
   var trackIdx = 0;
   var playing = false;

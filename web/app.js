@@ -54,6 +54,10 @@
     lore: $("#view-lore")
   };
   var current = "daily";
+  var workshopName = "物语工坊";   /* 工坊显示名（首次命名 / 设置里可改） */
+  var penName = "";                /* 导出默认署名（可选） */
+  var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
+  var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -71,7 +75,7 @@
   var readBottomAt = 0;
   var readWheelLock = 0;
   var titles = {
-    daily: "日常 · Re：无职转生 作者：乱崎 .txt",
+    daily: "日常",
     read: "阅读 · 书库",
     serial: "连载 · 项目库",
     lore: "设定 · 设定集与大纲"
@@ -108,42 +112,6 @@
   $$(".navitem[data-mode]").forEach(function (b) {
     b.addEventListener("click", function () { setMode(b.dataset.mode); });
   });
-  $$(".navsub").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var name = b.textContent.replace("参考", "").trim();
-      var mode = b.dataset.open || "daily";
-      if (mode === "read") {
-        /* 参考书：切到阅读模式并直接打开《无职转生~到了异世界就拿出真本事~》 */
-        setMode("read");
-        var tries = 0;
-        var openRef = function () {
-          var hit = null;
-          books.forEach(function (x) {
-            if (!hit && (x.title || "").indexOf("到了异世界就拿出真本事") >= 0) hit = x;
-          });
-          if (hit) {
-            openBook(hit.id);
-            flashStatus("已打开参考书：" + hit.title, "ok");
-            return;
-          }
-          /* 书库可能还在异步加载，稍等重试一次 */
-          if (!books.length && tries < 3) {
-            tries++;
-            loadLibrary();
-            setTimeout(openRef, 600);
-            return;
-          }
-          flashStatus("书库里没有《无职转生~到了异世界就拿出真本事~》，先导入", "warn");
-        };
-        openRef();
-      } else {
-        setMode("daily");
-        addTab(name);
-        flashStatus("已打开 " + name, "ok");
-      }
-    });
-  });
-
   /* ---------------------------------------------------------- 侧栏折叠 */
   var railAnimTimer = 0;
   function toggleRail() {
@@ -668,12 +636,7 @@
      结构对齐 MangaNest：库头 + 网格卡片（3:4 封面）+ 列表视图切换。
      原型阶段用内存数据；接后端后换成 GET /api/library。
      ================================================================ */
-  var books = [
-    { id: 1, title: "无职转生", sub: "台版原文", ch: 42, words: "18.6 万", pct: 17, c1: "#2b3a67", c2: "#1b2233" },
-    { id: 2, title: "Re：无职转生", sub: "同人", ch: 12, words: "2.9 万", pct: 29, c1: "#3a2f5e", c2: "#201a33" },
-    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, words: "7.7 千", pct: 0, c1: "#274a3d", c2: "#16261f" },
-    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, words: "1.8 千", pct: 100, c1: "#4a3a2a", c2: "#241d15" }
-  ];
+  var books = [];
   var nextId = 5;
   var grid = $("#thumbgrid");
 
@@ -2328,8 +2291,8 @@
       ? "填完整路径（含盘符）。保存后会写入磁盘，并成为当前正在编辑的文件。"
       : "原型：模拟系统文件对话框，确认后只改界面。";
     $("#fdName").value = mode === "saveas"
-      ? (currentDoc || "D:\\aiwriting\\" + (currentTabName() || "未命名.txt"))
-      : "Re：无职转生 作者：乱崎 .txt";
+      ? (currentDoc || (currentTabName() || "未命名.txt"))
+      : "未命名.txt";
     fd.hidden = false;
   }
 
@@ -2346,11 +2309,8 @@
       flashStatus("已打开 " + name, "ok");
       return;
     }
-    /* 另存为：没写盘符就落在主稿目录 */
+    /* 另存为：填完整路径（含盘符）；没写扩展名补 .txt */
     var path = name;
-    if (!/^[a-zA-Z]:[\\/]/.test(path) && !/^[\\/]{2}/.test(path)) {
-      path = "D:\\aiwriting\\" + path;
-    }
     if (!/\.[a-z0-9]+$/i.test(path)) path += ".txt";
     doSaveAs(path);
   });
@@ -3069,12 +3029,7 @@
   /* ================================================================
      连载项目库：与阅读书库是两套数据（阅读=导入的 txt，连载=写作项目）
      ================================================================ */
-  var projects = [
-    { id: 1, title: "无职转生", sub: "同人 · 卷三", ch: 42, done: 12, words: "18.6 万", c1: "#2b3a67", c2: "#1b2233" },
-    { id: 2, title: "Re：无职转生", sub: "回溯篇", ch: 12, done: 5, words: "2.9 万", c1: "#3a2f5e", c2: "#201a33" },
-    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, done: 3, words: "7.7 千", c1: "#274a3d", c2: "#16261f" },
-    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, done: 5, words: "1.8 千", c1: "#4a3a2a", c2: "#241d15" }
-  ];
+  var projects = [];
   var nextProjectId = 5;
   var serialGrid = $("#serialGrid");
   var serialProject = null;
@@ -3791,7 +3746,7 @@
       g.fillText(title || "", PAD, 86);
       g.fillStyle = "#8a7c6a";
       g.font = '20px "Microsoft YaHei", sans-serif';
-      g.fillText("乱崎的无职工作台", PAD, 126);
+      g.fillText((workshopName || "物语工坊"), PAD, 126);
       g.fillStyle = "#4a3f33";
       g.font = font;
       chunk.forEach(function (line, i) {
@@ -4039,6 +3994,116 @@
   var SETTINGS_KEY = "ws.settings";
   var bootMode = "restore";
 
+  /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
+  function normWorkshopName(v) {
+    var t = String(v || "").trim().slice(0, 12);
+    return t || "物语工坊";
+  }
+
+  function paintWorkshopName(silent) {
+    $$(".js-workshop-name").forEach(function (el) { el.textContent = workshopName; });
+    document.title = workshopName;
+    var inp = $("#setWorkshopName");
+    if (inp && document.activeElement !== inp) inp.value = workshopName;
+    if (!silent && window.pywebview && window.pywebview.api && window.pywebview.api.set_title) {
+      try { window.pywebview.api.set_title(workshopName); } catch (e) { wsLog("app", e); }
+    }
+  }
+
+  function applyWorkshopName(name, silent) {
+    workshopName = normWorkshopName(name);
+    paintWorkshopName(silent);
+  }
+
+  function applyPenName(v) {
+    penName = String(v || "").trim().slice(0, 16);
+    var inp = $("#setPenName");
+    if (inp && document.activeElement !== inp) inp.value = penName;
+  }
+
+  function closeOnboardingModal() {
+    var m = $("#onboardModal");
+    if (!m || m.hidden) return;
+    if (ANIM.reduced && ANIM.reduced()) { m.hidden = true; return; }
+    m.classList.add("out");
+    setTimeout(function () { m.hidden = true; m.classList.remove("out"); }, 180);
+  }
+
+  function finishOnboarding(name, pen) {
+    workshopName = normWorkshopName(name);
+    penName = String(pen || "").trim().slice(0, 16);
+    onboardingDone = true;
+    onboardingPending = false;
+    paintWorkshopName(false);
+    applyPenName(penName);
+    closeOnboardingModal();
+    saveSettings();
+    flashStatus("欢迎，" + workshopName + (penName ? " · 笔名 " + penName : ""), "ok");
+  }
+
+  function showOnboardingModal() {
+    var m = $("#onboardModal");
+    if (!m) return;
+    var ws = $("#obWorkshop"), ob = $("#obPen");
+    if (ws) ws.value = workshopName === "物语工坊" ? "" : workshopName;
+    if (ob) ob.value = penName;
+    m.hidden = false;
+    m.classList.remove("out");
+    setTimeout(function () { if (ws) ws.focus(); }, 60);
+  }
+
+  function readLocalSettings() {
+    try {
+      var v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+      return (v && typeof v === "object" && Object.keys(v).length) ? v : null;
+    } catch (e) { wsLog("app", e); return null; }
+  }
+
+  function adoptStoredSettings(s) {
+    onboardingDone = true;
+    onboardingPending = false;
+    applySettings(s);
+    applyWorkshopName(s.workshopName || "物语工坊", true);
+    applyPenName(s.penName || "");
+  }
+
+  function startFresh() {
+    applyWorkshopName("物语工坊", true);
+    onboardingPending = true;
+    showOnboardingModal();
+  }
+
+  (function bindWorkshopUI() {
+    var m = $("#onboardModal");
+    if (m) {
+      $("#obOk").addEventListener("click", function () {
+        finishOnboarding($("#obWorkshop").value, $("#obPen").value);
+      });
+      $("#obSkip").addEventListener("click", function () { finishOnboarding("", ""); });
+      ["#obWorkshop", "#obPen"].forEach(function (sel) {
+        var el = $(sel);
+        if (!el) return;
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); finishOnboarding($("#obWorkshop").value, $("#obPen").value); }
+          else if (e.key === "Escape") { e.preventDefault(); finishOnboarding("", ""); }
+        });
+      });
+      m.addEventListener("click", function (e) {
+        if (e.target === m) finishOnboarding("", "");
+      });
+    }
+    var wsInp = $("#setWorkshopName");
+    if (wsInp) wsInp.addEventListener("input", function () {
+      workshopName = normWorkshopName(this.value);
+      paintWorkshopName(false);
+    });
+    var penInp = $("#setPenName");
+    if (penInp) penInp.addEventListener("input", function () {
+      penName = String(this.value || "").trim().slice(0, 16);
+    });
+    window.addEventListener("pywebviewready", function () { paintWorkshopName(false); });
+  })();
+
   function collectSettings() {
     return {
       theme: document.body.dataset.theme || "night",
@@ -4062,12 +4127,17 @@
       serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
+      workshopName: workshopName,
+      penName: penName,
+      onboarded: onboardingDone,
       savedAt: new Date().toISOString()
     };
   }
 
   function applySettings(s) {
     if (!s || typeof s !== "object") return;
+    if (s.workshopName) applyWorkshopName(s.workshopName, true);
+    if (typeof s.penName === "string") applyPenName(s.penName);
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {
@@ -4143,6 +4213,7 @@
   }
 
   function saveSettings() {
+    if (onboardingPending) return;
     var s = collectSettings();
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.saveSettings(s).catch(wsCatch("app"));
@@ -4151,17 +4222,21 @@
   }
 
   function loadSettings() {
-    function applyLocal() {
-      try { applySettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null")); } catch (e) { wsLog("app", e); }
-    }
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.settings().then(function (r) {
-        if (r && r.ok && r.settings && Object.keys(r.settings).length) applySettings(r.settings);
-        else applyLocal();
-      }).catch(applyLocal);
+        var st = (r && r.ok && r.settings && typeof r.settings === "object") ? r.settings : {};
+        if (Object.keys(st).length) { adoptStoredSettings(st); return; }
+        var local = readLocalSettings();
+        if (local) { adoptStoredSettings(local); return; }
+        startFresh();
+      }).catch(function () {
+        var local = readLocalSettings();
+        if (local) adoptStoredSettings(local); else startFresh();
+      });
       return;
     }
-    applyLocal();
+    var local = readLocalSettings();
+    if (local) adoptStoredSettings(local); else startFresh();
   }
 
   var settingsTimer = 0;
@@ -4174,6 +4249,7 @@
 
   /* 关窗口时立刻落盘：避免 900ms 防抖还没执行就退出，导致设置丢失 */
   function saveSettingsNow() {
+    if (onboardingPending) return;
     var s = collectSettings();
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { wsLog("app", e); }
     if (!(window.WSAPI && window.WSAPI.available)) return;
@@ -4197,7 +4273,7 @@
     box.hidden = false;
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.health().then(function (h) {
-        if (h && h.doc) $("#helpDoc").textContent = h.doc;
+        if (h && h.doc) $("#helpDoc").textContent = h.doc_exists ? h.doc : "未设置主稿";
       }).catch(wsCatch("app"));
     }
   });
@@ -4293,29 +4369,19 @@
   }
 
   var DAILY_TEXT = [
-    "第一卷 幼年期 「回溯篇」",
+    "物语工坊",
     "",
-    "序章 「在那之后的几十年」",
+    "在这里写下今天的第一段文字。",
     "",
-    "「就算吃了败仗，人生还是得继续过下去。」",
-    "",
-    "眼前是绘画着巨大魔法阵的房间。",
-    "",
-    "墙壁上乱七八糟的钉了一大堆绘画着草稿的图纸，地上同样是凌乱一片。",
-    "",
-    "我站在那魔法阵的前方，缓缓闭上眼睛。",
-    "",
-    "……（CodeMirror 6 已接管这里：试试输入、Ctrl+Z、点底部 A 换字号）"
+    "……（CodeMirror 6 已接管编辑：支持输入、撤销/重做、查找替换与自动保存）"
   ].join("\n");
 
   var SERIAL_TEXT = [
-    "第三卷 · 第七章 启程",
+    "第一章 启程",
     "",
-    "雨水顺着军旗的边角滴下来，落在泥里没有声音。",
+    "在这里写下这一章的正文。",
     "",
-    "我站在队伍最后，看着远处那座还没醒来的城。",
-    "",
-    "……（写作区 · CodeMirror 6 · 43 字宽）"
+    "……（写作区 · 自动保存 · 每行字数可调）"
   ].join("\n");
 
   function restore(key, fallback) {
@@ -4332,7 +4398,7 @@
   paintWordCount();
 
   /* ================================================================
-     M1：连上本地服务就打开真实主稿（D:\aiwriting\...），否则用默认样例
+     M1：连上本地服务就打开工作区主稿（工作区的 main.txt 或 WS_MAIN_DOC），否则用默认样例
      ================================================================ */
   var currentDoc = "";
 
@@ -4417,8 +4483,22 @@
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
     }).catch(function (e) {
+      var msg = (e && e.message) || "未知错误";
+      if (window.WSAPI && window.WSAPI.available && /找不到文件/.test(msg)) {
+        /* 全新工作区还没有主稿：进入空白/欢迎态，而不是报错 */
+        currentDoc = "";
+        if (cmDaily) setDocText(cmDaily, "");
+        paintWordCount();
+        dirty = false;
+        clearAutosave();
+        setSaveState("空白草稿 · 还没有主稿");
+        if ($("#wintitle")) $("#wintitle").textContent = titles.daily;
+        if (typeof updateDailyEmpty === "function") updateDailyEmpty();
+        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件开始写作", "ok");
+        return;
+      }
       var hint = (window.WSAPI && window.WSAPI.available)
-        ? "主稿读取失败：" + ((e && e.message) || "未知错误")
+        ? "主稿读取失败：" + msg
         : "浏览器模式：未连接本地服务（保存只写浏览器）";
       flashStatus(hint, "warn");
     });

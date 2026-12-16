@@ -4,6 +4,116 @@
   var SETTINGS_KEY = "ws.settings";
   var bootMode = "restore";
 
+  /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
+  function normWorkshopName(v) {
+    var t = String(v || "").trim().slice(0, 12);
+    return t || "物语工坊";
+  }
+
+  function paintWorkshopName(silent) {
+    $$(".js-workshop-name").forEach(function (el) { el.textContent = workshopName; });
+    document.title = workshopName;
+    var inp = $("#setWorkshopName");
+    if (inp && document.activeElement !== inp) inp.value = workshopName;
+    if (!silent && window.pywebview && window.pywebview.api && window.pywebview.api.set_title) {
+      try { window.pywebview.api.set_title(workshopName); } catch (e) { wsLog("app", e); }
+    }
+  }
+
+  function applyWorkshopName(name, silent) {
+    workshopName = normWorkshopName(name);
+    paintWorkshopName(silent);
+  }
+
+  function applyPenName(v) {
+    penName = String(v || "").trim().slice(0, 16);
+    var inp = $("#setPenName");
+    if (inp && document.activeElement !== inp) inp.value = penName;
+  }
+
+  function closeOnboardingModal() {
+    var m = $("#onboardModal");
+    if (!m || m.hidden) return;
+    if (ANIM.reduced && ANIM.reduced()) { m.hidden = true; return; }
+    m.classList.add("out");
+    setTimeout(function () { m.hidden = true; m.classList.remove("out"); }, 180);
+  }
+
+  function finishOnboarding(name, pen) {
+    workshopName = normWorkshopName(name);
+    penName = String(pen || "").trim().slice(0, 16);
+    onboardingDone = true;
+    onboardingPending = false;
+    paintWorkshopName(false);
+    applyPenName(penName);
+    closeOnboardingModal();
+    saveSettings();
+    flashStatus("欢迎，" + workshopName + (penName ? " · 笔名 " + penName : ""), "ok");
+  }
+
+  function showOnboardingModal() {
+    var m = $("#onboardModal");
+    if (!m) return;
+    var ws = $("#obWorkshop"), ob = $("#obPen");
+    if (ws) ws.value = workshopName === "物语工坊" ? "" : workshopName;
+    if (ob) ob.value = penName;
+    m.hidden = false;
+    m.classList.remove("out");
+    setTimeout(function () { if (ws) ws.focus(); }, 60);
+  }
+
+  function readLocalSettings() {
+    try {
+      var v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+      return (v && typeof v === "object" && Object.keys(v).length) ? v : null;
+    } catch (e) { wsLog("app", e); return null; }
+  }
+
+  function adoptStoredSettings(s) {
+    onboardingDone = true;
+    onboardingPending = false;
+    applySettings(s);
+    applyWorkshopName(s.workshopName || "物语工坊", true);
+    applyPenName(s.penName || "");
+  }
+
+  function startFresh() {
+    applyWorkshopName("物语工坊", true);
+    onboardingPending = true;
+    showOnboardingModal();
+  }
+
+  (function bindWorkshopUI() {
+    var m = $("#onboardModal");
+    if (m) {
+      $("#obOk").addEventListener("click", function () {
+        finishOnboarding($("#obWorkshop").value, $("#obPen").value);
+      });
+      $("#obSkip").addEventListener("click", function () { finishOnboarding("", ""); });
+      ["#obWorkshop", "#obPen"].forEach(function (sel) {
+        var el = $(sel);
+        if (!el) return;
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); finishOnboarding($("#obWorkshop").value, $("#obPen").value); }
+          else if (e.key === "Escape") { e.preventDefault(); finishOnboarding("", ""); }
+        });
+      });
+      m.addEventListener("click", function (e) {
+        if (e.target === m) finishOnboarding("", "");
+      });
+    }
+    var wsInp = $("#setWorkshopName");
+    if (wsInp) wsInp.addEventListener("input", function () {
+      workshopName = normWorkshopName(this.value);
+      paintWorkshopName(false);
+    });
+    var penInp = $("#setPenName");
+    if (penInp) penInp.addEventListener("input", function () {
+      penName = String(this.value || "").trim().slice(0, 16);
+    });
+    window.addEventListener("pywebviewready", function () { paintWorkshopName(false); });
+  })();
+
   function collectSettings() {
     return {
       theme: document.body.dataset.theme || "night",
@@ -27,12 +137,17 @@
       serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
+      workshopName: workshopName,
+      penName: penName,
+      onboarded: onboardingDone,
       savedAt: new Date().toISOString()
     };
   }
 
   function applySettings(s) {
     if (!s || typeof s !== "object") return;
+    if (s.workshopName) applyWorkshopName(s.workshopName, true);
+    if (typeof s.penName === "string") applyPenName(s.penName);
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {
@@ -108,6 +223,7 @@
   }
 
   function saveSettings() {
+    if (onboardingPending) return;
     var s = collectSettings();
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.saveSettings(s).catch(wsCatch("app"));
@@ -116,17 +232,21 @@
   }
 
   function loadSettings() {
-    function applyLocal() {
-      try { applySettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null")); } catch (e) { wsLog("app", e); }
-    }
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.settings().then(function (r) {
-        if (r && r.ok && r.settings && Object.keys(r.settings).length) applySettings(r.settings);
-        else applyLocal();
-      }).catch(applyLocal);
+        var st = (r && r.ok && r.settings && typeof r.settings === "object") ? r.settings : {};
+        if (Object.keys(st).length) { adoptStoredSettings(st); return; }
+        var local = readLocalSettings();
+        if (local) { adoptStoredSettings(local); return; }
+        startFresh();
+      }).catch(function () {
+        var local = readLocalSettings();
+        if (local) adoptStoredSettings(local); else startFresh();
+      });
       return;
     }
-    applyLocal();
+    var local = readLocalSettings();
+    if (local) adoptStoredSettings(local); else startFresh();
   }
 
   var settingsTimer = 0;
@@ -139,6 +259,7 @@
 
   /* 关窗口时立刻落盘：避免 900ms 防抖还没执行就退出，导致设置丢失 */
   function saveSettingsNow() {
+    if (onboardingPending) return;
     var s = collectSettings();
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { wsLog("app", e); }
     if (!(window.WSAPI && window.WSAPI.available)) return;
@@ -162,7 +283,7 @@
     box.hidden = false;
     if (window.WSAPI && window.WSAPI.available) {
       window.WSAPI.health().then(function (h) {
-        if (h && h.doc) $("#helpDoc").textContent = h.doc;
+        if (h && h.doc) $("#helpDoc").textContent = h.doc_exists ? h.doc : "未设置主稿";
       }).catch(wsCatch("app"));
     }
   });

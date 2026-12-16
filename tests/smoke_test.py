@@ -632,5 +632,90 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(len(j_imp["lore"]["characters"]), 2)
 
 
+class CleanEnvTest(unittest.TestCase):
+    """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="ws-clean-")
+        shutil.copy(os.path.join(ROOT, "app.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
+        shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
+        os.makedirs(os.path.join(cls.tmp, "data"), exist_ok=True)
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("WS_")}
+        cls.proc = subprocess.Popen(
+            [sys.executable, "app.py", "--serve-only"],
+            cwd=cls.tmp, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        cls.base = ""
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            line = cls.proc.stdout.readline()
+            if not line:
+                break
+            s = line.strip()
+            if s.startswith("http://"):
+                cls.base = s.rstrip("/")
+                break
+        if not cls.base:
+            cls.proc.kill()
+            raise RuntimeError("干净环境服务没能启动")
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.proc.terminate()
+            cls.proc.wait(timeout=5)
+        except Exception:
+            cls.proc.kill()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_01_default_workspace_not_private(self):
+        code, j = call(self.base + "/api/health")
+        self.assertEqual(code, 200)
+        self.assertTrue(j["ok"], j)
+        # 默认主稿应落在程序目录 data/workspace 下，而不是旧私人路径
+        self.assertIn("workspace", j["doc"].replace("\\", "/"))
+        self.assertFalse(j["doc_exists"])
+        self.assertNotIn("aiwriting", j["doc"])
+
+    def test_02_missing_doc_returns_404(self):
+        code, j = call(self.base + "/api/doc")
+        self.assertEqual(code, 404)
+        self.assertFalse(j["ok"])
+
+    def test_03_empty_settings_and_libraries(self):
+        code, j = call(self.base + "/api/settings")
+        self.assertEqual(code, 200)
+        self.assertEqual(j.get("settings"), {})
+        code, j = call(self.base + "/api/library")
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(len(j.get("books", [])), 0)
+        code, j = call(self.base + "/api/projects")
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(len(j.get("projects", [])), 0)
+
+    def test_04_default_author(self):
+        code, j = call(self.base + "/api/settings", {"settings": {
+            "workshopName": "测试工坊", "penName": "测试笔名"}})
+        self.assertEqual(code, 200)
+        # 建一个项目并导出 EPUB，作者应取 settings 里的 penName，而不是写死人名
+        code, p = call(self.base + "/api/projects", {"name": "干净环境测试"})
+        self.assertTrue(p.get("ok"), p)
+        d = p["dir"]
+        call(self.base + "/api/project/chapter", {"dir": d, "index": 0, "text": "正文内容"})
+        code, ex = call(self.base + "/api/export/epub", {"dir": d})
+        self.assertTrue(ex.get("ok"), ex)
+        import zipfile
+        with zipfile.ZipFile(ex["path"]) as z:
+            opf = z.read("OEBPS/content.opf").decode("utf-8")
+        self.assertIn("测试笔名", opf)
+        self.assertNotIn("乱崎", opf)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

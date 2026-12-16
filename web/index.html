@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>乱崎的无职工作台 · Web 原型</title>
+<title>物语工坊</title>
 <link rel="stylesheet" href="css/01-base.css">
 <link rel="stylesheet" href="css/02-shell.css">
 <link rel="stylesheet" href="css/03-modes.css">
@@ -48,7 +48,7 @@
   <!-- ================= 侧栏 ================= -->
   <aside class="rail" id="rail">
     <div class="railhead">
-      <span class="brand">乱崎</span>
+      <span class="brand js-workshop-name" id="brandName">物语工坊</span>
       <button class="railfold" id="railfold" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron"/></svg>
       </button>
@@ -69,10 +69,6 @@
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span>
       </button>
 
-      <div class="navgroup workonly"><span>参考</span></div>
-      <div class="files workonly" id="files">
-        <button class="navsub" id="refBook" data-open="read" title="无职转生~到了异世界就拿出真本事~（点击直接打开）"><span class="subtxt">无职转生</span><span class="tag">参考</span></button>
-      </div>
       <button class="navitem workonly" id="btnFind">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">查找</span>
       </button>
@@ -111,7 +107,7 @@
   <main class="stage">
 
     <header class="titlebar" id="titlebar">
-      <span class="wintitle" id="wintitle">日常 · Re：无职转生 作者：乱崎 .txt</span>
+      <span class="wintitle" id="wintitle">日常</span>
       <div class="winbtns">
         <button class="winbtn" data-win="min" title="最小化">─</button>
         <button class="winbtn" data-win="max" title="最大化">▢</button>
@@ -192,7 +188,7 @@
             </button>
             <button class="btn ghost iconbtn" id="btnReadMode" title="切换滚动 / 翻页">滚动</button>
             <button class="btn ghost iconbtn" id="btnPure" title="全屏纯净阅读 (F11)">全屏</button>
-            <span class="rb-name" id="rbName">无职转生</span>
+            <span class="rb-name" id="rbName">未打开书籍</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
             <span class="rb-tools">
               <button class="btn ghost iconbtn" id="btnReadTypo" title="排版与纸页">排版 Aa</button>
@@ -269,7 +265,7 @@
           <aside class="drawer" id="readerDrawer" hidden>
             <div class="drawerhead">
               <div>
-                <div class="ptitle" id="bookTitle">无职转生</div>
+                <div class="ptitle" id="bookTitle">未选择书籍</div>
                 <div class="psub" id="bookMeta">42 章 · 18.6 万字</div>
               </div>
               <button class="drawerclose" id="drawerClose" aria-label="关闭目录">✕</button>
@@ -332,7 +328,7 @@
         <div class="cols">
           <aside class="side">
             <div class="sidehead">
-              <div class="ptitle" id="serialBookTitle">无职转生</div>
+              <div class="ptitle" id="serialBookTitle">未选择项目</div>
               <div class="psub" id="serialBookSub">42 章 · 18.6 万字</div>
             </div>
             <div class="chapbar"><i id="serialBarFill" style="width:29%"></i><span id="serialBarText">12 / 42</span></div>
@@ -485,14 +481,14 @@
     <p class="modalnote">导入后自动识别「第 X 章 / 序章 / 卷」并分章；原文件不改动、不搬走。</p>
     <div class="fd-path" style="margin-bottom: 12px">
       <span class="fd-dir">路径</span>
-      <input id="importPath" placeholder="D:\aiwriting\某本.txt" spellcheck="false">
+      <input id="importPath" placeholder="输入 txt 文件的完整路径" spellcheck="false">
     </div>
     <div class="picklist" id="pickList">
-      <button class="pick" data-title="无职转生 第4卷" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">
-        <span class="fname">无职转生 第4卷.txt</span><span class="fsize">128 KB</span>
+      <button class="pick" data-title="示例稿件 A" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">
+        <span class="fname">示例稿件 A.txt</span><span class="fsize">128 KB</span>
       </button>
-      <button class="pick" data-title="无职转生 第5卷" data-ch="21" data-words="4.8 万" data-c1="#3a2f5e" data-c2="#201a33">
-        <span class="fname">无职转生 第5卷.txt</span><span class="fsize">142 KB</span>
+      <button class="pick" data-title="示例稿件 B" data-ch="21" data-words="4.8 万" data-c1="#3a2f5e" data-c2="#201a33">
+        <span class="fname">示例稿件 B.txt</span><span class="fsize">142 KB</span>
       </button>
       <button class="pick" data-title="1115 草稿" data-ch="4" data-words="2.1 万" data-c1="#274a3d" data-c2="#16261f">
         <span class="fname">1115.txt</span><span class="fsize">21 KB</span>
@@ -693,9 +689,23 @@
       </div>
     </div>
 
+    <div class="sd-group">工坊</div>
+    <div class="sd-row">
+      <span>工坊名称</span>
+      <div class="sd-val">
+        <input id="setWorkshopName" class="sd-text" maxlength="12" placeholder="物语工坊" spellcheck="false">
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>笔名</span>
+      <div class="sd-val">
+        <input id="setPenName" class="sd-text" maxlength="16" placeholder="导出署名（可选）" spellcheck="false">
+      </div>
+    </div>
+
     <div class="sd-group">关于</div>
     <div class="sd-note">
-      乱崎的无职工作台 v1.0<br>
+      <span class="js-workshop-name">物语工坊</span> v1.0<br>
       本地优先：稿子只存在你自己的磁盘上，不联网。停手 30 秒自动保存，每次保存前自动留一份快照。
     </div>
   </div>
@@ -725,7 +735,7 @@
     <h3>新建项目</h3>
     <p class="modalnote">一个项目 = 一个文件夹（project.json + 章节/）。原型阶段只建卡片、不落盘。</p>
     <div class="fd-path">
-      <span class="fd-dir">D:\aiwriting\</span>
+      <span class="fd-dir">项目</span>
       <input id="pdName" value="未命名新书" spellcheck="false">
     </div>
     <div class="pd-row">
@@ -856,11 +866,32 @@
   </div>
 </div>
 
+<!-- ============ 首次启动：为你的工坊命名 ============ -->
+<div class="modal onboard" id="onboardModal" hidden>
+  <div class="modalbox onboard-box">
+    <div class="onboard-kicker">欢迎使用物语工坊</div>
+    <h3>为你的工坊命名</h3>
+    <p class="modalnote">这个名字会显示在左上角、窗口标题和导出落款里。可以留空，默认叫「物语工坊」；以后也能在设置里改。</p>
+    <div class="onboard-field">
+      <label for="obWorkshop">工坊名称</label>
+      <input id="obWorkshop" maxlength="12" placeholder="物语工坊" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="onboard-field">
+      <label for="obPen">笔名 <em>（可选）</em></label>
+      <input id="obPen" maxlength="16" placeholder="导出时使用的作者名" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="obSkip">用默认名开始</button>
+      <button class="btn accent" id="obOk">开始使用</button>
+    </div>
+  </div>
+</div>
+
 <!-- ============ 帮助 / 快捷键 ============ -->
 <div class="modal" id="helpModal" hidden>
   <div class="modalbox wide">
     <h3>帮助 · 快捷键</h3>
-    <p class="modalnote">版本 <b id="helpVer">1.0.0</b> · 主稿 <span id="helpDoc">—</span></p>
+    <p class="modalnote"><span class="js-workshop-name">物语工坊</span> · 版本 <b id="helpVer">1.0.0</b> · 主稿 <span id="helpDoc">—</span></p>
     <div class="keys">
       <div><kbd>Ctrl</kbd><kbd>S</kbd><span>保存</span></div>
       <div><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销</span></div>
@@ -875,8 +906,8 @@
       <div><kbd>Esc</kbd><span>关闭弹层</span></div>
     </div>
     <p class="modalnote">
-      数据位置：主稿 <code>D:\aiwriting</code> · 项目 <code>D:\aiwriting\_projects</code>
-      · 导出 <code>D:\aiwriting\_exports</code> · 备份与设置在程序目录的 <code>data\</code>
+      本地优先：稿子保存在你自己的磁盘上，不联网。书库、设置与备份在程序目录的 <code>data\</code>；
+      主稿与项目默认在 <code>data\workspace\</code>（可用环境变量 WS_WORKSPACE 调整）。
     </p>
     <div class="modalfoot">
       <button class="btn accent" id="helpClose">知道了</button>
@@ -890,18 +921,15 @@
     <h3 id="fdTitle">打开文件</h3>
     <p class="modalnote" id="fdNote">原型：模拟系统文件对话框，确认后只改界面。</p>
     <div class="fd-path">
-      <span class="fd-dir">D:\aiwriting\</span>
-      <input id="fdName" value="Re：无职转生 作者：乱崎 .txt" spellcheck="false">
+      <span class="fd-dir">路径</span>
+      <input id="fdName" value="未命名.txt" spellcheck="false">
     </div>
     <div class="picklist" id="fdList">
-      <button class="pick" data-name="Re：无职转生 作者：乱崎 .txt">
-        <span class="fname">Re：无职转生 作者：乱崎 .txt</span><span class="fsize">2.9 MB</span>
+      <button class="pick" data-name="未命名.txt">
+        <span class="fname">未命名.txt</span><span class="fsize">新文件</span>
       </button>
-      <button class="pick" data-name="1115.txt">
-        <span class="fname">1115.txt</span><span class="fsize">21 KB</span>
-      </button>
-      <button class="pick" data-name="无职转生原文.txt">
-        <span class="fname">无职转生原文.txt</span><span class="fsize">12.2 MB</span>
+      <button class="pick" data-name="草稿一.txt">
+        <span class="fname">草稿一.txt</span><span class="fsize">示例</span>
       </button>
     </div>
     <div class="modalfoot">

@@ -353,7 +353,7 @@
       g.fillText(title || "", PAD, 86);
       g.fillStyle = "#8a7c6a";
       g.font = '20px "Microsoft YaHei", sans-serif';
-      g.fillText("乱崎的无职工作台", PAD, 126);
+      g.fillText((workshopName || "物语工坊"), PAD, 126);
       g.fillStyle = "#4a3f33";
       g.font = font;
       chunk.forEach(function (line, i) {

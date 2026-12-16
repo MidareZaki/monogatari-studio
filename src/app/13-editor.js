@@ -79,29 +79,19 @@
   }
 
   var DAILY_TEXT = [
-    "第一卷 幼年期 「回溯篇」",
+    "物语工坊",
     "",
-    "序章 「在那之后的几十年」",
+    "在这里写下今天的第一段文字。",
     "",
-    "「就算吃了败仗，人生还是得继续过下去。」",
-    "",
-    "眼前是绘画着巨大魔法阵的房间。",
-    "",
-    "墙壁上乱七八糟的钉了一大堆绘画着草稿的图纸，地上同样是凌乱一片。",
-    "",
-    "我站在那魔法阵的前方，缓缓闭上眼睛。",
-    "",
-    "……（CodeMirror 6 已接管这里：试试输入、Ctrl+Z、点底部 A 换字号）"
+    "……（CodeMirror 6 已接管编辑：支持输入、撤销/重做、查找替换与自动保存）"
   ].join("\n");
 
   var SERIAL_TEXT = [
-    "第三卷 · 第七章 启程",
+    "第一章 启程",
     "",
-    "雨水顺着军旗的边角滴下来，落在泥里没有声音。",
+    "在这里写下这一章的正文。",
     "",
-    "我站在队伍最后，看着远处那座还没醒来的城。",
-    "",
-    "……（写作区 · CodeMirror 6 · 43 字宽）"
+    "……（写作区 · 自动保存 · 每行字数可调）"
   ].join("\n");
 
   function restore(key, fallback) {
@@ -118,7 +108,7 @@
   paintWordCount();
 
   /* ================================================================
-     M1：连上本地服务就打开真实主稿（D:\aiwriting\...），否则用默认样例
+     M1：连上本地服务就打开工作区主稿（工作区的 main.txt 或 WS_MAIN_DOC），否则用默认样例
      ================================================================ */
   var currentDoc = "";
 
@@ -203,8 +193,22 @@
         "已打开 " + shortName(d.path) + " · " + d.encoding.toUpperCase() +
         " · " + Math.round(d.size / 1024) + " KB", "ok");
     }).catch(function (e) {
+      var msg = (e && e.message) || "未知错误";
+      if (window.WSAPI && window.WSAPI.available && /找不到文件/.test(msg)) {
+        /* 全新工作区还没有主稿：进入空白/欢迎态，而不是报错 */
+        currentDoc = "";
+        if (cmDaily) setDocText(cmDaily, "");
+        paintWordCount();
+        dirty = false;
+        clearAutosave();
+        setSaveState("空白草稿 · 还没有主稿");
+        if ($("#wintitle")) $("#wintitle").textContent = titles.daily;
+        if (typeof updateDailyEmpty === "function") updateDailyEmpty();
+        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件开始写作", "ok");
+        return;
+      }
       var hint = (window.WSAPI && window.WSAPI.available)
-        ? "主稿读取失败：" + ((e && e.message) || "未知错误")
+        ? "主稿读取失败：" + msg
         : "浏览器模式：未连接本地服务（保存只写浏览器）";
       flashStatus(hint, "warn");
     });

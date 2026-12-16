@@ -3,12 +3,7 @@
      结构对齐 MangaNest：库头 + 网格卡片（3:4 封面）+ 列表视图切换。
      原型阶段用内存数据；接后端后换成 GET /api/library。
      ================================================================ */
-  var books = [
-    { id: 1, title: "无职转生", sub: "台版原文", ch: 42, words: "18.6 万", pct: 17, c1: "#2b3a67", c2: "#1b2233" },
-    { id: 2, title: "Re：无职转生", sub: "同人", ch: 12, words: "2.9 万", pct: 29, c1: "#3a2f5e", c2: "#201a33" },
-    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, words: "7.7 千", pct: 0, c1: "#274a3d", c2: "#16261f" },
-    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, words: "1.8 千", pct: 100, c1: "#4a3a2a", c2: "#241d15" }
-  ];
+  var books = [];
   var nextId = 5;
   var grid = $("#thumbgrid");
 

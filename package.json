@@ -7,8 +7,9 @@
     "test:backend": "python -m unittest tests.smoke_test",
     "test:ui": "node tests/ui.smoke.mjs",
     "test:music": "node tests/music.memory.mjs",
+    "test:onboard": "node tests/onboarding.mjs",
     "test:fast": "npm run check && npm run test:backend",
-    "test": "npm run test:fast && npm run test:ui && npm run test:music",
+    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard",
     "build": "node scripts/build.mjs"
   },
   "dependencies": {

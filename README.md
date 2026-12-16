@@ -22,6 +22,8 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 全局：全界面可开关笔记本横线、音乐收藏与自建歌单、界面缩放自适应、齿轮设置、12 套主题。
 
+首次启动会弹出「为你的工坊命名」（默认名「物语工坊」，可跳过，设置里可随时改）；默认工作区在 `data/workspace`（可用 WS_WORKSPACE 覆盖）。
+
 ## 运行实验版（数据完全隔离）
 
 ```bat
@@ -79,8 +81,8 @@ D:\ai-misc\dist-lab\run-lab.bat
 cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py/exporter.py）
-npm run test:fast    # check + 后端 24 组
-npm test             # 后端 24 + 前端 115 + 音乐 27 = 166 项
+npm run test:fast    # check + 后端 28 组
+npm test             # 后端 28 + 前端 115 + 音乐 27 + 首次命名 16 = 186 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

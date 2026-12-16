@@ -51,6 +51,11 @@ async function startServer() {
   };
   for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
 
+  /* 预置为老用户（已完成首次命名），避免命名弹窗挡住后续断言 */
+  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({
+    onboarded: true, workshopName: "物语工坊", penName: ""
+  }), "utf8");
+
   const mainDoc = path.join(tmp, "main.txt");
   await writeFile(mainDoc, "序章\r\n第一章 起\r\n正文一\r\n第二章 承\r\n正文二\r\n", "utf8");
 

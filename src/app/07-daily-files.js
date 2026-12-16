@@ -179,8 +179,8 @@
       ? "填完整路径（含盘符）。保存后会写入磁盘，并成为当前正在编辑的文件。"
       : "原型：模拟系统文件对话框，确认后只改界面。";
     $("#fdName").value = mode === "saveas"
-      ? (currentDoc || "D:\\aiwriting\\" + (currentTabName() || "未命名.txt"))
-      : "Re：无职转生 作者：乱崎 .txt";
+      ? (currentDoc || (currentTabName() || "未命名.txt"))
+      : "未命名.txt";
     fd.hidden = false;
   }
 
@@ -197,11 +197,8 @@
       flashStatus("已打开 " + name, "ok");
       return;
     }
-    /* 另存为：没写盘符就落在主稿目录 */
+    /* 另存为：填完整路径（含盘符）；没写扩展名补 .txt */
     var path = name;
-    if (!/^[a-zA-Z]:[\\/]/.test(path) && !/^[\\/]{2}/.test(path)) {
-      path = "D:\\aiwriting\\" + path;
-    }
     if (!/\.[a-z0-9]+$/i.test(path)) path += ".txt";
     doSaveAs(path);
   });

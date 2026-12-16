@@ -1,12 +1,7 @@
   /* ================================================================
      连载项目库：与阅读书库是两套数据（阅读=导入的 txt，连载=写作项目）
      ================================================================ */
-  var projects = [
-    { id: 1, title: "无职转生", sub: "同人 · 卷三", ch: 42, done: 12, words: "18.6 万", c1: "#2b3a67", c2: "#1b2233" },
-    { id: 2, title: "Re：无职转生", sub: "回溯篇", ch: 12, done: 5, words: "2.9 万", c1: "#3a2f5e", c2: "#201a33" },
-    { id: 3, title: "讨论要点总纲", sub: "设定集", ch: 8, done: 3, words: "7.7 千", c1: "#274a3d", c2: "#16261f" },
-    { id: 4, title: "1114 原稿", sub: "草稿", ch: 5, done: 5, words: "1.8 千", c1: "#4a3a2a", c2: "#241d15" }
-  ];
+  var projects = [];
   var nextProjectId = 5;
   var serialGrid = $("#serialGrid");
   var serialProject = null;

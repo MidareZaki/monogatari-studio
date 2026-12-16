@@ -33,6 +33,10 @@
     lore: $("#view-lore")
   };
   var current = "daily";
+  var workshopName = "物语工坊";   /* 工坊显示名（首次命名 / 设置里可改） */
+  var penName = "";                /* 导出默认署名（可选） */
+  var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
+  var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -50,7 +54,7 @@
   var readBottomAt = 0;
   var readWheelLock = 0;
   var titles = {
-    daily: "日常 · Re：无职转生 作者：乱崎 .txt",
+    daily: "日常",
     read: "阅读 · 书库",
     serial: "连载 · 项目库",
     lore: "设定 · 设定集与大纲"
@@ -87,42 +91,6 @@
   $$(".navitem[data-mode]").forEach(function (b) {
     b.addEventListener("click", function () { setMode(b.dataset.mode); });
   });
-  $$(".navsub").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var name = b.textContent.replace("参考", "").trim();
-      var mode = b.dataset.open || "daily";
-      if (mode === "read") {
-        /* 参考书：切到阅读模式并直接打开《无职转生~到了异世界就拿出真本事~》 */
-        setMode("read");
-        var tries = 0;
-        var openRef = function () {
-          var hit = null;
-          books.forEach(function (x) {
-            if (!hit && (x.title || "").indexOf("到了异世界就拿出真本事") >= 0) hit = x;
-          });
-          if (hit) {
-            openBook(hit.id);
-            flashStatus("已打开参考书：" + hit.title, "ok");
-            return;
-          }
-          /* 书库可能还在异步加载，稍等重试一次 */
-          if (!books.length && tries < 3) {
-            tries++;
-            loadLibrary();
-            setTimeout(openRef, 600);
-            return;
-          }
-          flashStatus("书库里没有《无职转生~到了异世界就拿出真本事~》，先导入", "warn");
-        };
-        openRef();
-      } else {
-        setMode("daily");
-        addTab(name);
-        flashStatus("已打开 " + name, "ok");
-      }
-    });
-  });
-
   /* ---------------------------------------------------------- 侧栏折叠 */
   var railAnimTimer = 0;
   function toggleRail() {

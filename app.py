@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""乱崎的无职工作台 · Web 版外壳 + 本地文件服务（M1）
+"""物语工坊 · Web 版外壳 + 本地文件服务（M1）
 
 绿色目录运行：
     python app.py                    源码运行（开发）
@@ -87,17 +87,19 @@ def _boot_log(msg):
 # 数据层把升级/迁移之类的事件也写进同一份 startup.log
 store.set_logger(_boot_log)
 
-APP_ID = "Luanqi.WritingStudio"
-MUTEX_NAME = "Local\\LuanqiWritingStudio"
+APP_ID = "Wuyu.Workshop"
+MUTEX_NAME = "Local\\WuyuWorkshop"
+APP_NAME = "物语工坊"
 
-# 主稿：用户确认过继续放在 D:\aiwriting；可用环境变量 WS_MAIN_DOC 临时指向别的稿子（测试用）
-MAIN_DOC = os.environ.get("WS_MAIN_DOC") or r"D:\aiwriting\Re：无职转生 作者：乱崎 .txt"
+# 工作区根：默认在程序目录 data/workspace 下（通用版不预设任何私人目录）。
+# 主稿 / 项目 / 导出都由它派生；可用 WS_WORKSPACE / WS_MAIN_DOC / WS_PROJECTS / WS_EXPORTS 覆盖（测试用）。
+WORKSPACE_ROOT = os.environ.get("WS_WORKSPACE") or os.path.join(app_dir(), "data", "workspace")
 
-# 只允许在这几个目录里读写，避免误伤别的文件
-ALLOW_ROOTS = [
-    r"D:\aiwriting",
-    r"D:\Mushoku Tensei Relife",
-]
+# 主稿：工作区里的 main.txt（不存在时前端走空白/欢迎态）
+MAIN_DOC = os.environ.get("WS_MAIN_DOC") or os.path.join(WORKSPACE_ROOT, "main.txt")
+
+# 只允许在用户工作区里读写，避免误伤别的文件
+ALLOW_ROOTS = [WORKSPACE_ROOT]
 
 # 「另存为」写过的文件：用户已经用系统对话框明确选过位置，本次运行内放行后续保存
 EXTRA_ALLOWED = set()
@@ -107,10 +109,25 @@ if os.environ.get("WS_MAIN_DOC"):
     EXTRA_ALLOWED.add(os.path.normcase(os.path.abspath(MAIN_DOC)))
 
 # 项目根（连载）：可用环境变量 WS_PROJECTS 覆盖
-PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
+PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or os.path.join(WORKSPACE_ROOT, "projects")
 
 # 导出目录
-EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or r"D:\aiwriting\_exports"
+EXPORTS_ROOT = os.environ.get("WS_EXPORTS") or os.path.join(WORKSPACE_ROOT, "exports")
+
+
+def default_author():
+    """导出默认署名：settings.json 的 penName → workshopName → 物语工坊。"""
+    try:
+        sp = os.path.join(app_dir(), "data", "settings.json")
+        with open(sp, "r", encoding="utf-8") as f:
+            st = json.load(f)
+        if isinstance(st, dict):
+            name = str(st.get("penName") or st.get("workshopName") or "").strip()
+            if name:
+                return name[:32]
+    except Exception:
+        pass
+    return APP_NAME
 
 # 音乐目录（MCI 只支持 mp3 / wav / wma / mid；flac / ogg 走前端 <audio> 播放）
 MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi", ".flac", ".ogg")
@@ -1958,7 +1975,7 @@ class AppHandler(QuietHandler):
                 self._json({"ok": False, "error": "所选章节都是空的"}, 400)
                 return
             title = meta.get("title") or os.path.basename(os.path.abspath(d)) or "导出"
-            author = meta.get("author") or "乱崎"
+            author = meta.get("author") or default_author()
             safe = re.sub(r'[\\/:*?"<>|]+', "_", "%s_%s_%s"
                           % (title, suffix, time.strftime("%Y%m%d-%H%M%S")))[:110]
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
@@ -2493,6 +2510,18 @@ class Api:
         self.maxed = not self.maxed
         return self.maxed
 
+    def set_title(self, title):
+        """把桌面窗口标题改成工坊名（前端首次命名 / 设置里改名时调用）。"""
+        w = self._win()
+        if not w:
+            return False
+        try:
+            t = str(title or "").strip()[:24] or APP_NAME
+            w.set_title(t)
+            return True
+        except Exception:
+            return False
+
     def window_rect(self):
         """当前窗口的位置与尺寸（无边框窗口自绘缩放的起点）。"""
         w = self._win()
@@ -2683,7 +2712,7 @@ def _strip_caption(window):
         # 2) 兜底：按窗口标题找
         if not hwnd:
             try:
-                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
+                hwnd = int(user32.FindWindowW(None, APP_NAME) or 0)
             except Exception:
                 hwnd = 0
         if not hwnd:
@@ -2736,7 +2765,7 @@ def _watch_caption(window):
 
             hwnd = 0
             for _ in range(150):                 # 最多等 15 秒窗口出现
-                hwnd = int(user32.FindWindowW(None, "乱崎的无职工作台") or 0)
+                hwnd = int(user32.FindWindowW(None, APP_NAME) or 0)
                 if hwnd:
                     break
                 time.sleep(0.1)
@@ -2783,7 +2812,7 @@ def main():
         # 已经有实例在跑：把这次要打开的文件转交给它，自己退出
         if open_path:
             queue_open_request(open_path)
-        print("乱崎的无职工作台已经在运行了。")
+        print(APP_NAME + "已经在运行了。")
         return 0
 
     root = web_root()
@@ -2817,7 +2846,7 @@ def main():
         y = max(0, (sh - height) // 2)
 
     window = webview.create_window(
-        "乱崎的无职工作台",
+        APP_NAME,
         url,
         width=width,
         height=height,

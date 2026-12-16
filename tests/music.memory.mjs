@@ -54,6 +54,10 @@ async function startServer() {
 
   const music = path.join(tmp, "music");
   for (const d of ["data", "projects", "exports"]) await mkdir(path.join(tmp, d), { recursive: true });
+  /* 预置为老用户（已完成首次命名），避免命名弹窗挡住后续断言 */
+  await writeFile(path.join(tmp, "data", "settings.json"), JSON.stringify({
+    onboarded: true, workshopName: "物语工坊", penName: ""
+  }), "utf8");
   await mkdir(music, { recursive: true });
   /* 文件名排序后 alpha 在前、beta 在后，方便断言「记住了第二首」；
      两个文件都给足长度，才测得出「播放进度」 */
