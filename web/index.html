@@ -379,10 +379,19 @@
       <section class="view" id="view-lore">
         <div class="lore-shell">
           <header class="lore-head">
-            <div class="lore-tabs" id="loreTabs">
+            <div class="lore-head-left">
+              <div class="lore-works">
+                <button class="lore-work-btn" id="loreWorkSwitch" type="button" title="切换 / 管理设定作品">
+                  <span class="lw-label">作品</span>
+                  <b id="loreWorkName">我的第一部作品</b>
+                  <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron"/></svg>
+                </button>
+              </div>
+              <div class="lore-tabs" id="loreTabs">
               <button class="lore-tab on" data-ltab="characters">角色卡 <em id="loreCntChar">0</em></button>
               <button class="lore-tab" data-ltab="entries">世界观设定 <em id="loreCntEntry">0</em></button>
               <button class="lore-tab" data-ltab="outlines">大纲与伏笔 <em id="loreCntOutline">0</em></button>
+              </div>
             </div>
             <div class="lore-tools">
               <input class="libsearch" id="loreSearch" placeholder="搜索角色、设定、伏笔…" aria-label="搜索设定">

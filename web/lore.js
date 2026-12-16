@@ -5,7 +5,8 @@
 (function () {
   "use strict";
 
-  var LORE_LS_KEY = "ws.lore.v1";
+  var LORE_LS_KEY = "ws.lore.v2";
+  var LORE_LS_OLD = "ws.lore.v1";
   var COLORS = [
     "#d99b52", "#7aa2f7", "#4fd1a5", "#b48ef7", "#ef7d6a", "#9fb0c7",
     "#c3b49a", "#8fa893", "#c8a2a0", "#a7b8c8", "#c6b7d2", "#bfa57b"
@@ -26,7 +27,9 @@
   };
   var OUTLINE_STATUS = { idea: "构思中", writing: "写作中", done: "已完成" };
 
-  var data = { v: 1, updated: "", characters: [], entries: [], outlines: [], relations: [] };
+  var data = { id: "w_default", name: "我的第一部作品", updated: "", characters: [], entries: [], outlines: [], relations: [] };
+  var works = [data];
+  var activeWorkId = "w_default";
   var activeTab = "characters";   /* characters | entries | outlines */
   var charView = "graph";         /* 默认星图为主，卡片为次 */
   var activeFilter = "all";
@@ -72,8 +75,12 @@
     return obj;
   }
 
+  function loreDoc() {
+    return { v: 2, active: activeWorkId, updated: data.updated || "", works: works };
+  }
+
   function saveLocal() {
-    try { localStorage.setItem(LORE_LS_KEY, JSON.stringify(data)); } catch (e) { wsLog("lore.ls", e); }
+    try { localStorage.setItem(LORE_LS_KEY, JSON.stringify(loreDoc())); } catch (e) { wsLog("lore.ls", e); }
   }
 
   function persistSoon() {
@@ -82,7 +89,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       if (window.WSAPI && window.WSAPI.available && window.WSAPI.saveLore) {
-        window.WSAPI.saveLore(data).then(function (r) {
+        window.WSAPI.saveLore(loreDoc()).then(function (r) {
           if (r && r.ok) {
             if (r.lore && r.lore.updated) data.updated = r.lore.updated;
             setStatus("已自动保存 · " + (data.updated ? data.updated.slice(11, 16) : nowStr().slice(11)));
@@ -776,7 +783,7 @@
 
   function doExport(fmt) {
     if (window.WSAPI && window.WSAPI.available && window.WSAPI.exportLore) {
-      window.WSAPI.saveLore(data).then(function () {
+      window.WSAPI.saveLore(loreDoc()).then(function () {
         return window.WSAPI.exportLore(fmt);
       }).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
@@ -785,10 +792,10 @@
         flashStatus("导出失败：" + e.message, "err");
       });
     } else {
-      var blob = new Blob([JSON.stringify({ type: "writing-studio-lore-pack", v: 1, lore: data }, null, 2)], { type: "application/json" });
+      var blob = new Blob([JSON.stringify({ type: "wuyu-lore-work-pack", v: 2, exportedAt: nowStr(), work: data }, null, 2)], { type: "application/json" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "设定同步包.json";
+      a.download = (data.name || "设定") + "_设定同步包.json";
       a.click();
       flashStatus("已下载同步包", "ok");
     }
@@ -802,24 +809,60 @@
       if (window.WSAPI && window.WSAPI.available && window.WSAPI.importLore) {
         window.WSAPI.importLore(text, importMode).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "导入失败");
-          data = ensureArrays(r.lore || data);
+          adoptLoreDoc(r.lore || {});
           saveLocal();
           selectedId = "";
+          activeFilter = "all";
+          renderWorkButton();
           renderList(true);
           renderEditor();
-          flashStatus(importMode === "replace" ? "已覆盖导入同步包" : "已合并导入同步包", "ok");
+          flashStatus(importMode === "replace" ? "已用同步包替换当前作品"
+            : (importMode === "new" ? "已导入为新作品" : "已合并到当前作品"), "ok");
         }).catch(function (e) {
           flashStatus("导入失败：" + e.message, "err");
         });
       } else {
         try {
           var parsed = JSON.parse(text);
-          var inc = parsed.lore || parsed;
-          data.characters = Array.isArray(inc.characters) ? inc.characters : data.characters;
-          data.entries = Array.isArray(inc.entries) ? inc.entries : data.entries;
-          data.outlines = Array.isArray(inc.outlines) ? inc.outlines : data.outlines;
-          data.relations = Array.isArray(inc.relations) ? inc.relations : data.relations;
+          var inc = parsed.work || parsed.lore || parsed;
+          if (Array.isArray(parsed.works) && parsed.works.length) {
+            var pickW = null;
+            parsed.works.forEach(function (w) { if (w && w.id === parsed.active) pickW = w; });
+            inc = pickW || parsed.works[0];
+          }
+          inc = ensureArrays(inc);
+          if (importMode === "new") {
+            var nw = cloneWork(inc);
+            nw.name = String(inc.name || "导入的作品").slice(0, 60) || "导入的作品";
+            works.push(nw);
+            activeWorkId = nw.id;
+            data = nw;
+          } else if (importMode === "replace") {
+            ["characters", "entries", "outlines", "relations"].forEach(function (k) { data[k] = inc[k]; });
+            if (inc.name) data.name = String(inc.name).slice(0, 60);
+          } else {
+            ["characters", "entries", "outlines", "relations"].forEach(function (k) {
+              var curList = data[k] || [];
+              var seen = {};
+              curList.forEach(function (it) { if (it && it.id) seen[it.id] = true; });
+              (inc[k] || []).forEach(function (it) {
+                if (!it || typeof it !== "object") return;
+                if (!it.id) it.id = uid(k.charAt(0));
+                if (!seen[it.id]) {
+                  curList.push(it);
+                  seen[it.id] = true;
+                } else {
+                  for (var i = 0; i < curList.length; i++) {
+                    if (curList[i].id === it.id) { curList[i] = it; break; }
+                  }
+                }
+              });
+              data[k] = curList;
+            });
+          }
           saveLocal();
+          selectedId = "";
+          renderWorkButton();
           renderList(true);
           renderEditor();
           flashStatus("已导入同步包", "ok");
@@ -1009,12 +1052,20 @@
       e.stopPropagation();
       if (typeof openMenu !== "function") return;
       openMenu([
-        { id: "exp-json", label: "导出跨设备同步包 (.json)", act: function () { doExport("json"); } },
-        { id: "exp-md", label: "导出设定与大纲合集 (.md)", act: function () { doExport("md"); } },
+        { id: "exp-json", label: "导出当前作品同步包 (.json)", act: function () { doExport("json"); } },
+        { id: "exp-md", label: "导出当前作品合集 (.md)", act: function () { doExport("md"); } },
         { sep: true },
         {
+          id: "imp-new",
+          label: "导入为新作品 (.json)…",
+          act: function () {
+            importMode = "new";
+            if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
+          }
+        },
+        {
           id: "imp-merge",
-          label: "导入并合并同步包 (.json)…",
+          label: "导入并合并到当前作品 (.json)…",
           act: function () {
             importMode = "merge";
             if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
@@ -1022,10 +1073,10 @@
         },
         {
           id: "imp-replace",
-          label: "导入并覆盖本地设定 (.json)…",
+          label: "导入并覆盖当前作品 (.json)…",
           danger: true,
           act: function () {
-            askConfirm("覆盖本地设定？", "将用同步包完整替换当前所有角色卡、设定词条与大纲。").then(function (ok) {
+            askConfirm("覆盖当前作品？", "将用同步包完整替换当前作品的所有角色卡、设定词条与大纲（其他作品不受影响）。").then(function (ok) {
               if (!ok) return;
               importMode = "replace";
               if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
@@ -1273,27 +1324,202 @@
     });
   }
 
+
+  /* ================================================================
+     多作品（一本设定集 = 一个作品）：v2 文档 { v, active, works: [...] }
+     全局 data 始终指向当前作品对象（works 里的同一引用），其余逻辑不变。
+     ================================================================ */
+  function normalizeLoreDoc(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var doc = null;
+    if (Array.isArray(raw.works)) {
+      var list = [];
+      raw.works.forEach(function (w) {
+        if (!w || typeof w !== "object") return;
+        w = ensureArrays(w);
+        if (!w.id) w.id = uid("w");
+        w.name = String(w.name || "未命名作品").slice(0, 60) || "未命名作品";
+        list.push(w);
+      });
+      if (!list.length) return null;
+      var active = String(raw.active || "");
+      var found = list.some(function (w) { return w.id === active; });
+      doc = { v: 2, active: found ? active : list[0].id, updated: raw.updated || "", works: list };
+    } else if (Array.isArray(raw.characters)) {
+      /* v1 旧本地缓存 / 旧文件：自动迁移成第一本作品 */
+      var legacy = ensureArrays(raw);
+      legacy.id = legacy.id || "w_default";
+      legacy.name = legacy.name || "我的第一部作品";
+      doc = { v: 2, active: legacy.id, updated: raw.updated || "", works: [legacy] };
+    }
+    return doc;
+  }
+
+  function adoptLoreDoc(raw) {
+    var doc = normalizeLoreDoc(raw);
+    if (!doc) return false;
+    works = doc.works;
+    activeWorkId = doc.active;
+    data = works[0];
+    works.forEach(function (w) { if (w.id === activeWorkId) data = w; });
+    return true;
+  }
+
+  function renderWorkButton() {
+    var el = $("#loreWorkName");
+    if (el) el.textContent = (data && data.name) || "未命名作品";
+    var btn = $("#loreWorkSwitch");
+    if (btn) btn.title = "当前设定作品：" + ((data && data.name) || "未命名作品") + "（点击切换 / 管理）";
+  }
+
+  function afterWorkChange(animate) {
+    selectedId = "";
+    activeFilter = "all";
+    renderWorkButton();
+    renderList(animate !== false);
+    renderEditor();
+  }
+
+  function switchWork(id) {
+    if (!id || id === activeWorkId) return;
+    var w = null;
+    works.forEach(function (x) { if (x.id === id) w = x; });
+    if (!w) return;
+    activeWorkId = w.id;
+    data = w;
+    saveLocal();
+    afterWorkChange(true);
+    setStatus("已切换到「" + (w.name || "未命名作品") + "」");
+    persistSoon();
+    flashStatus("已切换到作品「" + (w.name || "未命名作品") + "」", "ok");
+  }
+
+  function newWorkAction() {
+    askText("新建设定作品", "", true).then(function (v) {
+      if (v === null) return;
+      var name = String(v || "").trim().slice(0, 60) || ("新作品 " + (works.length + 1));
+      var w = { id: uid("w"), name: name, updated: nowStr(), characters: [], entries: [], outlines: [], relations: [] };
+      works.push(w);
+      activeWorkId = w.id;
+      data = w;
+      saveLocal();
+      afterWorkChange(true);
+      persistSoon();
+      flashStatus("已新建作品「" + name + "」", "ok");
+    });
+  }
+
+  function renameWorkAction() {
+    askText("重命名当前作品", (data && data.name) || "", false).then(function (v) {
+      if (v === null) return;
+      var name = String(v).trim().slice(0, 60);
+      if (!name) return;
+      data.name = name;
+      data.updated = nowStr();
+      renderWorkButton();
+      saveLocal();
+      persistSoon();
+      flashStatus("已重命名为「" + name + "」", "ok");
+    });
+  }
+
+  function cloneWork(src) {
+    var copy = JSON.parse(JSON.stringify(src));
+    copy.id = uid("w");
+    copy.name = String((src && src.name) || "未命名作品") + " · 副本";
+    copy.updated = nowStr();
+    var idMap = {};
+    ["characters", "entries", "outlines"].forEach(function (k) {
+      (copy[k] || []).forEach(function (it) {
+        if (!it || typeof it !== "object") return;
+        var old = it.id || "";
+        it.id = uid(k.charAt(0));
+        if (old) idMap[old] = it.id;
+      });
+    });
+    (copy.relations || []).forEach(function (r) {
+      if (!r || typeof r !== "object") return;
+      if (idMap[r.from]) r.from = idMap[r.from];
+      if (idMap[r.to]) r.to = idMap[r.to];
+    });
+    return ensureArrays(copy);
+  }
+
+  function duplicateWorkAction() {
+    var copy = cloneWork(data);
+    works.push(copy);
+    activeWorkId = copy.id;
+    data = copy;
+    saveLocal();
+    afterWorkChange(true);
+    persistSoon();
+    flashStatus("已复制为「" + copy.name + "」", "ok");
+  }
+
+  function deleteWorkAction() {
+    if (works.length <= 1) {
+      flashStatus("至少保留一本设定作品", "warn");
+      return;
+    }
+    var cur = data;
+    askConfirm("删除作品「" + (cur.name || "未命名作品") + "」？",
+      "会删除这本作品的全部角色卡、世界观设定、大纲与关系，不可恢复。").then(function (ok) {
+      if (!ok) return;
+      var idx = works.indexOf(cur);
+      if (idx < 0) return;
+      works.splice(idx, 1);
+      var next = works[Math.min(idx, works.length - 1)];
+      activeWorkId = next.id;
+      data = next;
+      saveLocal();
+      afterWorkChange(true);
+      persistSoon();
+      flashStatus("已删除作品", "ok");
+    });
+  }
+
+  function openWorkMenu(anchor) {
+    if (typeof openMenu !== "function") return;
+    var items = works.map(function (w) {
+      var cur = w.id === activeWorkId;
+      return {
+        label: (cur ? "✓ " : "") + (w.name || "未命名作品"),
+        hint: (w.characters || []).length + " 角色 · " + (w.entries || []).length + " 词条",
+        act: function () { switchWork(w.id); }
+      };
+    });
+    items.push({ sep: true });
+    items.push({ label: "＋ 新建作品…", act: newWorkAction });
+    items.push({ label: "重命名当前作品…", act: renameWorkAction });
+    items.push({ label: "复制当前作品", act: duplicateWorkAction });
+    items.push({ sep: true });
+    items.push({ label: "删除当前作品…", danger: true, act: deleteWorkAction });
+    openMenu(items, { anchor: anchor });
+  }
+
   function loadLore() {
     try {
-      var raw = localStorage.getItem(LORE_LS_KEY);
+      var raw = localStorage.getItem(LORE_LS_KEY) || localStorage.getItem(LORE_LS_OLD);
       if (raw) {
-        var ls = JSON.parse(raw);
-        if (ls && Array.isArray(ls.characters)) data = ensureArrays(ls);
+        if (adoptLoreDoc(JSON.parse(raw))) renderWorkButton();
       }
     } catch (e) { wsLog("lore.ls", e); }
 
     if (window.WSAPI && window.WSAPI.available && window.WSAPI.lore) {
       window.WSAPI.lore().then(function (r) {
         if (r && r.ok && r.lore) {
-          data = ensureArrays(r.lore);
-          saveLocal();
-          selectedId = "";
-          renderList(false);
-          renderEditor();
-          setStatus(data.updated ? ("已同步 · " + data.updated.slice(5, 16)) : "本地就绪");
+          if (adoptLoreDoc(r.lore)) {
+            saveLocal();
+            selectedId = "";
+            renderWorkButton();
+            renderList(false);
+            renderEditor();
+            setStatus(data.updated ? ("已同步 · " + data.updated.slice(5, 16)) : "本地就绪");
+          }
         }
       }).catch(wsCatch("lore"));
     } else {
+      renderWorkButton();
       renderList(false);
       renderEditor();
     }
@@ -1307,5 +1533,12 @@
     if (activeTab === "characters" && charView === "graph") renderGraph();
   });
 
+  if ($("#loreWorkSwitch")) {
+    $("#loreWorkSwitch").addEventListener("click", function (e) {
+      e.stopPropagation();
+      openWorkMenu(this);
+    });
+  }
+  renderWorkButton();
   renderList(false);
 })();

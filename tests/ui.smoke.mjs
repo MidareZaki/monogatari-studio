@@ -804,6 +804,34 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
 
+    /* ---- 5d. 设定多作品：切换器 / 新建 / 切换 / 数据隔离 ---- */
+    ok("设定作品切换器显示", await page.locator("#loreWorkSwitch").isVisible());
+    const workName1 = ((await page.locator("#loreWorkName").textContent()) || "").trim();
+    ok("默认作品名显示", workName1.length > 0, workName1);
+    await page.locator("#loreWorkSwitch").click();
+    await page.waitForTimeout(250);
+    ok("作品菜单打开", await page.locator("#menu").isVisible());
+    await page.locator("#menu button").filter({ hasText: "新建作品" }).first().click();
+    await page.waitForTimeout(300);
+    ok("新建作品输入弹窗打开", await page.locator("#textPrompt").isVisible());
+    await page.fill("#tpInput", "第二部设定");
+    await page.locator("#tpOk").click();
+    await page.waitForTimeout(850);
+    ok("新作品成为当前作品", ((await page.locator("#loreWorkName").textContent()) || "").trim() === "第二部设定");
+    ok("新作品角色为空（数据隔离）", ((await page.locator("#loreCntChar").textContent()) || "").trim() === "0");
+    await page.locator("#loreWorkSwitch").click();
+    await page.waitForTimeout(250);
+    await page.locator("#menu button").filter({ hasText: workName1 }).first().click();
+    await page.waitForTimeout(850);
+    ok("切回原作品恢复数据",
+      ((await page.locator("#loreWorkName").textContent()) || "").trim() === workName1 &&
+      Number(((await page.locator("#loreCntChar").textContent()) || "0").trim()) >= 2);
+    ok("后端已保存多作品 v2", await page.evaluate(async () => {
+      const r = await fetch("/api/lore");
+      const j = await r.json();
+      return !!(j && j.ok && j.lore && j.lore.v === 2 && Array.isArray(j.lore.works) && j.lore.works.length >= 2);
+    }));
+
     // 侧栏收起动画（不报错即可）
     await page.locator("#railfold").click();
     await page.waitForTimeout(350);

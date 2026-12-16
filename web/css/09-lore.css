@@ -733,3 +733,22 @@ body.notebook-lines .lf-focus-ta {
   background-attachment: local;
 }
 .lf-focus-ta:focus { border-color: var(--accent); }
+
+
+/* ============================ 多作品切换器 ============================ */
+.lore-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lore-works { display: flex; align-items: center; min-width: 0; }
+.lore-work-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--face-2); color: var(--text); font-size: 12.5px;
+  max-width: 230px;
+  transition: border-color 180ms var(--lore-spring), background 180ms var(--lore-spring), transform 120ms ease;
+}
+.lore-work-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.lore-work-btn:active { transform: scale(.985); }
+.lore-work-btn:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.lw-label { font-size: 10.5px; color: var(--sub); letter-spacing: .08em; flex: none; }
+#loreWorkName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.lore-work-btn .ico { width: 13px; height: 13px; flex: none; opacity: .7; }

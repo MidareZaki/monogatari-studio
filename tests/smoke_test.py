@@ -607,30 +607,76 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(j["items"], [])
 
     def test_24_lore_crud_export_import(self):
-        """设定集 / 角色卡 / 大纲：保存读取、导出 json/md 合集、跨设备同步包合并导入。"""
+        """设定集 v2 多作品：保存读取、导出 json/md、导入（合并/新建/替换）。"""
         lore = {
-            "characters": [{"id": "c1", "name": "鲁迪乌斯", "alias": "卢迪", "role": "主角", "faction": "格雷拉特家", "tags": ["魔法"], "summary": "转生者"}],
-            "entries": [{"id": "e1", "title": "无咏唱魔术", "category": "力量体系", "content": "幼年习得"}],
-            "outlines": [{"id": "o1", "volume": "第一卷", "title": "启程", "status": "writing", "foreshadow": "魔眼", "resolved": False}],
+            "v": 2,
+            "active": "w_a",
+            "works": [
+                {
+                    "id": "w_a", "name": "第一本",
+                    "characters": [{"id": "c1", "name": "鲁迪乌斯", "alias": "卢迪", "role": "主角",
+                                    "faction": "格雷拉特家", "tags": ["魔法"], "summary": "转生者"}],
+                    "entries": [{"id": "e1", "title": "无咏唱魔术", "category": "力量体系", "content": "幼年习得"}],
+                    "outlines": [{"id": "o1", "volume": "第一卷", "title": "启程", "status": "writing",
+                                  "foreshadow": "魔眼", "resolved": False}],
+                    "relations": [],
+                },
+                {"id": "w_b", "name": "第二本", "characters": [], "entries": [], "outlines": [],
+                 "relations": []},
+            ],
         }
         code, j = call(self.url("/api/lore"), {"lore": lore})
         self.assertTrue(j["ok"], j)
+        self.assertEqual(j["lore"]["v"], 2)
+        self.assertEqual(len(j["lore"]["works"]), 2)
+        self.assertEqual(j["lore"]["active"], "w_a")
 
         code, j = call(self.url("/api/lore"))
         self.assertTrue(j["ok"], j)
-        self.assertEqual(len(j["lore"]["characters"]), 1)
+        self.assertEqual(len(j["lore"]["works"]), 2)
+        cur = next(w for w in j["lore"]["works"] if w["id"] == "w_a")
+        self.assertEqual(len(cur["characters"]), 1)
 
         code, j_exp = call(self.url("/api/lore/export"), {"format": "json"})
         self.assertTrue(j_exp["ok"] and os.path.isfile(j_exp["path"]), j_exp)
+        with open(j_exp["path"], encoding="utf-8") as f:
+            bundle = json.load(f)
+        self.assertEqual(bundle.get("v"), 2)
+        self.assertEqual(bundle["work"]["name"], "第一本")
         code, md_exp = call(self.url("/api/lore/export"), {"format": "md"})
         self.assertTrue(md_exp["ok"] and os.path.isfile(md_exp["path"]), md_exp)
+        with open(md_exp["path"], encoding="utf-8-sig") as f:
+            md = f.read()
+        self.assertIn("第一本", md)
+        self.assertIn("无咏唱魔术", md)
 
-        # 合并导入第二位角色
-        inc = {"lore": {"characters": [{"id": "c2", "name": "洛琪希", "role": "导师"}]}}
+        # 合并导入到当前作品（w_a）
+        inc = {"work": {"name": "外来", "characters": [{"id": "c2", "name": "洛琪希", "role": "导师"}]}}
         code, j_imp = call(self.url("/api/lore/import"), {"data": inc, "mode": "merge"})
         self.assertTrue(j_imp["ok"], j_imp)
-        self.assertEqual(len(j_imp["lore"]["characters"]), 2)
+        cur = next(w for w in j_imp["lore"]["works"] if w["id"] == "w_a")
+        self.assertEqual(len(cur["characters"]), 2)
 
+        # 导入为新作品
+        code, j_new = call(self.url("/api/lore/import"), {"data": inc, "mode": "new"})
+        self.assertTrue(j_new["ok"], j_new)
+        self.assertEqual(len(j_new["lore"]["works"]), 3)
+        new_id = j_new["lore"]["active"]
+        nw = next(w for w in j_new["lore"]["works"] if w["id"] == new_id)
+        self.assertEqual(len(nw["characters"]), 1)
+
+        # 切回 w_a 后替换当前作品
+        doc = j_new["lore"]
+        doc["active"] = "w_a"
+        call(self.url("/api/lore"), {"lore": doc})
+        inc2 = {"work": {"name": "改名后", "characters": [{"id": "c9", "name": "某人"}],
+                         "entries": [], "outlines": [], "relations": []}}
+        code, j_rep = call(self.url("/api/lore/import"), {"data": inc2, "mode": "replace"})
+        self.assertTrue(j_rep["ok"], j_rep)
+        cur = next(w for w in j_rep["lore"]["works"] if w["id"] == "w_a")
+        self.assertEqual([c["name"] for c in cur["characters"]], ["某人"])
+        self.assertEqual(cur["name"], "改名后")
+        self.assertEqual(len(j_rep["lore"]["works"]), 3)
 
     def test_25_selfcheck(self):
         """一键自检：目录/主稿/项目/导出/备份/音乐/WebView2 各项齐备，health 带工作区路径。"""
@@ -648,6 +694,24 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(h["ok"], h)
         self.assertIn("workspace", h)
         self.assertIn("data_dir", h)
+
+
+    def test_26_lore_v1_migration(self):
+        """旧 v1 lore.json（单本）自动迁移为 v2 第一本作品，不丢内容。"""
+        p = os.path.join(self.dir_data, "lore.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "updated": "2026-01-01 10:00:00",
+                       "characters": [{"id": "c1", "name": "旧角色"}],
+                       "entries": [], "outlines": [], "relations": []}, f, ensure_ascii=False)
+        code, j = call(self.url("/api/lore"))
+        self.assertTrue(j["ok"], j)
+        lore = j["lore"]
+        self.assertEqual(lore["v"], 2)
+        self.assertEqual(len(lore["works"]), 1)
+        w = lore["works"][0]
+        self.assertEqual(w["id"], lore["active"])
+        self.assertEqual(w["characters"][0]["name"], "旧角色")
+        self.assertEqual(w["name"], "我的第一部作品")
 
 
 class CleanEnvTest(unittest.TestCase):

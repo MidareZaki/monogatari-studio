@@ -20,6 +20,7 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -2214,12 +2215,25 @@ class AppHandler(QuietHandler):
             data = {}
         self._json({"ok": True, "prefs": data if isinstance(data, dict) else {}})
 
-    # ---------- 设定集 / 角色卡 / 大纲备忘与跨设备同步包 ----------
+    # ---------- 设定集 / 角色卡 / 大纲备忘与跨设备同步包（v2：多作品） ----------
     def _lore_path(self):
         return os.path.join(app_dir(), "data", "lore.json")
 
+    def _lore_work(self, src=None, wid=None, name=None):
+        """规范化一本作品的数据结构（兼容缺字段/旧结构）。"""
+        w = src if isinstance(src, dict) else {}
+        out = {
+            "id": str(w.get("id") or wid or ("w_" + uuid.uuid4().hex[:10])),
+            "name": str(w.get("name") or name or "未命名作品")[:60],
+            "updated": str(w.get("updated") or ""),
+        }
+        for k in ("characters", "entries", "outlines", "relations"):
+            out[k] = w.get(k) if isinstance(w.get(k), list) else []
+        return out
+
     def _lore_default(self):
-        return {"v": 1, "updated": "", "characters": [], "entries": [], "outlines": [], "relations": []}
+        w = self._lore_work(wid="w_default", name="我的第一部作品")
+        return {"v": 2, "active": w["id"], "updated": "", "works": [w]}
 
     def _lore_load(self):
         p = self._lore_path()
@@ -2230,27 +2244,52 @@ class AppHandler(QuietHandler):
                 data = json.load(f)
             if not isinstance(data, dict):
                 return self._lore_default()
-            out = self._lore_default()
-            out["updated"] = str(data.get("updated") or "")
-            for k in ("characters", "entries", "outlines", "relations"):
-                v = data.get(k)
-                if isinstance(v, list):
-                    out[k] = v
-            return out
+            if isinstance(data.get("works"), list):
+                works = [self._lore_work(w) for w in data["works"] if isinstance(w, dict)]
+                if not works:
+                    return self._lore_default()
+                ids = [w["id"] for w in works]
+                active = str(data.get("active") or "")
+                if active not in ids:
+                    active = ids[0]
+                return {"v": 2, "active": active, "updated": str(data.get("updated") or ""),
+                        "works": works}
+            # v1 旧单本数据：自动迁移成第一本作品（不丢内容，下次保存写回 v2）
+            if any(isinstance(data.get(k), list) for k in ("characters", "entries", "outlines", "relations")):
+                w = self._lore_work(data, wid="w_default", name="我的第一部作品")
+                return {"v": 2, "active": w["id"], "updated": str(data.get("updated") or ""),
+                        "works": [w]}
+            return self._lore_default()
         except Exception:
             return self._lore_default()
 
     def _lore_save(self, data):
         p = self._lore_path()
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        out = {
-            "v": 1,
-            "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "characters": data.get("characters") if isinstance(data.get("characters"), list) else [],
-            "entries": data.get("entries") if isinstance(data.get("entries"), list) else [],
-            "outlines": data.get("outlines") if isinstance(data.get("outlines"), list) else [],
-            "relations": data.get("relations") if isinstance(data.get("relations"), list) else [],
-        }
+        works = []
+        if isinstance(data, dict) and isinstance(data.get("works"), list):
+            for w in data["works"]:
+                if isinstance(w, dict):
+                    works.append(self._lore_work(w))
+        elif isinstance(data, dict) and any(isinstance(data.get(k), list)
+                                            for k in ("characters", "entries", "outlines", "relations")):
+            works.append(self._lore_work(data))
+        if not works:
+            works = [self._lore_work(wid="w_default", name="我的第一部作品")]
+        # 作品 id 去重（复制 / 导入撞 id 时重新分配）
+        seen = set()
+        for w in works:
+            if w["id"] in seen:
+                w["id"] = "w_" + uuid.uuid4().hex[:10]
+            seen.add(w["id"])
+        ids = [w["id"] for w in works]
+        active = str(data.get("active") or "") if isinstance(data, dict) else ""
+        if active not in ids:
+            active = ids[0]
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        for w in works:
+            w["updated"] = now
+        out = {"v": 2, "active": active, "updated": now, "works": works}
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=2)
@@ -2278,17 +2317,26 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": err}, 400)
             return
         fmt = (payload.get("format") or "json").lower()
-        lore = self._lore_load()
+        doc = self._lore_load()
+        work = None
+        for w in doc["works"]:
+            if w["id"] == doc["active"]:
+                work = w
+                break
+        if work is None:
+            work = doc["works"][0]
         stamp = time.strftime("%Y%m%d-%H%M%S")
+        safe_name = re.sub(r'[\\/:*?"<>|]+', "_", work.get("name") or "设定")[:40] or "设定"
         try:
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
             if fmt == "md":
-                fn = "设定集大纲合集_%s.md" % stamp
+                fn = "%s_设定集大纲合集_%s.md" % (safe_name, stamp)
                 dst = os.path.join(EXPORTS_ROOT, fn)
-                lines = ["# 设定集 · 角色卡 · 大纲合集", "", "> 导出时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S"), ""]
-                lines.append("## 一、角色卡（%d）" % len(lore["characters"]))
+                lines = ["# %s · 设定集 · 角色卡 · 大纲合集" % (work.get("name") or "未命名作品"), "",
+                         "> 导出时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S"), ""]
+                lines.append("## 一、角色卡（%d）" % len(work["characters"]))
                 lines.append("")
-                for c in lore["characters"]:
+                for c in work["characters"]:
                     name = c.get("name") or "未命名角色"
                     alias = ("（别名：%s）" % c.get("alias")) if c.get("alias") else ""
                     lines.append("### %s%s" % (name, alias))
@@ -2313,9 +2361,9 @@ class AppHandler(QuietHandler):
                         lines.append("")
                         lines.append("**隐藏设定**：%s" % str(c["hiddenNotes"]))
                     lines.append("")
-                lines.append("## 二、世界观设定（%d）" % len(lore["entries"]))
+                lines.append("## 二、世界观设定（%d）" % len(work["entries"]))
                 lines.append("")
-                for e in lore["entries"]:
+                for e in work["entries"]:
                     cat = ("[%s] " % e.get("category")) if e.get("category") else ""
                     src = "私设" if e.get("sourceType") == "fanon" else "原作考据"
                     lines.append("### %s%s（%s）" % (cat, e.get("title") or "未命名设定", src))
@@ -2326,9 +2374,9 @@ class AppHandler(QuietHandler):
                         lines.append("")
                         lines.append(str(e["content"]))
                     lines.append("")
-                lines.append("## 三、大纲与伏笔备忘（%d）" % len(lore["outlines"]))
+                lines.append("## 三、大纲与伏笔备忘（%d）" % len(work["outlines"]))
                 lines.append("")
-                for o in lore["outlines"]:
+                for o in work["outlines"]:
                     vol = ("%s · " % o.get("volume")) if o.get("volume") else ""
                     lines.append("### %s%s" % (vol, o.get("title") or "未命名节点"))
                     if o.get("foreshadow"):
@@ -2340,13 +2388,13 @@ class AppHandler(QuietHandler):
                     lines.append("")
                 atomic_write(dst, "\n".join(lines), "utf-8-sig", "\r\n")
             else:
-                fn = "设定同步包_%s.json" % stamp
+                fn = "%s_设定同步包_%s.json" % (safe_name, stamp)
                 dst = os.path.join(EXPORTS_ROOT, fn)
                 bundle = {
-                    "type": "writing-studio-lore-pack",
-                    "v": 1,
+                    "type": "wuyu-lore-work-pack",
+                    "v": 2,
                     "exportedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "lore": lore,
+                    "work": work,
                 }
                 atomic_write(dst, json.dumps(bundle, ensure_ascii=False, indent=2), "utf-8", "\n")
             self._json({"ok": True, "path": dst, "name": fn})
@@ -2369,14 +2417,51 @@ class AppHandler(QuietHandler):
         if not isinstance(raw, dict):
             self._json({"ok": False, "error": "同步包格式不正确"}, 400)
             return
-        incoming = raw.get("lore") if isinstance(raw.get("lore"), dict) else raw
+        work_in = raw.get("work") if isinstance(raw.get("work"), dict) else raw
+        if isinstance(work_in.get("works"), list):
+            # 整份 v2 文档：取 active 或第一本
+            wl = work_in["works"]
+            pick = None
+            for w in wl:
+                if isinstance(w, dict) and w.get("id") == work_in.get("active"):
+                    pick = w
+                    break
+            if pick is None and wl and isinstance(wl[0], dict):
+                pick = wl[0]
+            work_in = pick or {}
+        if isinstance(raw.get("lore"), dict) and not isinstance(work_in.get("characters"), list):
+            work_in = raw["lore"]
         try:
-            if mode == "replace":
-                saved = self._lore_save(incoming)
+            doc = self._lore_load()
+            cur = None
+            for w in doc["works"]:
+                if w["id"] == doc["active"]:
+                    cur = w
+                    break
+            if cur is None:
+                cur = doc["works"][0]
+                doc["active"] = cur["id"]
+            if mode == "new":
+                name = str(work_in.get("name") or "导入的作品").strip()[:60] or "导入的作品"
+                nw = self._lore_work(work_in, wid="w_" + uuid.uuid4().hex[:10], name=name)
+                nw["id"] = "w_" + uuid.uuid4().hex[:10]
+                nw["updated"] = ""
+                doc["works"].append(nw)
+                doc["active"] = nw["id"]
+                saved = self._lore_save(doc)
+            elif mode == "replace":
+                incoming = self._lore_work(work_in, wid=cur["id"], name=cur.get("name") or "未命名作品")
+                incoming["id"] = cur["id"]
+                if work_in.get("name"):
+                    incoming["name"] = str(work_in.get("name"))[:60]
+                for i, w in enumerate(doc["works"]):
+                    if w["id"] == cur["id"]:
+                        doc["works"][i] = incoming
+                        break
+                saved = self._lore_save(doc)
             else:
-                cur = self._lore_load()
                 for k in ("characters", "entries", "outlines", "relations"):
-                    inc_list = incoming.get(k)
+                    inc_list = work_in.get(k)
                     if not isinstance(inc_list, list):
                         continue
                     by_id = {}
@@ -2394,7 +2479,7 @@ class AppHandler(QuietHandler):
                             order.append(iid)
                         by_id[iid] = item
                     cur[k] = [by_id[i] for i in order]
-                saved = self._lore_save(cur)
+                saved = self._lore_save(doc)
             self._json({"ok": True, "lore": saved})
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
