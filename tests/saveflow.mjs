@@ -168,9 +168,9 @@ async function main() {
     const c1 = await openApp(browser, server.base, jsErrors);
     const page = c1.page;
     await newTabAndType(page, "保存流程测试一");
-    await page.keyboard.press("Control+s");
+    await page.locator(".js-save").first().click();
     await page.waitForSelector("#fileDialog", { state: "visible", timeout: 5000 });
-    ok("未落盘文件点保存会打开另存为窗口", await page.locator("#fileDialog").isVisible());
+    ok("点击工具栏保存图标会打开另存为窗口", await page.locator("#fileDialog").isVisible());
     ok("另存为窗口标题正确", ((await page.locator("#fdTitle").textContent()) || "").includes("另存为"));
 
     const firstPath = path.join(server.savedDir, "新稿.txt");

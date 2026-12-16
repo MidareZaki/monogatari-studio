@@ -2726,7 +2726,9 @@
     });
   });
   $$("#btnSave, .js-save").forEach(function (b) {
-    b.addEventListener("click", saveNow);
+    /* 注意包一层：直接把 saveNow 当监听器会把 MouseEvent 当成 auto 参数（truthy），
+       导致未落盘标签点保存按钮时不会弹另存为、状态也显示成「自动保存」 */
+    b.addEventListener("click", function () { saveNow(); });
   });
 
   /* 另存为：桌面壳走原生保存对话框，浏览器 / --serve-only 退回手输路径 */
