@@ -16,7 +16,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 | 模式 | 内容 |
 | --- | --- |
 | 日常 | 多标签 txt 编辑、每日目标可配、空白草稿恢复、错别字校对、历史版本 Diff |
-| 阅读 | 书库（TXT / MD / EPUB）→ 阅读器（字体/字号/字数、暖褐底色、排版 Aa 浮层、目录定位、滚动跨章、书签/进度、EPUB 净化阅读/目录/插图/脚注与书内跳章、EPUB 与长图导出） |
+| 阅读 | 书库（TXT / MD / EPUB）→ 阅读器（字体/字号/字数、暖褐底色、排版 Aa 浮层、目录定位、滚动跨章、书签/进度、EPUB 净化阅读/目录/插图按窗口自适应/点击全屏放大/脚注与书内跳章、EPUB 与长图导出） |
 | 连载 | 项目 / 卷 / 章、大纲伏笔、回收站恢复、同步导出 |
 | 设定 | 多作品（顶部切换器：切换 / 新建 / 命名 / 复制 / 删除；每部作品独立角色卡、世界观、大纲与关系）、动感有向关系星图（滚轮缩放拖拽 + 滑入检查器）、世界观书架 / 置顶引用 / 考据私设、糖刀情绪时间轴、iOS 式卡片拖拽、同步导出/导入 |
 
@@ -87,7 +87,7 @@ cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法 + ESLint + ruff（lint 已并入 check）
 npm run test:fast    # check + 后端 32 组
-npm test             # 后端 32 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 23 = 288 项
+npm test             # 后端 32 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 = 294 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

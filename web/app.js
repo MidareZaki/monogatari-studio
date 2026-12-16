@@ -522,6 +522,7 @@
     var body = $("#readerBody");
     var text = $("#rtext");
     if (!body || !text) return;
+    if (typeof fitEpubImages === "function") fitEpubImages();
 
     if (!document.body.classList.contains("read-paged")) {
       text.style.cssText = "";
@@ -686,6 +687,12 @@
     if (e.key !== "Escape") return;
     /* 叠层栈：只关最上层（z-index 最高；同层取 DOM 靠后的那个） */
     if (window.menuIsOpen && menuIsOpen()) return;   /* 菜单由 util.js 自己处理 */
+    var lbEl = $("#imgLightbox");
+    if (lbEl && !lbEl.hidden) {
+      if (typeof closeImageLightbox === "function") closeImageLightbox();
+      e.preventDefault();
+      return;
+    }
     var handled = false;
     var layers = $$(".modal:not([hidden]), .sidedrawer:not([hidden]), #readerDrawer:not([hidden]), #readTypoPop:not([hidden])");
     if (layers.length) {
@@ -873,10 +880,69 @@
     }, 80);
   }
 
+  /* 插图尺寸适配：高度跟随阅读区域（扣掉翻章条和留白），窄屏同时受宽度约束，
+     保证整张图能完整显示在窗口里，不被分栏或视口裁掉。 */
+  function fitEpubImages() {
+    var body = $("#readerBody");
+    if (!body) return;
+    var h = body.clientHeight;
+    if (!h) return;
+    var nav = document.querySelector(".chapnav");
+    var navH = nav ? nav.offsetHeight : 0;
+    var paged = document.body.classList.contains("read-paged");
+    var reserve = paged ? 96 : 112;
+    var maxH = Math.max(120, h - navH - reserve);
+    document.documentElement.style.setProperty("--epub-img-max-h", Math.round(maxH) + "px");
+  }
+
+  /* ---------- 插图全屏查看（灯箱） ---------- */
+  var imgLb = $("#imgLightbox");
+  var imgLbImg = $("#imgLbImg");
+  var imgLbTimer = 0;
+
+  function openImageLightbox(src, alt) {
+    if (!imgLb || !imgLbImg || !src) return;
+    clearTimeout(imgLbTimer);
+    imgLbImg.src = src;
+    imgLbImg.alt = alt || "";
+    imgLb.classList.remove("out");
+    imgLb.hidden = false;
+  }
+
+  function closeImageLightbox(instant) {
+    if (!imgLb || imgLb.hidden) return;
+    if (instant || (window.ANIM && ANIM.reduced && ANIM.reduced())) {
+      clearTimeout(imgLbTimer);
+      imgLb.hidden = true;
+      imgLb.classList.remove("out");
+      imgLbImg.removeAttribute("src");
+      return;
+    }
+    if (imgLb.classList.contains("out")) return;
+    imgLb.classList.add("out");
+    clearTimeout(imgLbTimer);
+    imgLbTimer = setTimeout(function () {
+      imgLb.hidden = true;
+      imgLb.classList.remove("out");
+      imgLbImg.removeAttribute("src");
+    }, 180);
+  }
+
+  (function bindImageLightbox() {
+    if (!imgLb) return;
+    imgLb.addEventListener("click", function (e) {
+      if (e.target === imgLb) closeImageLightbox();
+    });
+    if ($("#imgLbClose")) $("#imgLbClose").addEventListener("click", function () {
+      closeImageLightbox();
+    });
+  })();
+
   function paintEpubChapter(r) {
     var box = $("#rtext");
     var title = $("#rtitle");
     if (!box || !title) return;
+    closeImageLightbox(true);
     box.innerHTML = "";
     box.appendChild(title);
     var wrap = document.createElement("div");
@@ -913,11 +979,26 @@
         }
       });
     });
-    /* 图片加载完成/失败后，翻页模式需要重新分栏 */
+    /* 图片：点击全屏放大；加载完成/失败后翻页模式重新分栏 */
     wrap.querySelectorAll("img").forEach(function (img) {
+      img.title = "点击全屏查看";
+      img.setAttribute("role", "button");
+      img.tabIndex = 0;
+      img.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openImageLightbox(img.currentSrc || img.src, img.alt || "");
+      });
+      img.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openImageLightbox(img.currentSrc || img.src, img.alt || "");
+        }
+      });
       img.addEventListener("load", epubRepaginate);
       img.addEventListener("error", epubRepaginate);
     });
+    fitEpubImages();
     requestAnimationFrame(function () {
       paginate();
       if (pendingFindJump && findMarks.length) {
@@ -1138,6 +1219,7 @@
   }
 
   function backToLibrary() {
+    closeImageLightbox(true);
     swapBlocks($("#readerView"), $("#library"));
     $("#wintitle").textContent = titles.read;
     if (window.WSAPI && window.WSAPI.available) loadLibrary();

@@ -70,6 +70,7 @@ opf = (
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
     '<item id="cover-img" href="cover.png" media-type="image/png"/>'
     '<item id="pic" href="img/pic.png" media-type="image/png"/>'
+    '<item id="tall" href="img/tall.bmp" media-type="image/bmp"/>'
     '<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>'
     '<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>'
     '</manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>')
@@ -87,7 +88,7 @@ ch1 = (
     '<p>第一章的正文来了。</p>'
     '<script>window.__evil = 1;</script>'
     '<p onclick="window.__clicked=1">带危险属性的段落。</p>'
-    '<img src="img/pic.png" alt="插图" onerror="window.__imgErr=1"/>'
+    '<img src="img/tall.bmp" alt="插图" onerror="window.__imgErr=1"/>'
     '<p><a href="ch2.xhtml">跳到第二章</a> '
     '<a href="https://example.com/ext">外部链接</a> '
     '<a href="#note1">脚注一</a></p>'
@@ -98,6 +99,19 @@ ch2 = (
     '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
     '<h1>第二章 夜行</h1><p>第二章的正文在这里。</p>'
     '<blockquote><p>引用的话。</p></blockquote></body></html>')
+# 一张 600x1400 的竖版大图（24 位 BMP），用来验证按阅读窗口缩放
+bw, bh = 600, 1400
+row = bytes((0x20, 0x30, 0x40)) * bw
+row += bytes((4 - len(row) % 4) % 4)
+pix = row * bh
+hdr = (b"BM" + (54 + len(pix)).to_bytes(4, "little") + bytes(4)
+       + (54).to_bytes(4, "little") + (40).to_bytes(4, "little")
+       + bw.to_bytes(4, "little", signed=True) + bh.to_bytes(4, "little", signed=True)
+       + (1).to_bytes(2, "little") + (24).to_bytes(2, "little")
+       + (0).to_bytes(4, "little") + len(pix).to_bytes(4, "little")
+       + (2835).to_bytes(4, "little", signed=True) + (2835).to_bytes(4, "little", signed=True)
+       + (0).to_bytes(4, "little") + (0).to_bytes(4, "little"))
+tall_bmp = hdr + pix
 with zipfile.ZipFile(out, "w") as z:
     z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
     z.writestr("META-INF/container.xml", container)
@@ -107,6 +121,7 @@ with zipfile.ZipFile(out, "w") as z:
     z.writestr("OEBPS/ch2.xhtml", ch2)
     z.writestr("OEBPS/cover.png", png)
     z.writestr("OEBPS/img/pic.png", png)
+    z.writestr("OEBPS/img/tall.bmp", tall_bmp)
 `, "utf8");
   const epubPath = path.join(tmp, "异世界手记.epub");
   const r = spawnSync(PYTHON, [builder, epubPath], { cwd: tmp, encoding: "utf8" });
@@ -199,11 +214,51 @@ async function main() {
     }, null, { timeout: 5000 }).catch(() => {});
     const imgInfo = await page.evaluate(() => {
       const img = document.querySelector("#rtext .epub-content img");
-      return img ? { src: img.src, w: img.naturalWidth, err: typeof window.__imgErr } : null;
+      if (!img) return null;
+      const r = img.getBoundingClientRect();
+      const body = document.querySelector("#readerBody");
+      return {
+        src: img.src, w: img.naturalWidth, h: img.naturalHeight,
+        rw: Math.round(r.width), rh: Math.round(r.height),
+        bw: body ? body.clientWidth : 0, bh: body ? body.clientHeight : 0,
+        err: typeof window.__imgErr
+      };
     });
     ok("插图通过资源接口加载成功",
-      !!imgInfo && imgInfo.w > 0 && imgInfo.src.includes("/api/epub/asset"),
+      !!imgInfo && imgInfo.w === 600 && imgInfo.src.includes("/api/epub/asset"),
       JSON.stringify(imgInfo));
+    ok("大图按阅读窗口缩放并完整显示",
+      !!imgInfo && imgInfo.rh > 0 && imgInfo.rh <= imgInfo.bh && imgInfo.rw <= imgInfo.bw + 1 && imgInfo.rh < imgInfo.h,
+      JSON.stringify(imgInfo));
+
+    /* 点击插图：全屏放大灯箱 */
+    await page.locator("#rtext .epub-content img").first().click();
+    await page.waitForSelector("#imgLightbox", { state: "visible", timeout: 3000 });
+    ok("点击插图打开全屏放大", await page.locator("#imgLightbox").isVisible());
+    await page.waitForFunction(() => {
+      const i = document.querySelector("#imgLbImg");
+      return i && i.complete && i.naturalWidth > 0;
+    }, null, { timeout: 3000 }).catch(() => {});
+    const lbInfo = await page.evaluate(() => {
+      const i = document.querySelector("#imgLbImg");
+      return i ? { src: i.src, w: i.naturalWidth, h: i.naturalHeight } : null;
+    });
+    ok("全屏预览图加载成功且为原图尺寸",
+      !!lbInfo && lbInfo.w === 600 && lbInfo.h === 1400 && lbInfo.src.includes("/api/epub/asset"),
+      JSON.stringify(lbInfo));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(380);
+    ok("按 Esc 关闭全屏预览", await page.locator("#imgLightbox").isHidden());
+    await page.locator("#rtext .epub-content img").first().click();
+    await page.waitForTimeout(300);
+    await page.locator("#imgLbClose").click();
+    await page.waitForTimeout(380);
+    ok("点关闭按钮可关闭全屏预览", await page.locator("#imgLightbox").isHidden());
+    await page.locator("#rtext .epub-content img").first().click();
+    await page.waitForTimeout(300);
+    await page.locator("#imgLightbox").click({ position: { x: 8, y: 8 } });
+    await page.waitForTimeout(380);
+    ok("点空白处可关闭全屏预览", await page.locator("#imgLightbox").isHidden());
 
     console.log("翻章 / 目录 / 跳转 / 翻页");
     await page.locator("#btnNext").click();

@@ -4,6 +4,12 @@
     if (e.key !== "Escape") return;
     /* 叠层栈：只关最上层（z-index 最高；同层取 DOM 靠后的那个） */
     if (window.menuIsOpen && menuIsOpen()) return;   /* 菜单由 util.js 自己处理 */
+    var lbEl = $("#imgLightbox");
+    if (lbEl && !lbEl.hidden) {
+      if (typeof closeImageLightbox === "function") closeImageLightbox();
+      e.preventDefault();
+      return;
+    }
     var handled = false;
     var layers = $$(".modal:not([hidden]), .sidedrawer:not([hidden]), #readerDrawer:not([hidden]), #readTypoPop:not([hidden])");
     if (layers.length) {

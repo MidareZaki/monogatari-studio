@@ -238,6 +238,7 @@
     var body = $("#readerBody");
     var text = $("#rtext");
     if (!body || !text) return;
+    if (typeof fitEpubImages === "function") fitEpubImages();
 
     if (!document.body.classList.contains("read-paged")) {
       text.style.cssText = "";
