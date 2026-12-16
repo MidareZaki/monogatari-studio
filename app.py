@@ -584,6 +584,7 @@ class AppHandler(QuietHandler):
         "/api/settings": "_api_settings_get",
         "/api/lore": "_api_lore_get",
         "/api/stats": "_api_stats",
+        "/api/selfcheck": "_api_selfcheck",
         "/api/audio": "_api_audio",
         "/api/music": "_api_music_get",
         "/api/music/prefs": "_api_music_prefs_get",
@@ -644,6 +645,8 @@ class AppHandler(QuietHandler):
             "app": "WritingStudio",
             "doc": MAIN_DOC,
             "doc_exists": os.path.isfile(MAIN_DOC),
+            "workspace": WORKSPACE_ROOT,
+            "data_dir": os.path.join(app_dir(), "data"),
             "time": time.strftime("%H:%M:%S"),
         })
 
@@ -659,14 +662,76 @@ class AppHandler(QuietHandler):
         self._json({"ok": True, "state": music_state()})
 
     def _api_openfolder(self):
-        """在资源管理器里打开音乐目录（Windows 专属，失败静默）"""
-        d = music_dir()
+        """打开数据/工作区/导出/音乐目录（Windows 专属，失败静默）。POST {} 默认音乐目录。"""
+        what = "music"
+        try:
+            payload, _err = self._body()
+            if isinstance(payload, dict) and payload.get("what"):
+                what = str(payload.get("what"))
+        except Exception:
+            pass
+        if what == "data":
+            d = os.path.join(app_dir(), "data")
+        elif what == "workspace":
+            d = WORKSPACE_ROOT
+        elif what == "exports":
+            d = EXPORTS_ROOT
+        else:
+            d = music_dir()
         try:
             os.makedirs(d, exist_ok=True)
             os.startfile(d)
-            self._json({"ok": True, "dir": d})
+            self._json({"ok": True, "dir": d, "what": what})
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_selfcheck(self):
+        """一键自检：目录可写、主稿/项目/导出/备份/音乐目录、WebView2 存储。"""
+        items = []
+
+        def add(key, label, status, detail):
+            items.append({"key": key, "label": label, "status": status, "detail": str(detail)})
+
+        def writable(d):
+            try:
+                os.makedirs(d, exist_ok=True)
+                probe = os.path.join(d, ".ws_probe_%d" % os.getpid())
+                with open(probe, "w", encoding="utf-8") as f:
+                    f.write("ok")
+                os.remove(probe)
+                return True, ""
+            except Exception as exc:
+                return False, str(exc)
+
+        data_dir = os.path.join(app_dir(), "data")
+        ok, err = writable(data_dir)
+        add("data_dir", "数据目录可写", "ok" if ok else "bad", data_dir if ok else (data_dir + "：" + err))
+
+        ok, err = writable(WORKSPACE_ROOT)
+        add("workspace", "工作区目录可写", "ok" if ok else "bad",
+            WORKSPACE_ROOT if ok else (WORKSPACE_ROOT + "：" + err))
+
+        if os.path.isfile(MAIN_DOC):
+            add("doc", "主稿文件", "ok", MAIN_DOC)
+        else:
+            add("doc", "主稿文件", "skip", "还没有主稿（新建标签或打开文件开始写作）：" + MAIN_DOC)
+
+        for key, label, d in (
+            ("projects", "连载项目目录", PROJECTS_ROOT),
+            ("exports", "导出目录", EXPORTS_ROOT),
+            ("backup", "备份目录", backup_dir()),
+            ("music", "音乐目录", music_dir()),
+        ):
+            ok, err = writable(d)
+            add(key, label, "ok" if ok else "bad", d if ok else (d + "：" + err))
+
+        wv = os.path.join(data_dir, "webview")
+        if os.path.isdir(wv):
+            add("webview", "WebView2 存储", "ok", wv)
+        else:
+            add("webview", "WebView2 存储", "skip", "首次保存设置后自动创建")
+
+        self._json({"ok": True, "items": items})
 
     def _api_doc(self):
         qs = parse_qs(urlparse(self.path).query)

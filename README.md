@@ -24,6 +24,8 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 首次启动会弹出「为你的工坊命名」（默认名「物语工坊」，可跳过，设置里可随时改）；默认工作区在 `data/workspace`（可用 WS_WORKSPACE 覆盖）。
 
+设置是独立页面（侧栏齿轮进入）：左分类导航（外观/阅读/写作/数据与备份/快捷键/关于）+ 搜索过滤 + 每项/全部恢复默认 + 数据目录/一键自检 + 工坊名与笔名。
+
 ## 运行实验版（数据完全隔离）
 
 ```bat
@@ -50,7 +52,7 @@ D:\ai-misc\dist-lab\run-lab.bat
 │   ├── util.js             $ / $$ / esc / fmt / flashStatus / askConfirm / askText / openMenu
 │   ├── anim.js             ANIM.* 动效工具
 │   ├── vendor\cm6.js       离线打包的 CodeMirror 6（勿手改）
-│   └── css\                01-base → 09-lore（09-lore.css 为设定模式）
+│   └── css\                01-base → 10-settings（09-lore 设定模式，10-settings 独立设置页）
 ├── src\app\                app.js 源码分片（01-shell … 14-layout）
 ├── src\cm6-entry.js        CM6 打包入口
 ├── scripts\build.mjs       一键打包（输出 dist-lab）
@@ -81,8 +83,8 @@ D:\ai-misc\dist-lab\run-lab.bat
 cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py/exporter.py）
-npm run test:fast    # check + 后端 28 组
-npm test             # 后端 28 + 前端 115 + 音乐 27 + 首次命名 16 = 186 项
+npm run test:fast    # check + 后端 29 组
+npm test             # 后端 29 + 前端 124 + 音乐 27 + 首次命名 16 = 196 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

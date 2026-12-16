@@ -222,13 +222,21 @@
     if (s.mode && bootMode !== "blank" && typeof setMode === "function") setMode(s.mode);
   }
 
+  function markSettingsSaved(txt) {
+    var el = $("#setSavedState");
+    if (el) el.textContent = txt;
+  }
+
   function saveSettings() {
     if (onboardingPending) return;
     var s = collectSettings();
-    if (window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.saveSettings(s).catch(wsCatch("app"));
-    }
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { wsLog("app", e); }
+    if (window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.saveSettings(s).then(function () { markSettingsSaved("已保存"); })
+        .catch(wsCatch("app"));
+    } else {
+      markSettingsSaved("已保存");
+    }
   }
 
   function loadSettings() {
@@ -252,6 +260,7 @@
   var settingsTimer = 0;
   function scheduleSaveSettings() {
     clearTimeout(settingsTimer);
+    markSettingsSaved("保存中…");
     settingsTimer = setTimeout(saveSettings, 900);
   }
   document.addEventListener("click", scheduleSaveSettings, true);

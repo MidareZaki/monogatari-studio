@@ -632,6 +632,24 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(len(j_imp["lore"]["characters"]), 2)
 
 
+    def test_25_selfcheck(self):
+        """一键自检：目录/主稿/项目/导出/备份/音乐/WebView2 各项齐备，health 带工作区路径。"""
+        code, j = call(self.url("/api/selfcheck"))
+        self.assertEqual(code, 200)
+        self.assertTrue(j["ok"], j)
+        items = j["items"]
+        keys = [it["key"] for it in items]
+        for k in ("data_dir", "workspace", "doc", "projects", "exports", "backup", "music", "webview"):
+            self.assertIn(k, keys)
+        for it in items:
+            self.assertIn(it["status"], ("ok", "bad", "skip"))
+            self.assertTrue(it["label"])
+        code, h = call(self.url("/api/health"))
+        self.assertTrue(h["ok"], h)
+        self.assertIn("workspace", h)
+        self.assertIn("data_dir", h)
+
+
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
 

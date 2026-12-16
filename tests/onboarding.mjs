@@ -154,7 +154,9 @@ async function main() {
 
     console.log("设置里改名");
     await page.click("#btnTheme");
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(400);
+    await page.locator('#setNav .set-nav-item[data-sec="about"]').click();
+    await page.waitForTimeout(250);
     await page.fill("#setWorkshopName", "夜航工坊");
     await page.waitForTimeout(300);
     ok("设置里改名即时联动左上角",

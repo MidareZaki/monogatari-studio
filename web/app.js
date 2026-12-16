@@ -58,6 +58,7 @@
   var penName = "";                /* 导出默认署名（可选） */
   var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
   var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
+  var settingsOpen = false;        /* 当前是否在独立设置页 */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -83,7 +84,20 @@
 
   /* ---------------------------------------------------------- 模式切换 */
   function setMode(name) {
-    if (!views[name] || name === current) return;
+    if (!views[name]) return;
+    if (settingsOpen) {
+      settingsOpen = false;
+      document.body.classList.remove("settings-open");
+      var sp = $("#view-settings");
+      if (sp) sp.classList.remove("on");
+      if ($("#btnTheme")) $("#btnTheme").classList.remove("on");
+      if (name === current) {
+        views[name].classList.add("on");
+        $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === name); });
+        if ($("#wintitle")) $("#wintitle").textContent = titles[name];
+        return;
+      }
+    } else if (name === current) return;
     var from = views[current];
     current = name;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
@@ -583,10 +597,12 @@
       closeFind();
       handled = true;
     }
-    ["#settingsDrawer", "#historyDrawer"].forEach(function (sel) {
-      var el = $(sel);
-      if (el && !el.hidden) { closeSideDrawer(); handled = true; }
-    });
+    if (settingsOpen) {
+      closeSettings();
+      handled = true;
+    }
+    var hd = $("#historyDrawer");
+    if (hd && !hd.hidden) { closeSideDrawer(); handled = true; }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;
@@ -1767,7 +1783,7 @@
     }, 300);
   }
 
-  $("#btnTheme").addEventListener("click", function () { openSideDrawer($("#settingsDrawer")); });
+  $("#btnTheme").addEventListener("click", function () { openSettings(); });
   $("#btnHistory").addEventListener("click", function () {
     openSideDrawer($("#historyDrawer"));
     loadHistory();
@@ -2108,6 +2124,260 @@
       closeMenu();
     }
   });
+
+  /* ================================================================
+     独立设置页（侧栏齿轮进入）：分类导航 / 搜索 / 恢复默认 / 自检
+     保留原设置控件的 id，所有绑定照旧；这里只管页面切换与附加操作。
+     ================================================================ */
+  var settingsSection = "look";
+  var settingsPrevTitle = "";
+  var SETTING_DEFAULTS = {
+    uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
+    readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: ""
+  };
+
+  function settingsSectionEls() { return $$("#setContent .set-sec"); }
+
+  function settingsGo(sec, silent) {
+    var page = $("#view-settings");
+    if (!page) return;
+    var exists = settingsSectionEls().some(function (s) { return s.dataset.sec === sec; });
+    if (!exists) sec = "look";
+    settingsSection = sec;
+    $$("#setNav .set-nav-item").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.sec === sec);
+    });
+    settingsSectionEls().forEach(function (s) {
+      var on = s.dataset.sec === sec;
+      s.hidden = false;
+      s.classList.remove("active");
+      if (on) {
+        if (!silent) void s.offsetWidth;
+        s.classList.add("active");
+      }
+    });
+  }
+
+  function openSettings() {
+    var page = $("#view-settings");
+    if (!page || settingsOpen) return;
+    if (openDrawerEl) closeSideDrawer();
+    if (typeof closeFind === "function") closeFind();
+    settingsOpen = true;
+    settingsPrevTitle = $("#wintitle") ? $("#wintitle").textContent : "";
+    document.body.classList.add("settings-open");
+    var from = (views && views[current]) || null;
+    if (window.ANIM && ANIM.switchView) ANIM.switchView(from, page);
+    else { if (from) from.classList.remove("on"); page.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.remove("on"); });
+    if ($("#btnTheme")) $("#btnTheme").classList.add("on");
+    if ($("#wintitle")) $("#wintitle").textContent = "设置";
+    var sr = $("#setSearch");
+    if (sr && sr.value) { sr.value = ""; applySettingsSearch(""); }
+    settingsGo(settingsSection, true);
+    refreshSettingsInfo();
+    runSelfcheck();
+  }
+
+  function closeSettings() {
+    if (!settingsOpen) return;
+    var page = $("#view-settings");
+    settingsOpen = false;
+    document.body.classList.remove("settings-open");
+    if ($("#btnTheme")) $("#btnTheme").classList.remove("on");
+    var to = (views && views[current]) || null;
+    if (page && to && window.ANIM && ANIM.switchView) ANIM.switchView(page, to);
+    else { if (page) page.classList.remove("on"); if (to) to.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === current); });
+    if ($("#wintitle")) {
+      $("#wintitle").textContent = (settingsPrevTitle && settingsPrevTitle !== "设置")
+        ? settingsPrevTitle : (titles[current] || "");
+    }
+  }
+
+  function applySettingsSearch(q) {
+    var content = $("#setContent");
+    if (!content) return;
+    var query = String(q || "").trim().toLowerCase();
+    content.classList.toggle("searching", !!query);
+    var any = false;
+    settingsSectionEls().forEach(function (sec) {
+      var rows = $$(".set-row", sec);
+      var secHit = false;
+      rows.forEach(function (row) {
+        var hay = ((row.dataset.keywords || "") + " " + row.textContent).toLowerCase();
+        var hit = !query || hay.indexOf(query) >= 0;
+        row.hidden = !hit;
+        if (hit && query) secHit = true;
+      });
+      if (query) {
+        sec.hidden = !secHit;
+        if (secHit) any = true;
+      } else {
+        sec.hidden = false;
+      }
+    });
+    if ($("#setNoResult")) $("#setNoResult").hidden = !query || any;
+  }
+
+  function setRangeValue(id, val) {
+    var el = $(id);
+    if (!el) return;
+    el.value = val;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function resetSetting(key) {
+    switch (key) {
+      case "uiZoom": setRangeValue("#setUiZoom", SETTING_DEFAULTS.uiZoom); break;
+      case "railWidth": setRangeValue("#setRailWidth", SETTING_DEFAULTS.railWidth); break;
+      case "theme": {
+        var tb = $('#themeGrid .theme-chip[data-theme="night"]');
+        if (tb) tb.click();
+        break;
+      }
+      case "fontSize": setRangeValue("#setFontSize", SETTING_DEFAULTS.fontSize); break;
+      case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
+      case "readBg": {
+        var rb = $('#segReadBg .seg-btn[data-readbg="night"]');
+        if (rb) rb.click();
+        break;
+      }
+      case "notebookLines": {
+        var nb = $("#setNotebookLines");
+        if (nb) { nb.checked = true; nb.dispatchEvent(new Event("change", { bubbles: true })); }
+        break;
+      }
+      case "pageAnim": setRangeValue("#setPageAnim", SETTING_DEFAULTS.pageAnim); break;
+      case "autoSave": setRangeValue("#setAutoSave", SETTING_DEFAULTS.autoSave); break;
+      case "dailyGoal": {
+        var g = $("#setGoal");
+        if (g) { g.value = String(SETTING_DEFAULTS.dailyGoal); g.dispatchEvent(new Event("change", { bubbles: true })); }
+        break;
+      }
+      case "boot": {
+        var bb = $('#segBoot .seg-btn[data-boot="restore"]');
+        if (bb) bb.click();
+        break;
+      }
+      case "workshopName": {
+        var w = $("#setWorkshopName");
+        if (w) { w.value = SETTING_DEFAULTS.workshopName; w.dispatchEvent(new Event("input", { bubbles: true })); }
+        break;
+      }
+      case "penName": {
+        var pn = $("#setPenName");
+        if (pn) { pn.value = ""; pn.dispatchEvent(new Event("input", { bubbles: true })); }
+        break;
+      }
+    }
+    scheduleSaveSettings();
+  }
+
+  function resetAllSettings() {
+    Object.keys(SETTING_DEFAULTS).forEach(function (k) { resetSetting(k); });
+    if ($("#setSearch") && $("#setSearch").value) { $("#setSearch").value = ""; applySettingsSearch(""); }
+  }
+
+  function refreshSettingsInfo() {
+    if (!window.WSAPI || !window.WSAPI.available) {
+      if ($("#setDataDir")) $("#setDataDir").textContent = "浏览器模式：未连接本地服务";
+      if ($("#setWorkspaceDir")) $("#setWorkspaceDir").textContent = "浏览器模式：未连接本地服务";
+      return;
+    }
+    window.WSAPI.health().then(function (h) {
+      if (!h) return;
+      if ($("#setDataDir")) $("#setDataDir").textContent = h.data_dir || "未知";
+      if ($("#setWorkspaceDir")) {
+        $("#setWorkspaceDir").textContent = h.workspace
+          ? (h.workspace + (h.doc_exists ? "" : "（还没有主稿，可直接新建标签开始写）"))
+          : "未知";
+      }
+    }).catch(wsCatch("app"));
+  }
+
+  function runSelfcheck() {
+    var box = $("#selfcheckList");
+    if (!box) return;
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.selfcheck) {
+      box.innerHTML = '<div class="sc-empty">浏览器模式：未连接本地服务，无法自检。</div>';
+      return;
+    }
+    box.innerHTML = '<div class="sc-row" data-s="run"><span class="sc-dot"></span>' +
+      '<span class="sc-name">检查中</span><span class="sc-body">正在读取环境信息…</span></div>';
+    window.WSAPI.selfcheck().then(function (r) {
+      var items = (r && r.items) || [];
+      if (!items.length) { box.innerHTML = '<div class="sc-empty">没有可检查的项目</div>'; return; }
+      box.innerHTML = items.map(function (it) {
+        var st = it.status === "ok" ? "ok" : (it.status === "bad" ? "bad" : "skip");
+        return '<div class="sc-row" data-s="' + st + '"><span class="sc-dot"></span>' +
+          '<span class="sc-name">' + esc(it.label || "") + '</span>' +
+          '<span class="sc-body"><b class="sc-label">' +
+          (st === "ok" ? "正常" : (st === "bad" ? "异常" : "提示")) + '</b>' +
+          '<span class="sc-detail">' + esc(it.detail || "") + '</span></span></div>';
+      }).join("");
+    }).catch(function (e) {
+      box.innerHTML = '<div class="sc-empty">自检失败：' + esc((e && e.message) || "") + '</div>';
+    });
+  }
+
+  (function bindSettingsPage() {
+    var closeBtn = $("#settingsClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeSettings);
+
+    $$("#setNav .set-nav-item").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var sr = $("#setSearch");
+        if (sr && sr.value) { sr.value = ""; applySettingsSearch(""); }
+        settingsGo(b.dataset.sec, false);
+      });
+    });
+
+    var sr = $("#setSearch");
+    if (sr) {
+      sr.addEventListener("input", function () { applySettingsSearch(this.value); });
+      sr.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (this.value) { this.value = ""; applySettingsSearch(""); }
+          else closeSettings();
+        }
+      });
+    }
+
+    $$(".set-reset[data-reset-btn]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        resetSetting(b.dataset.resetBtn);
+        b.classList.remove("flash");
+        void b.offsetWidth;
+        b.classList.add("flash");
+        flashStatus("已恢复默认", "ok");
+      });
+    });
+
+    var resetAll = $("#settingsResetAll");
+    if (resetAll) resetAll.addEventListener("click", function () {
+      askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名等都会回到默认值；文稿与设定不受影响。")
+        .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("已恢复全部默认设置", "ok"); } });
+    });
+
+    var sc = $("#btnSelfcheck");
+    if (sc) sc.addEventListener("click", runSelfcheck);
+    var od = $("#btnOpenDataFolder");
+    if (od) od.addEventListener("click", function () {
+      if (window.WSAPI && window.WSAPI.openFolder) {
+        window.WSAPI.openFolder("data").catch(wsCatch("app"));
+      } else flashStatus("未连接本地服务", "warn");
+    });
+    var ow = $("#btnOpenWorkspaceFolder");
+    if (ow) ow.addEventListener("click", function () {
+      if (window.WSAPI && window.WSAPI.openFolder) {
+        window.WSAPI.openFolder("workspace").catch(wsCatch("app"));
+      } else flashStatus("未连接本地服务", "warn");
+    });
+  })();
 
 /* ===== src/app/07-daily-files.js ===== */
   /* ================================================================
@@ -4212,13 +4482,21 @@
     if (s.mode && bootMode !== "blank" && typeof setMode === "function") setMode(s.mode);
   }
 
+  function markSettingsSaved(txt) {
+    var el = $("#setSavedState");
+    if (el) el.textContent = txt;
+  }
+
   function saveSettings() {
     if (onboardingPending) return;
     var s = collectSettings();
-    if (window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.saveSettings(s).catch(wsCatch("app"));
-    }
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { wsLog("app", e); }
+    if (window.WSAPI && window.WSAPI.available) {
+      window.WSAPI.saveSettings(s).then(function () { markSettingsSaved("已保存"); })
+        .catch(wsCatch("app"));
+    } else {
+      markSettingsSaved("已保存");
+    }
   }
 
   function loadSettings() {
@@ -4242,6 +4520,7 @@
   var settingsTimer = 0;
   function scheduleSaveSettings() {
     clearTimeout(settingsTimer);
+    markSettingsSaved("保存中…");
     settingsTimer = setTimeout(saveSettings, 900);
   }
   document.addEventListener("click", scheduleSaveSettings, true);

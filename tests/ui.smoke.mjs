@@ -613,26 +613,59 @@ async function main() {
     await page.waitForTimeout(350);
     ok("点空白收起音乐面板", await page.locator("#musicPanel").isHidden());
 
-    /* ---- 5. 设置抽屉 ---- */
+    /* ---- 5. 独立设置页 ---- */
     await page.locator("#btnTheme").click();
-    await page.waitForTimeout(350);
-    ok("设置抽屉打开", await page.locator("#settingsDrawer").isVisible());
+    await page.waitForTimeout(450);
+    ok("设置页打开", await page.locator("#view-settings").isVisible());
     ok("主题色卡 12 个", await page.locator("#themeGrid .theme-chip").count() === 12);
+    ok("设置分类导航 6 个", await page.locator("#setNav .set-nav-item").count() === 6);
 
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
     await page.waitForTimeout(250);
     ok("主题切换生效", await page.evaluate(() => document.body.dataset.theme) === "teal");
 
-    // 今日目标可配
+    // 切到「写作」分类再改今日目标
+    await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
+    await page.waitForTimeout(250);
+    ok("设置分类切换生效", await page.locator('#view-settings .set-sec[data-sec="write"]').isVisible());
     await page.locator("#setGoal").fill("5000");
     await page.locator("#setGoal").dispatchEvent("change");
     await page.waitForTimeout(150);
     ok("今日目标更新", (await page.locator("#todayGoalLabel").textContent()).includes("5,000"));
+    await page.locator('#view-settings .set-sec[data-sec="write"] .set-row[data-reset="dailyGoal"] .set-reset').click();
+    await page.waitForTimeout(150);
+    ok("设置单项恢复默认生效", (await page.locator("#todayGoalLabel").textContent()).includes("12,000"));
 
-    // 关掉设置抽屉（它的遮罩会盖住侧栏）
-    await page.locator("#settingsDrawer .sd-close").click();
-    await page.waitForTimeout(400);
-    ok("设置抽屉可关闭", await page.locator("#settingsDrawer").isHidden());
+    // 搜索过滤
+    await page.fill("#setSearch", "字号");
+    await page.waitForTimeout(250);
+    ok("设置搜索过滤生效",
+      await page.locator('#view-settings .set-sec[data-sec="read"]').isVisible() &&
+      await page.locator('#view-settings .set-sec[data-sec="about"]').isHidden());
+    await page.fill("#setSearch", "");
+    await page.waitForTimeout(200);
+
+    // 关于分类
+    await page.locator('#setNav .set-nav-item[data-sec="about"]').click();
+    await page.waitForTimeout(220);
+    ok("切到关于分类", await page.locator('#view-settings .set-sec[data-sec="about"]').isVisible());
+
+    // 数据与备份：自检
+    await page.locator('#setNav .set-nav-item[data-sec="data"]').click();
+    await page.waitForTimeout(250);
+    await page.locator("#btnSelfcheck").click();
+    await page.waitForTimeout(650);
+    ok("一键自检有结果", (await page.locator("#selfcheckList .sc-row").count()) >= 7);
+    ok("一键自检正常项存在", (await page.locator('#selfcheckList .sc-row[data-s="ok"]').count()) >= 3);
+    ok("数据目录已填充", ((await page.locator("#setDataDir").textContent()) || "").trim().length > 0);
+
+    // 关闭设置页返回原模式
+    await page.locator("#settingsClose").click();
+    await page.waitForTimeout(450);
+    ok("设置页可关闭", await page.locator("#view-settings").isHidden());
+    ok("关闭设置页后回到原模式",
+      await page.evaluate(() => !document.body.classList.contains("settings-open")
+        && document.querySelectorAll(".view.on").length === 1));
 
     /* ---- 5b. 新功能回归：校对 / 历史对比 / 阅读字体 / 回收站 ---- */
     await page.locator('.modeitem[data-mode="daily"]').click();

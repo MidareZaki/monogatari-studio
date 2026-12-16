@@ -344,12 +344,16 @@
       });
     },
 
-    openFolder: function () {
+    openFolder: function (what) {
       return req("/api/openfolder", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: "{}"
+        body: JSON.stringify(what ? { what: what } : {})
       });
+    },
+
+    selfcheck: function () {
+      return req("/api/selfcheck");
     },
 
     musicControl: function (body) {

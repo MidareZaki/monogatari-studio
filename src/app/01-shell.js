@@ -37,6 +37,7 @@
   var penName = "";                /* 导出默认署名（可选） */
   var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
   var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
+  var settingsOpen = false;        /* 当前是否在独立设置页 */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -62,7 +63,20 @@
 
   /* ---------------------------------------------------------- 模式切换 */
   function setMode(name) {
-    if (!views[name] || name === current) return;
+    if (!views[name]) return;
+    if (settingsOpen) {
+      settingsOpen = false;
+      document.body.classList.remove("settings-open");
+      var sp = $("#view-settings");
+      if (sp) sp.classList.remove("on");
+      if ($("#btnTheme")) $("#btnTheme").classList.remove("on");
+      if (name === current) {
+        views[name].classList.add("on");
+        $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === name); });
+        if ($("#wintitle")) $("#wintitle").textContent = titles[name];
+        return;
+      }
+    } else if (name === current) return;
     var from = views[current];
     current = name;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */

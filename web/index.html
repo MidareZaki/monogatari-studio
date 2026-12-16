@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/07-panels.css">
 <link rel="stylesheet" href="css/08-editor.css">
 <link rel="stylesheet" href="css/09-lore.css">
+<link rel="stylesheet" href="css/10-settings.css">
 </head>
 <body class="dark notebook-lines" data-mode="daily">
 
@@ -433,6 +434,232 @@
         </div>
       </section>
 
+      <!-- ---------- 设置页（独立页面，不改四模式导航） ---------- -->
+      <section class="view settings-page" id="view-settings">
+        <header class="set-top">
+          <div class="set-heading"><span class="set-kicker">设置</span><b class="set-title">偏好中心</b></div>
+          <div class="set-searchwrap">
+            <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
+            <input id="setSearch" class="set-search" placeholder="搜索设置项，例如：字号、主题、备份" spellcheck="false">
+          </div>
+          <span class="set-saved" id="setSavedState">已保存</span>
+          <button class="btn ghost" id="settingsResetAll" title="把所有设置恢复默认值">全部恢复默认</button>
+          <button class="set-close" id="settingsClose" title="返回 (Esc)" aria-label="关闭设置">✕</button>
+        </header>
+        <div class="set-body">
+          <nav class="set-nav" id="setNav" aria-label="设置分类">
+            <button class="set-nav-item on" data-sec="look">外观</button>
+            <button class="set-nav-item" data-sec="read">阅读</button>
+            <button class="set-nav-item" data-sec="write">写作</button>
+            <button class="set-nav-item" data-sec="data">数据与备份</button>
+            <button class="set-nav-item" data-sec="keys">快捷键</button>
+            <button class="set-nav-item" data-sec="about">关于</button>
+          </nav>
+          <div class="set-content" id="setContent">
+            <div class="set-noresult" id="setNoResult" hidden>没有找到匹配的设置项</div>
+
+            <section class="set-sec active" data-sec="look">
+              <h4 class="set-sec-title">外观</h4>
+              <div class="set-card">
+                <div class="set-row" data-reset="theme" data-keywords="配色 主题 皮肤 颜色 theme">
+                  <div class="set-label"><b>配色</b><span>12 套主题：暗色、中间调与亮色</span></div>
+                  <div class="set-ctrl">
+                    <div class="theme-grid" id="themeGrid">
+                      <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
+                      <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
+                      <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
+                      <button class="theme-chip" data-theme="violet" title="墨紫"><i style="background:#13101c;border-color:#b48ef7"></i>墨紫</button>
+                      <button class="theme-chip" data-theme="teal" title="深青"><i style="background:#0b1618;border-color:#4cc9d4"></i>深青</button>
+                      <button class="theme-chip" data-theme="slate" title="石墨"><i style="background:#15181d;border-color:#9fb0c7"></i>石墨</button>
+                      <button class="theme-chip" data-theme="mist" title="雾灰（中间调）"><i style="background:#343a42;border-color:#8fb8e8"></i>雾灰</button>
+                      <button class="theme-chip" data-theme="sage" title="青灰（中间调）"><i style="background:#3a4441;border-color:#7fc9a8"></i>青灰</button>
+                      <button class="theme-chip" data-theme="dusk" title="暮紫（中间调）"><i style="background:#3a3550;border-color:#b9a3f0"></i>暮紫</button>
+                      <button class="theme-chip" data-theme="parchment" title="羊皮（中间调）"><i style="background:#d9d2c4;border-color:#a06a3c"></i>羊皮</button>
+                      <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
+                      <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
+                    </div>
+                    <button class="set-reset" data-reset-btn="theme" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="uiZoom" data-keywords="界面 缩放 比例 zoom">
+                  <div class="set-label"><b>界面缩放</b><span>整个界面按比例缩放（80%–140%）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setUiZoom" min="80" max="140" step="5" value="100">
+                    <b id="setUiZoomVal">100%</b>
+                    <button class="set-reset" data-reset-btn="uiZoom" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="railWidth" data-keywords="侧栏 宽度 导航 rail">
+                  <div class="set-label"><b>侧栏宽度</b><span>左侧导航栏展开时的宽度</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setRailWidth" min="140" max="300" step="4" value="184">
+                    <b id="setRailWidthVal">184px</b>
+                    <button class="set-reset" data-reset-btn="railWidth" title="恢复默认">默认</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="set-sec" data-sec="read">
+              <h4 class="set-sec-title">阅读与排版</h4>
+              <div class="set-card">
+                <div class="set-row" data-reset="fontSize" data-keywords="正文 字号 字体大小 font">
+                  <div class="set-label"><b>正文字号</b><span>日常与连载编辑区的字号（14–24px）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setFontSize" min="14" max="24" value="18">
+                    <b id="setFontSizeVal">18</b>
+                    <button class="set-reset" data-reset-btn="fontSize" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="lineWidth" data-keywords="每行 字数 宽度 排版">
+                  <div class="set-label"><b>每行字数</b><span>阅读器一行的字数（30–60）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setLineWidth" min="30" max="60" value="43">
+                    <b id="setLineWidthVal">43</b>
+                    <button class="set-reset" data-reset-btn="lineWidth" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="readBg" data-keywords="阅读 底色 背景 纸 米 褐 夜">
+                  <div class="set-label"><b>阅读底色</b><span>阅读器的纸页底色</span></div>
+                  <div class="set-ctrl">
+                    <div class="seg" id="segReadBg">
+                      <button class="seg-btn" data-readbg="paper">纸</button>
+                      <button class="seg-btn" data-readbg="sepia">米</button>
+                      <button class="seg-btn" data-readbg="ember">褐</button>
+                      <button class="seg-btn on" data-readbg="night">夜</button>
+                    </div>
+                    <button class="set-reset" data-reset-btn="readBg" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="notebookLines" data-keywords="笔记本 横线 纸 线">
+                  <div class="set-label"><b>笔记本横线</b><span>编辑区显示笔记本横线</span></div>
+                  <div class="set-ctrl">
+                    <label class="lf-check" style="font-size:12.5px">
+                      <input type="checkbox" id="setNotebookLines" checked> 开启
+                    </label>
+                    <button class="set-reset" data-reset-btn="notebookLines" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="pageAnim" data-keywords="翻页 速度 动画 时长">
+                  <div class="set-label"><b>翻页速度</b><span>阅读翻页动画时长（200–800ms）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setPageAnim" min="200" max="800" step="40" value="480">
+                    <b id="setPageAnimVal">480ms</b>
+                    <button class="set-reset" data-reset-btn="pageAnim" title="恢复默认">默认</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="set-sec" data-sec="write">
+              <h4 class="set-sec-title">写作</h4>
+              <div class="set-card">
+                <div class="set-row" data-reset="autoSave" data-keywords="自动保存 间隔 秒">
+                  <div class="set-label"><b>自动保存</b><span>停手多少秒后自动保存（5–120 秒）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setAutoSave" min="5" max="120" step="5" value="30">
+                    <b id="setAutoSaveVal">30s</b>
+                    <button class="set-reset" data-reset-btn="autoSave" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="dailyGoal" data-keywords="今日 目标 字数 goal">
+                  <div class="set-label"><b>今日目标</b><span>侧栏今日字数目标（100–200000 字）</span></div>
+                  <div class="set-ctrl">
+                    <input type="number" id="setGoal" value="12000" min="100" max="200000" step="500" class="sd-num">
+                    <b>字</b>
+                    <button class="set-reset" data-reset-btn="dailyGoal" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="boot" data-keywords="启动 恢复 空白 行为">
+                  <div class="set-label"><b>启动时</b><span>打开软件时恢复上次内容，还是打开空白</span></div>
+                  <div class="set-ctrl">
+                    <div class="seg" id="segBoot">
+                      <button class="seg-btn on" data-boot="restore">恢复上次</button>
+                      <button class="seg-btn" data-boot="blank">空白</button>
+                    </div>
+                    <button class="set-reset" data-reset-btn="boot" title="恢复默认">默认</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="set-sec" data-sec="data">
+              <h4 class="set-sec-title">数据与备份</h4>
+              <div class="set-card">
+                <div class="set-row set-static" data-keywords="数据 目录 文件夹 data">
+                  <div class="set-label"><b>数据目录</b><span id="setDataDir">读取中…</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn ghost" id="btnOpenDataFolder" title="在资源管理器中打开数据目录">打开文件夹</button>
+                  </div>
+                </div>
+                <div class="set-row set-static" data-keywords="工作区 目录 主稿 项目 导出 workspace">
+                  <div class="set-label"><b>工作区</b><span id="setWorkspaceDir">读取中…</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn ghost" id="btnOpenWorkspaceFolder" title="在资源管理器中打开工作区">打开工作区</button>
+                  </div>
+                </div>
+                <div class="set-row set-static" data-keywords="备份 快照 历史 恢复 backup">
+                  <div class="set-label"><b>自动备份</b><span>每次保存前自动留一份快照，每个文件保留最近 20 份；可在侧栏「历史」里对比与恢复。</span></div>
+                </div>
+              </div>
+              <h4 class="set-sec-title">一键自检</h4>
+              <div class="set-card">
+                <div class="set-row set-static" data-keywords="自检 检查 环境 诊断 selfcheck">
+                  <div class="set-label"><b>环境自检</b><span>检查数据目录、工作区、主稿、项目、导出、备份、音乐与 WebView2 存储。</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn accent" id="btnSelfcheck">一键自检</button>
+                  </div>
+                </div>
+                <div class="sclist" id="selfcheckList"></div>
+              </div>
+            </section>
+
+            <section class="set-sec" data-sec="keys">
+              <h4 class="set-sec-title">快捷键</h4>
+              <div class="set-card">
+                <div class="keys">
+                  <div><kbd>Ctrl</kbd><kbd>S</kbd><span>保存</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>Y</kbd><span>重做</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>F</kbd><span>查找</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>B</kbd><span>收起侧栏</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>[</kbd><span>收起目录</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>[</kbd><span>插入「」</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收起仪表</span></div>
+                  <div><kbd>F9</kbd><span>专注模式</span></div>
+                  <div><kbd>←</kbd><kbd>→</kbd><span>阅读翻章</span></div>
+                  <div><kbd>Esc</kbd><span>关闭弹层 / 返回</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="set-sec" data-sec="about">
+              <h4 class="set-sec-title">关于</h4>
+              <div class="set-card">
+                <div class="set-row" data-reset="workshopName" data-keywords="工坊 名称 名字 workshop">
+                  <div class="set-label"><b>工坊名称</b><span>显示在左上角、窗口标题与导出落款（默认「物语工坊」）</span></div>
+                  <div class="set-ctrl">
+                    <input id="setWorkshopName" class="sd-text" maxlength="12" placeholder="物语工坊" spellcheck="false">
+                    <button class="set-reset" data-reset-btn="workshopName" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="penName" data-keywords="笔名 作者 导出 署名 pen">
+                  <div class="set-label"><b>笔名</b><span>导出 EPUB / 长图时的默认作者名（可选）</span></div>
+                  <div class="set-ctrl">
+                    <input id="setPenName" class="sd-text" maxlength="16" placeholder="导出署名（可选）" spellcheck="false">
+                    <button class="set-reset" data-reset-btn="penName" title="恢复默认">默认</button>
+                  </div>
+                </div>
+              </div>
+              <div class="set-about">
+                <b class="js-workshop-name">物语工坊</b><span> · v1.0 · 本地优先</span>
+                <p>稿子只存在你自己的磁盘上，不联网。停手 30 秒自动保存，每次保存前自动留一份快照。设置改动即时生效并自动保存。</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
     </div>
 
     <!-- 底部工具条（照番茄作家助手的下方布局：撤销 / 重做 / 字号 / 保存 / 文件） -->
@@ -587,129 +814,6 @@
   </div>
   <div class="fb-results" id="fbResults" hidden></div>
 </div>
-
-<!-- ============ 设置抽屉 ============ -->
-<aside class="sidedrawer" id="settingsDrawer" hidden>
-  <div class="sd-head">
-    <span>设置</span>
-    <button class="sd-close" data-close="settingsDrawer" aria-label="关闭">✕</button>
-  </div>
-  <div class="sd-body">
-    <div class="sd-group">外观</div>
-    <div class="sd-row">
-      <span>界面缩放</span>
-      <div class="sd-val">
-        <input type="range" id="setUiZoom" min="80" max="140" step="5" value="100">
-        <b id="setUiZoomVal">100%</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>侧栏宽度</span>
-      <div class="sd-val">
-        <input type="range" id="setRailWidth" min="140" max="300" step="4" value="184">
-        <b id="setRailWidthVal">184px</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>配色</span>
-      <div class="theme-grid" id="themeGrid">
-        <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
-        <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
-        <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
-        <button class="theme-chip" data-theme="violet" title="墨紫"><i style="background:#13101c;border-color:#b48ef7"></i>墨紫</button>
-        <button class="theme-chip" data-theme="teal" title="深青"><i style="background:#0b1618;border-color:#4cc9d4"></i>深青</button>
-        <button class="theme-chip" data-theme="slate" title="石墨"><i style="background:#15181d;border-color:#9fb0c7"></i>石墨</button>
-        <button class="theme-chip" data-theme="mist" title="雾灰（中间调）"><i style="background:#343a42;border-color:#8fb8e8"></i>雾灰</button>
-        <button class="theme-chip" data-theme="sage" title="青灰（中间调）"><i style="background:#3a4441;border-color:#7fc9a8"></i>青灰</button>
-        <button class="theme-chip" data-theme="dusk" title="暮紫（中间调）"><i style="background:#3a3550;border-color:#b9a3f0"></i>暮紫</button>
-        <button class="theme-chip" data-theme="parchment" title="羊皮（中间调）"><i style="background:#d9d2c4;border-color:#a06a3c"></i>羊皮</button>
-        <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
-        <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>正文字号</span>
-      <div class="sd-val">
-        <input type="range" id="setFontSize" min="14" max="24" value="18">
-        <b id="setFontSizeVal">18</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>每行字数</span>
-      <div class="sd-val">
-        <input type="range" id="setLineWidth" min="30" max="60" value="43">
-        <b id="setLineWidthVal">43</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>阅读底色</span>
-      <div class="seg" id="segReadBg">
-        <button class="seg-btn" data-readbg="paper">纸</button>
-        <button class="seg-btn" data-readbg="sepia">米</button>
-        <button class="seg-btn" data-readbg="ember">褐</button>
-        <button class="seg-btn on" data-readbg="night">夜</button>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>笔记本横线</span>
-      <div class="sd-val">
-        <label class="lf-check" style="font-size:12.5px">
-          <input type="checkbox" id="setNotebookLines" checked> 开启
-        </label>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>翻页速度</span>
-      <div class="sd-val">
-        <input type="range" id="setPageAnim" min="200" max="800" step="40" value="480">
-        <b id="setPageAnimVal">480ms</b>
-      </div>
-    </div>
-
-    <div class="sd-group">写作</div>
-    <div class="sd-row">
-      <span>自动保存</span>
-      <div class="sd-val">
-        <input type="range" id="setAutoSave" min="5" max="120" step="5" value="30">
-        <b id="setAutoSaveVal">30s</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>今日目标</span>
-      <div class="sd-val">
-        <input type="number" id="setGoal" value="12000" min="100" max="200000" step="500" class="sd-num">
-        <b>字</b>
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>启动时</span>
-      <div class="seg" id="segBoot">
-        <button class="seg-btn on" data-boot="restore">恢复上次</button>
-        <button class="seg-btn" data-boot="blank">空白</button>
-      </div>
-    </div>
-
-    <div class="sd-group">工坊</div>
-    <div class="sd-row">
-      <span>工坊名称</span>
-      <div class="sd-val">
-        <input id="setWorkshopName" class="sd-text" maxlength="12" placeholder="物语工坊" spellcheck="false">
-      </div>
-    </div>
-    <div class="sd-row">
-      <span>笔名</span>
-      <div class="sd-val">
-        <input id="setPenName" class="sd-text" maxlength="16" placeholder="导出署名（可选）" spellcheck="false">
-      </div>
-    </div>
-
-    <div class="sd-group">关于</div>
-    <div class="sd-note">
-      <span class="js-workshop-name">物语工坊</span> v1.0<br>
-      本地优先：稿子只存在你自己的磁盘上，不联网。停手 30 秒自动保存，每次保存前自动留一份快照。
-    </div>
-  </div>
-</aside>
 
 <!-- ============ 历史版本抽屉 ============ -->
 <aside class="sidedrawer" id="historyDrawer" hidden>

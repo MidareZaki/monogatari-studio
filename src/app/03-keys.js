@@ -11,10 +11,12 @@
       closeFind();
       handled = true;
     }
-    ["#settingsDrawer", "#historyDrawer"].forEach(function (sel) {
-      var el = $(sel);
-      if (el && !el.hidden) { closeSideDrawer(); handled = true; }
-    });
+    if (settingsOpen) {
+      closeSettings();
+      handled = true;
+    }
+    var hd = $("#historyDrawer");
+    if (hd && !hd.hidden) { closeSideDrawer(); handled = true; }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;
