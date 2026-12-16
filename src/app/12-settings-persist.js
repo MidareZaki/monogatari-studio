@@ -243,7 +243,7 @@
     }
 
     if (s.autosaveMs) {
-      AUTOSAVE_MS = Number(s.autosaveMs) || 30000;
+      AUTOSAVE_MS = Math.max(500, Number(s.autosaveMs) || 1500);
       if ($("#setAutoSave")) {
         $("#setAutoSave").value = AUTOSAVE_MS / 1000;
         $("#setAutoSaveVal").textContent = (AUTOSAVE_MS / 1000) + "s";

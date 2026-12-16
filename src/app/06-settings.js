@@ -378,8 +378,8 @@
   var settingsPrevTitle = "";
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
-    readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
+    readBg: "night", notebookLines: true, pageAnim: 480,
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
   };

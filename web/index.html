@@ -603,10 +603,10 @@
               <h4 class="set-sec-title">写作</h4>
               <div class="set-card">
                 <div class="set-row" data-reset="autoSave" data-keywords="自动保存 间隔 秒">
-                  <div class="set-label"><b>自动保存</b><span>停手多少秒后自动保存（5–120 秒）</span></div>
+                  <div class="set-label"><b>自动保存</b><span>停手多少秒后自动保存（1–60 秒，默认 1.5 秒）</span></div>
                   <div class="set-ctrl">
-                    <input type="range" id="setAutoSave" min="5" max="120" step="5" value="30">
-                    <b id="setAutoSaveVal">30s</b>
+                    <input type="range" id="setAutoSave" min="1" max="60" step="0.5" value="1.5">
+                    <b id="setAutoSaveVal">1.5s</b>
                     <button class="set-reset" data-reset-btn="autoSave" title="恢复默认">默认</button>
                   </div>
                 </div>
@@ -715,7 +715,7 @@
               </div>
               <div class="set-about">
                 <b class="js-workshop-name">物语工坊</b><span> · v1.0 · 本地优先</span>
-                <p>稿子只存在你自己的磁盘上，不联网。停手 30 秒自动保存，每次保存前自动留一份快照。设置改动即时生效并自动保存。</p>
+                <p>稿子只存在你自己的磁盘上，不联网。默认停手 1.5 秒自动保存（可在设置里调），每次保存前自动留一份快照。设置改动即时生效并自动保存。</p>
               </div>
             </section>
           </div>
@@ -1130,11 +1130,6 @@
   </div>
 </div>
 
-<div class="savebar" id="saveBar" hidden>
-  <span class="sb-text">有改动尚未保存</span>
-  <button class="btn accent" id="saveBarNow">现在保存</button>
-  <button class="btn ghost" id="saveBarLater">先不管</button>
-</div>
 <div id="dropHint">松手导入文稿</div>
 <div id="osd" class="osd" aria-live="polite"></div>
 

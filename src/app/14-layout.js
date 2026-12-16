@@ -58,7 +58,7 @@
 
   /* 自动保存间隔 */
   bindRange("#setAutoSave", "#setAutoSaveVal", function (v) { return v + "s"; },
-    function (v) { AUTOSAVE_MS = Math.max(5, v) * 1000; }, "ws.autosaveSec", 30);
+    function (v) { AUTOSAVE_MS = Math.max(1, v) * 1000; }, "ws.autosaveSec", 1.5);
 
   function applyReadFont(key, silent) {
     readFont = READ_FONTS[key] ? key : "default";

@@ -2244,8 +2244,8 @@
   var settingsPrevTitle = "";
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
-    readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
+    readBg: "night", notebookLines: true, pageAnim: 480,
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
   };
@@ -4864,7 +4864,7 @@
     }
 
     if (s.autosaveMs) {
-      AUTOSAVE_MS = Number(s.autosaveMs) || 30000;
+      AUTOSAVE_MS = Math.max(500, Number(s.autosaveMs) || 1500);
       if ($("#setAutoSave")) {
         $("#setAutoSave").value = AUTOSAVE_MS / 1000;
         $("#setAutoSaveVal").textContent = (AUTOSAVE_MS / 1000) + "s";
@@ -5083,37 +5083,15 @@
      ================================================================ */
   var currentDoc = "";
 
-  /* ---- 自动保存：停手 30 秒后存一份，状态栏给出未保存/保存中的反馈 ---- */
-  var AUTOSAVE_MS = 30000;
+  /* ---- 自动保存：默认停手 1.5 秒自动存一份（可在设置调整），状态栏显示保存状态 ---- */
+  var AUTOSAVE_MS = 1500;
   var autosaveTimer = 0;
   var dirty = false;
 
-  var saveBarTimer = 0;
-  function showSaveBar() {
-    var bar = $("#saveBar");
-    if (!bar || !bar.hidden) return;
-    clearTimeout(saveBarTimer);
-    bar.classList.remove("out");
-    bar.hidden = false;
-  }
-  function hideSaveBar() {
-    var bar = $("#saveBar");
-    if (!bar || bar.hidden) return;
-    if (window.ANIM && ANIM.reduced && ANIM.reduced()) { bar.hidden = true; return; }
-    bar.classList.add("out");
-    clearTimeout(saveBarTimer);
-    saveBarTimer = setTimeout(function () { bar.hidden = true; bar.classList.remove("out"); }, 180);
-  }
   function setSaveState(text) {
     var sv = $("#stSave");
     if (sv) sv.textContent = text;
-    if (text === "未保存") showSaveBar();
-    else if (String(text || "").indexOf("已保存") === 0) hideSaveBar();
   }
-  if ($("#saveBarNow")) $("#saveBarNow").addEventListener("click", function () {
-    if (typeof saveNow === "function") saveNow(false);
-  });
-  if ($("#saveBarLater")) $("#saveBarLater").addEventListener("click", function () { hideSaveBar(); });
 
   function markDirty() {
     dirty = true;
@@ -5484,7 +5462,7 @@
 
   /* 自动保存间隔 */
   bindRange("#setAutoSave", "#setAutoSaveVal", function (v) { return v + "s"; },
-    function (v) { AUTOSAVE_MS = Math.max(5, v) * 1000; }, "ws.autosaveSec", 30);
+    function (v) { AUTOSAVE_MS = Math.max(1, v) * 1000; }, "ws.autosaveSec", 1.5);
 
   function applyReadFont(key, silent) {
     readFont = READ_FONTS[key] ? key : "default";

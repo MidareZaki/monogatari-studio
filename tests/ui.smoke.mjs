@@ -186,10 +186,7 @@ async function main() {
       await page.locator("#stSave").textContent());
     ok("日常输入后字数实时刷新", (await page.locator("#stLeft").textContent()).trim() !== leftBefore,
       leftBefore + " → " + (await page.locator("#stLeft").textContent()).trim());
-    ok("有未保存改动时出现底部保存条", await page.locator("#saveBar").isVisible());
-    await page.locator("#saveBarLater").click();
-    await page.waitForTimeout(260);
-    ok("保存条可「先不管」收起", await page.locator("#saveBar").isHidden());
+    ok("底部保存条已移除（改为默认自动保存）", await page.locator("#saveBar").count() === 0);
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Backspace");
     await page.waitForTimeout(300);
@@ -691,6 +688,9 @@ async function main() {
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
     await page.waitForTimeout(250);
     ok("设置分类切换生效", await page.locator('#view-settings .set-sec[data-sec="write"]').isVisible());
+    ok("自动保存默认 1.5 秒",
+      Number(await page.locator("#setAutoSave").inputValue()) === 1.5,
+      await page.locator("#setAutoSave").inputValue());
     await page.locator("#setGoal").fill("5000");
     await page.locator("#setGoal").dispatchEvent("change");
     await page.waitForTimeout(150);
