@@ -564,6 +564,7 @@
         "</div></div>" +
         '<div class="lf-field"><div class="lf-label-row"><label>背景故事与人物弧光</label><button type="button" class="lf-expand-btn" data-focus-field="notes">专注编辑</button></div><textarea id="lfNotes" placeholder="人物经历、性格反差、关键成长节点…">' + esc(item.notes || "") + "</textarea></div>" +
         '<div class="lf-field"><div class="lf-label-row"><label>隐藏设定（暗线 / 未揭晓秘密）</label><button type="button" class="lf-expand-btn" data-focus-field="hiddenNotes">专注编辑</button></div><textarea id="lfHiddenNotes" style="min-height:80px" placeholder="读者暂不知晓的秘密、真实目的、后期反转…">' + esc(item.hiddenNotes || "") + "</textarea></div>" +
+        '<div class="lf-field lf-appear" id="lfAppearBox"><div class="lf-label-row"><label>出场位置（反查章节）</label><button type="button" class="lf-expand-btn" id="btnLoreAppear">查找出场</button></div><div class="lf-appear-list" id="lfAppearList"></div></div>' +
         '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除角色</button></div>';
 
       function bindChar(id, field, isTags) {
@@ -666,6 +667,7 @@
         '<div class="lf-field"><label>标签（空格分隔）</label><input id="lfTags" value="' + esc((item.tags || []).join(" ")) + '" placeholder="关键词"></div>' +
         '<label class="lf-check"><input type="checkbox" id="lfPinned"' + (item.pinned ? " checked" : "") + "> ★ 置顶为常用设定</label>" +
         '<div class="lf-field"><div class="lf-label-row"><label>设定正文</label><button type="button" class="lf-expand-btn" data-focus-field="content">专注编辑</button></div><textarea id="lfContent" style="min-height:220px" placeholder="记录规则、地理风貌、组织架构或专有名词…">' + esc(item.content || "") + "</textarea></div>" +
+        '<div class="lf-field lf-appear" id="lfAppearBox"><div class="lf-label-row"><label>出场位置（反查章节）</label><button type="button" class="lf-expand-btn" id="btnLoreAppear">查找出场</button></div><div class="lf-appear-list" id="lfAppearList"></div></div>' +
         '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除词条</button></div>';
 
       $("#lfTitle").addEventListener("input", function () { item.title = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
@@ -695,6 +697,11 @@
           '<div class="lf-field"><label>节点标题</label><input id="lfTitle" value="' + esc(item.title || "") + '" placeholder="核心事件"></div>' +
           '<div class="lf-field"><label>进度状态</label><select id="lfStatus"><option value="idea"' + (item.status === "idea" ? " selected" : "") + '>构思中</option><option value="writing"' + (item.status === "writing" ? " selected" : "") + '>写作中</option><option value="done"' + (item.status === "done" ? " selected" : "") + ">已完成</option></select></div>" +
         "</div>" +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>关联连载项目</label><select id="lfLinkProject"><option value="">不关联</option></select></div>' +
+          '<div class="lf-field"><label>关联章节</label><select id="lfLinkChapter"><option value="">选择章节…</option></select></div>' +
+        '</div>' +
+        '<div class="lf-field"><button type="button" class="btn ghost" id="btnLoreJumpChapter" style="height:30px;padding:0 10px">打开关联章节</button> <span class="lore-status" id="lfLinkState"></span></div>' +
         '<div class="lf-field"><label>埋设伏笔（选填）</label><input id="lfFore" value="' + esc(item.foreshadow || "") + '" placeholder="要在这里埋下或呼应的伏笔"></div>' +
         '<label class="lf-check"><input type="checkbox" id="lfResolved"' + (item.resolved ? " checked" : "") + "> 该伏笔已回收</label>" +
         '<div class="lf-field"><div class="lf-label-row"><label>分场大纲与剧情备忘</label><button type="button" class="lf-expand-btn" data-focus-field="notes">专注编辑</button></div><textarea id="lfNotes" style="min-height:190px" placeholder="起承转合、出场人物、节奏提醒…">' + esc(item.notes || "") + "</textarea></div>" +
@@ -716,6 +723,66 @@
       });
     }
 
+    if ($("#btnLoreAppear")) {
+      $("#btnLoreAppear").addEventListener("click", function () {
+        var q = activeTab === "characters" ? (item.name || "") : (item.title || "");
+        var listEl = $("#lfAppearList");
+        if (!q.trim()) { if (listEl) listEl.innerHTML = '<span class="lore-status">先填写名字/标题</span>'; return; }
+        if (!window.WSAPI || !window.WSAPI.loreAppearances) return;
+        if (listEl) listEl.innerHTML = '<span class="lore-status">正在查找…</span>';
+        window.WSAPI.loreAppearances(q).then(function (r) {
+          if (!listEl) return;
+          var rows = [];
+          (r.library || []).forEach(function (h) { rows.push({ kind: "library", id: h.id, index: h.index, text: "书库 · " + h.title + " · " + h.chapter, sub: "…" + h.before + "【" + h.hit + "】" + h.after + "…" }); });
+          (r.projects || []).forEach(function (h) { rows.push({ kind: "serial", dir: h.dir, file: h.chapterFile, index: h.index, text: "连载 · " + h.projectTitle + " · " + h.chapter, sub: "…" + h.before + "【" + h.hit + "】" + h.after + "…" }); });
+          (r.daily || []).forEach(function (h) { rows.push({ kind: "daily", path: h.path, text: "日常 · " + h.chapter, sub: "…" + h.before + "【" + h.hit + "】" + h.after + "…" }); });
+          if (!rows.length) { listEl.innerHTML = '<span class="lore-status">没有找到「' + esc(q) + '」的出场记录</span>'; return; }
+          listEl.innerHTML = rows.map(function (x, i) {
+            return '<button type="button" class="lf-appear-hit" data-i="' + i + '"><b>' + esc(x.text) + '</b><span>' + esc(x.sub) + '</span></button>';
+          }).join("");
+          $$(".lf-appear-hit", listEl).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var x = rows[Number(btn.dataset.i)];
+              if (!x || !window.WSJump) return;
+              if (x.kind === "library") window.WSJump.openLibraryBook(x.id, x.index);
+              else if (x.kind === "serial") window.WSJump.openSerialChapter(x.dir, x.file);
+              else window.WSJump.openDaily(x.path);
+            });
+          });
+        }).catch(function () { if (listEl) listEl.innerHTML = '<span class="lore-status">查找失败</span>'; });
+      });
+    }
+    if ($("#lfLinkProject")) {
+      var selP = $("#lfLinkProject"), selC = $("#lfLinkChapter");
+      if (window.WSAPI && window.WSAPI.projects) window.WSAPI.projects().then(function (r) {
+        var items = (r && r.items) || [];
+        selP.innerHTML = '<option value="">不关联</option>' + items.map(function (p) {
+          return '<option value="' + esc(p.dir) + '">' + esc(p.title || p.dir) + '</option>';
+        }).join("");
+        selP.value = item.projectDir || "";
+        function loadChaps(dir, wantFile) {
+          if (!dir) { selC.innerHTML = '<option value="">选择章节…</option>'; return; }
+          window.WSAPI.project(dir).then(function (pr) {
+            var files = pr.files || [], names = pr.chapters || [];
+            selC.innerHTML = '<option value="">选择章节…</option>' + files.map(function (f, i) {
+              return '<option value="' + esc(f) + '">' + esc(names[i] || f) + '</option>';
+            }).join("");
+            selC.value = wantFile || item.chapterFile || "";
+          }).catch(wsCatch("lore"));
+        }
+        loadChaps(item.projectDir, item.chapterFile);
+        selP.addEventListener("change", function () { item.projectDir = selP.value; item.chapterFile = ""; item.chapterName = ""; item.updated = nowStr(); loadChaps(item.projectDir, ""); persistSoon(); });
+        selC.addEventListener("change", function () {
+          item.chapterFile = selC.value;
+          item.chapterName = selC.options[selC.selectedIndex] ? selC.options[selC.selectedIndex].textContent : "";
+          item.updated = nowStr(); persistSoon();
+        });
+        if ($("#btnLoreJumpChapter")) $("#btnLoreJumpChapter").addEventListener("click", function () {
+          if (item.projectDir && item.chapterFile && window.WSJump) window.WSJump.openSerialChapter(item.projectDir, item.chapterFile);
+          else flashStatus("先选择关联项目和章节", "warn");
+        });
+      }).catch(wsCatch("lore"));
+    }
     if ($("#btnLoreCloseEditor")) {
       $("#btnLoreCloseEditor").addEventListener("click", function () {
         selectedId = "";
@@ -2037,10 +2104,53 @@
     }
   }
 
+  function linkedOutlines(dir, file) {
+    var out = [];
+    (works || []).forEach(function (w) {
+      (w.outlines || []).forEach(function (o) {
+        if (o.projectDir === dir && o.chapterFile === file) {
+          var copy = {};
+          for (var k in o) copy[k] = o[k];
+          copy.workId = w.id; copy.workName = w.name || "";
+          out.push(copy);
+        }
+      });
+    });
+    return out;
+  }
+  function openWork(workId, tab, itemId) {
+    if (workId && workId !== activeWorkId) switchWork(workId);
+    if (tab) {
+      activeTab = tab;
+      activeFilter = "all";
+      $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x.dataset.ltab === tab); });
+    }
+    selectedId = itemId || "";
+    renderList(true);
+    renderEditor();
+  }
+  function matchCharacterAt(text, offset) {
+    var hit = null;
+    (data.characters || []).forEach(function (c) {
+      var nm = String(c.name || "").trim();
+      if (nm.length < 2) return;
+      var idx = text.indexOf(nm);
+      while (idx >= 0) {
+        if (offset >= idx && offset <= idx + nm.length && (!hit || nm.length > hit.name.length)) {
+          hit = { id: c.id, workId: activeWorkId, name: nm, role: c.role || "", faction: c.faction || "", traits: c.traits || "", notes: String(c.notes || "").slice(0, 80) };
+        }
+        idx = text.indexOf(nm, idx + 1);
+      }
+    });
+    return hit;
+  }
   window.WSLore = {
     load: loadLore,
     refresh: function () { renderList(true); renderEditor(); },
-    closeRelDialog: closeRelDialog
+    closeRelDialog: closeRelDialog,
+    linkedOutlines: linkedOutlines,
+    openWork: openWork,
+    matchCharacterAt: matchCharacterAt
   };
   window.addEventListener("resize", function () {
     if (activeTab === "characters" && charView === "graph") renderGraph();

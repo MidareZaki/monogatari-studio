@@ -104,6 +104,7 @@
     $("#wbMeta").textContent =
       "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字";
     paintSerialSide(p);
+    paintSerialLore();
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
@@ -125,6 +126,34 @@
     $("#wintitle").textContent = "连载 · 项目库";
   }
 
+  if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!serialProject || !serialProject.dir) { flashStatus("先进一个项目", "warn"); return; }
+    if (!window.WSAPI || !window.WSAPI.lore) return;
+    window.WSAPI.lore().then(function (r) {
+      var ws = (r && r.lore && r.lore.works) || [];
+      var items = ws.map(function (w) {
+        return { label: (w.id === serialProject.loreWorkId ? "✓ " : "") + (w.name || "未命名作品"), act: function () {
+          window.WSAPI.projectBind(serialProject.dir, w.id).then(function (rr) {
+            if (!rr || !rr.ok) throw new Error((rr && rr.error) || "绑定失败");
+            serialProject.loreWorkId = w.id; paintSerialLore(); renderSerialLoreLinks();
+            flashStatus("已绑定设定作品：" + (w.name || "未命名作品"), "ok");
+          }).catch(function (err) { flashStatus("绑定失败：" + err.message, "err"); });
+        } };
+      });
+      if (serialProject.loreWorkId) {
+        items.push({ sep: true });
+        items.push({ label: "前往设定集", act: function () { if (window.WSJump) window.WSJump.openLore(serialProject.loreWorkId, "characters", ""); } });
+        items.push({ label: "取消绑定", act: function () {
+          window.WSAPI.projectBind(serialProject.dir, "").then(function () {
+            serialProject.loreWorkId = ""; paintSerialLore(); renderSerialLoreLinks(); flashStatus("已取消设定作品绑定", "ok");
+          }).catch(wsCatch("app"));
+        } });
+      }
+      openMenu(items, { anchor: e.currentTarget });
+    }).catch(wsCatch("app"));
+  });
+
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
   var serialSearch = $("#serialSearch");
   if (serialSearch) {
@@ -138,6 +167,14 @@
     pd.hidden = false;
     $("#pdName").focus();
     $("#pdName").select();
+    if ($("#pdLore") && window.WSAPI && window.WSAPI.lore) {
+      window.WSAPI.lore().then(function (r) {
+        var ws = (r && r.lore && r.lore.works) || [];
+        $("#pdLore").innerHTML = '<option value="">不绑定设定作品</option>' + ws.map(function (w) {
+          return '<option value="' + esc(w.id || "") + '">' + esc(w.name || "未命名作品") + "</option>";
+        }).join("");
+      }).catch(wsCatch("app"));
+    }
   });
   $("#pdCancel").addEventListener("click", function () { pd.hidden = true; });
   pd.addEventListener("click", function (e) { if (e.target === pd) pd.hidden = true; });
@@ -145,11 +182,12 @@
   $("#pdOk").addEventListener("click", function () {
     var name = ($("#pdName").value || "").trim() || "未命名新书";
     var goal = Number($("#pdGoal").value) || 3000;
+    var loreWork = ($("#pdLore") && $("#pdLore").value) || "";
 
     /* 有本地服务：真的在磁盘上建项目目录 */
     if (window.WSAPI && window.WSAPI.available) {
       flashStatus("正在创建项目…", "warn");
-      window.WSAPI.createProject(name, goal).then(function (r) {
+      window.WSAPI.createProject(name, goal, loreWork).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "创建失败");
         pd.hidden = true;
         flashStatus("已创建项目：" + name, "ok");
@@ -267,11 +305,11 @@
         fn();
       };
     }
-    function epubThen(index) {
+    function epubThen(index, opts) {
       return function () {
-        window.WSAPI.exportEpub(serialProject.dir, index).then(function (r) {
+        window.WSAPI.exportEpub(serialProject.dir, index, opts).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-          flashStatus("已导出 EPUB（" + r.chapters + " 章）：" + r.path, "ok");
+          flashStatus("已导出 EPUB（" + r.chapters + " 章" + (opts && opts.loreAppendix ? " · 含设定附录" : "") + "）：" + r.path, "ok");
         }).catch(function (err) {
           flashStatus("导出 EPUB 失败：" + err.message, "err");
         });
@@ -291,6 +329,7 @@
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
+      { id: "epub-lore", label: "导出整本（EPUB + 设定附录）", act: withDir(epubThen(undefined, { loreAppendix: true })) },
       { id: "image", label: "导出本章长图", act: withDir(exportChapterImage) },
       { sep: true },
       { id: "overwrite",

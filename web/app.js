@@ -63,6 +63,7 @@
   var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
+  var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var dailyGoal = 12000;
@@ -126,6 +127,10 @@
     /* 切回阅读模式后重新分页：视图刚显示时尺寸为 0，立即分页会失败 */
     if (name === "read") {
       setTimeout(function () { paginate(); }, ANIM.DUR + 80);
+    }
+    if (name === "serial") {
+      if (typeof paintSerialLore === "function") paintSerialLore();
+      if (typeof renderSerialLoreLinks === "function") renderSerialLoreLinks();
     }
   }
 
@@ -2419,7 +2424,7 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5,
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
   };
@@ -2542,6 +2547,12 @@
       case "dailyGoal": {
         var g = $("#setGoal");
         if (g) { g.value = String(SETTING_DEFAULTS.dailyGoal); g.dispatchEvent(new Event("change", { bubbles: true })); }
+        break;
+      }
+      case "statsIncludeSerial": {
+        statsIncludeSerial = true;
+        var ss = $("#setStatsSerial");
+        if (ss) ss.checked = true;
         break;
       }
       case "boot": {
@@ -2753,6 +2764,13 @@
       noDefaultDirTip = !!this.checked;
       scheduleSaveSettings();
       flashStatus(noDefaultDirTip ? "已关闭默认文件夹询问" : "会继续询问默认文件夹", "ok");
+    });
+
+    var statsCb = $("#setStatsSerial");
+    if (statsCb) statsCb.addEventListener("change", function () {
+      statsIncludeSerial = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
     });
 
     var sc = $("#btnSelfcheck");
@@ -3835,6 +3853,7 @@
   var serialGrid = $("#serialGrid");
   var serialProject = null;
   var serialChapter = 0;
+  var serialChapterFile = "";
 
   /* 后端项目 → 卡片数据（id 用目录路径，保证能在磁盘上定位） */
   function mapProject(p) {
@@ -4023,10 +4042,37 @@
     });
   }
 
+  function paintSerialLore() {
+    var btn = $("#btnSerialLore");
+    if (!btn) return;
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { btn.textContent = "设定：未连接"; return; }
+    window.WSAPI.lore().then(function (r) {
+      var doc = r && r.lore, ws = (doc && doc.works) || [], hit = null;
+      ws.forEach(function (w) { if (serialProject && w.id === serialProject.loreWorkId) hit = w; });
+      btn.textContent = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
+    }).catch(function () { btn.textContent = "设定：未绑定"; });
+  }
+  function renderSerialLoreLinks() {
+    var box = $("#serialLoreLinks");
+    if (!box) return;
+    var links = (window.WSLore && window.WSLore.linkedOutlines && serialProject && serialProject.dir && serialChapterFile)
+      ? window.WSLore.linkedOutlines(serialProject.dir, serialChapterFile) : [];
+    if (!links.length) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false;
+    box.innerHTML = '<span class="sll-title">本章关联大纲：</span>' + links.map(function (x) {
+      return '<button type="button" class="sll-chip' + (x.resolved ? " done" : "") + '" data-wid="' + esc(x.workId || "") + '" data-oid="' + esc(x.id || "") + '">' +
+        (x.resolved ? "✓ " : (x.foreshadow ? "伏笔·" : "")) + esc(x.title || "未命名") + "</button>";
+    }).join("");
+    $$(".sll-chip", box).forEach(function (b) {
+      b.addEventListener("click", function () { if (window.WSJump) window.WSJump.openLore(b.dataset.wid, "outlines", b.dataset.oid); });
+    });
+  }
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
       if (!r || !r.ok || !cmSerial) return;
+      serialChapterFile = (r.files || [])[serialChapter] || "";
+      renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
       dirty = false;
       clearAutosave();
@@ -4127,7 +4173,7 @@
     });
   }
 
-  function openSerialBook(id) {
+  function openSerialBook(id, startIndex) {
     var p = null, i;
     for (i = 0; i < projects.length; i++) {
       if (String(projects[i].id) === String(id)) p = projects[i];
@@ -4136,13 +4182,15 @@
 
     /* 真实项目：先拉 project.json 与最后一章正文（-1 = 最后一章） */
     if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.project(p.dir).then(function (r) {
+      window.WSAPI.project(p.dir, startIndex).then(function (r) {
         if (!r || !r.ok) {
           flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
           return;
         }
         serialProject = p;
         serialProject.goal = (r.project && r.project.goal) || 3000;
+        serialProject.loreWorkId = (r.project && r.project.loreWorkId) || p.loreWorkId || "";
+        serialChapterFile = (r.files && r.files[r.index]) || "";
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         showSerialEditor(p);
@@ -4300,6 +4348,7 @@
     $("#wbMeta").textContent =
       "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字";
     paintSerialSide(p);
+    paintSerialLore();
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
@@ -4321,6 +4370,34 @@
     $("#wintitle").textContent = "连载 · 项目库";
   }
 
+  if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!serialProject || !serialProject.dir) { flashStatus("先进一个项目", "warn"); return; }
+    if (!window.WSAPI || !window.WSAPI.lore) return;
+    window.WSAPI.lore().then(function (r) {
+      var ws = (r && r.lore && r.lore.works) || [];
+      var items = ws.map(function (w) {
+        return { label: (w.id === serialProject.loreWorkId ? "✓ " : "") + (w.name || "未命名作品"), act: function () {
+          window.WSAPI.projectBind(serialProject.dir, w.id).then(function (rr) {
+            if (!rr || !rr.ok) throw new Error((rr && rr.error) || "绑定失败");
+            serialProject.loreWorkId = w.id; paintSerialLore(); renderSerialLoreLinks();
+            flashStatus("已绑定设定作品：" + (w.name || "未命名作品"), "ok");
+          }).catch(function (err) { flashStatus("绑定失败：" + err.message, "err"); });
+        } };
+      });
+      if (serialProject.loreWorkId) {
+        items.push({ sep: true });
+        items.push({ label: "前往设定集", act: function () { if (window.WSJump) window.WSJump.openLore(serialProject.loreWorkId, "characters", ""); } });
+        items.push({ label: "取消绑定", act: function () {
+          window.WSAPI.projectBind(serialProject.dir, "").then(function () {
+            serialProject.loreWorkId = ""; paintSerialLore(); renderSerialLoreLinks(); flashStatus("已取消设定作品绑定", "ok");
+          }).catch(wsCatch("app"));
+        } });
+      }
+      openMenu(items, { anchor: e.currentTarget });
+    }).catch(wsCatch("app"));
+  });
+
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
   var serialSearch = $("#serialSearch");
   if (serialSearch) {
@@ -4334,6 +4411,14 @@
     pd.hidden = false;
     $("#pdName").focus();
     $("#pdName").select();
+    if ($("#pdLore") && window.WSAPI && window.WSAPI.lore) {
+      window.WSAPI.lore().then(function (r) {
+        var ws = (r && r.lore && r.lore.works) || [];
+        $("#pdLore").innerHTML = '<option value="">不绑定设定作品</option>' + ws.map(function (w) {
+          return '<option value="' + esc(w.id || "") + '">' + esc(w.name || "未命名作品") + "</option>";
+        }).join("");
+      }).catch(wsCatch("app"));
+    }
   });
   $("#pdCancel").addEventListener("click", function () { pd.hidden = true; });
   pd.addEventListener("click", function (e) { if (e.target === pd) pd.hidden = true; });
@@ -4341,11 +4426,12 @@
   $("#pdOk").addEventListener("click", function () {
     var name = ($("#pdName").value || "").trim() || "未命名新书";
     var goal = Number($("#pdGoal").value) || 3000;
+    var loreWork = ($("#pdLore") && $("#pdLore").value) || "";
 
     /* 有本地服务：真的在磁盘上建项目目录 */
     if (window.WSAPI && window.WSAPI.available) {
       flashStatus("正在创建项目…", "warn");
-      window.WSAPI.createProject(name, goal).then(function (r) {
+      window.WSAPI.createProject(name, goal, loreWork).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "创建失败");
         pd.hidden = true;
         flashStatus("已创建项目：" + name, "ok");
@@ -4463,11 +4549,11 @@
         fn();
       };
     }
-    function epubThen(index) {
+    function epubThen(index, opts) {
       return function () {
-        window.WSAPI.exportEpub(serialProject.dir, index).then(function (r) {
+        window.WSAPI.exportEpub(serialProject.dir, index, opts).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-          flashStatus("已导出 EPUB（" + r.chapters + " 章）：" + r.path, "ok");
+          flashStatus("已导出 EPUB（" + r.chapters + " 章" + (opts && opts.loreAppendix ? " · 含设定附录" : "") + "）：" + r.path, "ok");
         }).catch(function (err) {
           flashStatus("导出 EPUB 失败：" + err.message, "err");
         });
@@ -4487,6 +4573,7 @@
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
+      { id: "epub-lore", label: "导出整本（EPUB + 设定附录）", act: withDir(epubThen(undefined, { loreAppendix: true })) },
       { id: "image", label: "导出本章长图", act: withDir(exportChapterImage) },
       { sep: true },
       { id: "overwrite",
@@ -4967,6 +5054,7 @@
       serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
+      statsIncludeSerial: statsIncludeSerial,
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
@@ -5057,6 +5145,8 @@
       if ($("#setGoal")) $("#setGoal").value = dailyGoal;
       if (lastStats) paintStats(lastStats);
     }
+    if (typeof s.statsIncludeSerial === "boolean") statsIncludeSerial = s.statsIncludeSerial;
+    if ($("#setStatsSerial")) $("#setStatsSerial").checked = statsIncludeSerial;
     if (s.boot) {
       bootMode = s.boot;
       $$("#segBoot .seg-btn").forEach(function (b) {
@@ -6009,4 +6099,92 @@
       if (!accepted) flashStatus("只支持拖入 .txt / .md 文稿", "warn");
     });
   })();
+
+  /* 功能联动：全局搜索 / 跨模块跳转 / Ctrl+点击角色卡 */
+  (function bindInterlinkUI() {
+    function openGS() { var m = $("#globalSearchModal"); if (!m) return; m.hidden = false; setTimeout(function () { var i = $("#gsInput"); if (i) { i.focus(); i.select(); } }, 30); }
+    function closeGS() { var m = $("#globalSearchModal"); if (m) m.hidden = true; }
+    function hitLine(it) { return esc(it.before || "") + "<mark>" + esc(it.hit || "") + "</mark>" + esc(it.after || ""); }
+    function renderGS(r) {
+      var box = $("#gsResults"); if (!box) return;
+      if (!r || !r.q) { box.innerHTML = '<div class="gs-empty">输入关键词开始搜索</div>'; return; }
+      var store = { library: [], projects: [], daily: [], lore: [] };
+      function blk(title, key, titleFn) {
+        var arr = r[key] || []; if (!arr.length) return "";
+        return '<div class="gs-group"><div class="gs-group-title">' + title + ' <span>' + arr.length + "</span></div>" +
+          arr.map(function (it) { store[key].push(it); var i = store[key].length - 1; return '<button type="button" class="gs-hit" data-g="' + key + '" data-i="' + i + '"><b>' + titleFn(it) + "</b><span>" + hitLine(it) + "</span></button>"; }).join("") + "</div>";
+      }
+      var html = blk("书库", "library", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+        blk("连载", "projects", function (it) { return esc(it.projectTitle) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+        blk("日常", "daily", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+        blk("设定", "lore", function (it) { return esc(it.label || "设定") + " · " + esc(it.title) + " <em>" + esc(it.workName || "") + "</em>"; });
+      box.innerHTML = html || '<div class="gs-empty">没有找到匹配内容</div>';
+      $$(".gs-hit", box).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var it = store[btn.dataset.g][Number(btn.dataset.i)]; if (!it || !window.WSJump) return;
+          closeGS();
+          var J = window.WSJump;
+          if (btn.dataset.g === "library") J.openLibraryBook(it.id, it.index);
+          else if (btn.dataset.g === "projects") J.openSerialChapter(it.dir, it.chapterFile);
+          else if (btn.dataset.g === "daily") J.openDaily(it.path);
+          else J.openLore(it.workId, it.itemType === "character" ? "characters" : (it.itemType === "entry" ? "entries" : "outlines"), it.itemId);
+        });
+      });
+    }
+    var gsT = 0, gsSeq = 0;
+    if ($("#btnGlobalSearch")) $("#btnGlobalSearch").addEventListener("click", openGS);
+    if ($("#gsInput")) $("#gsInput").addEventListener("input", function () {
+      var q = this.value.trim(); clearTimeout(gsT);
+      if (!q) { renderGS({ q: "" }); return; }
+      gsT = setTimeout(function () { var seq = ++gsSeq; if (window.WSAPI && window.WSAPI.globalSearch) window.WSAPI.globalSearch(q).then(function (r) { if (seq === gsSeq) renderGS(r); }).catch(wsCatch("app")); }, 240);
+    });
+    if ($("#gsClose")) $("#gsClose").addEventListener("click", closeGS);
+    if ($("#globalSearchModal")) $("#globalSearchModal").addEventListener("click", function (e) { if (e.target === this) closeGS(); });
+    document.addEventListener("keydown", function (e) { if (e.ctrlKey && e.shiftKey && (e.key || "").toLowerCase() === "f") { e.preventDefault(); openGS(); } }, true);
+
+    window.WSJump = {
+      openLibraryBook: function (id, chap) { setMode("read"); openBook(id, chap); },
+      openSerialChapter: function (dir, target) {
+        setMode("serial");
+        function go() {
+          var p = null; projects.forEach(function (x) { if (x.dir === dir) p = x; });
+          if (!p) { flashStatus("找不到连载项目", "warn"); return; }
+          if (typeof target === "string" && target) {
+            window.WSAPI.project(dir).then(function (r) { var idx = ((r && r.files) || []).indexOf(target); openSerialBook(p.id, idx >= 0 ? idx : undefined); }).catch(wsCatch("app"));
+          } else openSerialBook(p.id, typeof target === "number" ? target : undefined);
+        }
+        if (projects.some(function (x) { return x.dir === dir; })) go();
+        else window.WSAPI.projects().then(function (r) { projects = (r.items || []).map(mapProject); go(); }).catch(wsCatch("app"));
+      },
+      openDaily: function (path) { setMode("daily"); if (typeof openDailyFile === "function") openDailyFile(path); },
+      openLore: function (workId, tab, itemId) { setMode("lore"); if (window.WSLore && window.WSLore.openWork) window.WSLore.openWork(workId, tab || "characters", itemId || ""); }
+    };
+
+    var card = $("#loreHoverCard");
+    function hideCard() { if (card) card.hidden = true; }
+    document.addEventListener("click", function (e) {
+      if (card && !card.hidden && !(e.target.closest && e.target.closest("#loreHoverCard"))) hideCard();
+      if (!(e.ctrlKey || e.metaKey)) return;
+      var content = e.target.closest && e.target.closest("#dailyEditor .cm-content, #serialEditorBody .cm-content");
+      if (!content) return;
+      var view = content.closest("#dailyEditor") ? cmDaily : cmSerial;
+      if (!view || !view.posAtCoords) return;
+      var pos = view.posAtCoords({ x: e.clientX, y: e.clientY }); if (pos == null) return;
+      var hit = (window.WSLore && window.WSLore.matchCharacterAt) ? window.WSLore.matchCharacterAt(view.state.doc.toString(), pos) : null;
+      if (!hit || !card) return;
+      e.preventDefault(); e.stopPropagation();
+      card.innerHTML = '<div class="lhc-head"><b>' + esc(hit.name) + "</b>" + (hit.role ? "<span>" + esc(hit.role) + "</span>" : "") + "</div>" +
+        (hit.faction ? '<div class="lhc-sub">阵营：' + esc(hit.faction) + "</div>" : "") +
+        (hit.traits ? '<div class="lhc-sub">' + esc(hit.traits) + "</div>" : "") +
+        (hit.notes ? '<div class="lhc-note">' + esc(hit.notes) + "</div>" : "") +
+        '<button type="button" class="btn ghost lhc-open" id="lhcOpen">打开角色卡</button>';
+      var zoom = 1; try { zoom = parseFloat(document.body.style.zoom) || 1; } catch (err) { zoom = 1; }
+      card.style.left = Math.min(window.innerWidth / zoom - 270, Math.max(8, e.clientX / zoom + 14)) + "px";
+      card.style.top = Math.min(window.innerHeight / zoom - 190, Math.max(8, e.clientY / zoom + 14)) + "px";
+      card.hidden = false;
+      var b = $("#lhcOpen"); if (b) b.addEventListener("click", function () { hideCard(); window.WSJump.openLore(hit.workId, "characters", hit.id); });
+    }, true);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); }, true);
+  })();
+
 })();

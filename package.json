@@ -11,8 +11,9 @@
     "test:save": "node tests/saveflow.mjs",
     "test:epub": "node tests/epub.mjs",
     "test:loregraph": "node tests/loregraph.mjs",
+    "test:interlink": "node tests/interlink.mjs",
     "test:fast": "npm run check && npm run test:backend",
-    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph",
+    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph && npm run test:interlink",
     "build": "node scripts/build.mjs"
   },
   "dependencies": {

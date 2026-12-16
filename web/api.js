@@ -155,12 +155,30 @@
       return req("/api/projects");
     },
 
-    createProject: function (title, goal) {
+    createProject: function (title, goal, loreWorkId) {
+      var body = { title: title, goal: goal };
+      if (loreWorkId) body.loreWorkId = loreWorkId;
       return req("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ title: title, goal: goal })
+        body: JSON.stringify(body)
       });
+    },
+
+    projectBind: function (dir, loreWorkId) {
+      return req("/api/project/bind", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, loreWorkId: loreWorkId || "" })
+      });
+    },
+
+    loreAppearances: function (name) {
+      return req("/api/lore/appearances?name=" + encodeURIComponent(name || ""));
+    },
+
+    globalSearch: function (q) {
+      return req("/api/globalsearch?q=" + encodeURIComponent(q || ""));
     },
 
     project: function (dir, i) {
@@ -264,9 +282,10 @@
     },
 
     /* 导出 EPUB：index 省略为整本 */
-    exportEpub: function (dir, index) {
+    exportEpub: function (dir, index, opts) {
       var body = { dir: dir };
       if (index !== undefined && index !== null) body.index = index;
+      if (opts && opts.loreAppendix) body.loreAppendix = true;
       return req("/api/export/epub", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },

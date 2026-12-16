@@ -6,6 +6,7 @@
   var serialGrid = $("#serialGrid");
   var serialProject = null;
   var serialChapter = 0;
+  var serialChapterFile = "";
 
   /* 后端项目 → 卡片数据（id 用目录路径，保证能在磁盘上定位） */
   function mapProject(p) {
@@ -194,10 +195,37 @@
     });
   }
 
+  function paintSerialLore() {
+    var btn = $("#btnSerialLore");
+    if (!btn) return;
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { btn.textContent = "设定：未连接"; return; }
+    window.WSAPI.lore().then(function (r) {
+      var doc = r && r.lore, ws = (doc && doc.works) || [], hit = null;
+      ws.forEach(function (w) { if (serialProject && w.id === serialProject.loreWorkId) hit = w; });
+      btn.textContent = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
+    }).catch(function () { btn.textContent = "设定：未绑定"; });
+  }
+  function renderSerialLoreLinks() {
+    var box = $("#serialLoreLinks");
+    if (!box) return;
+    var links = (window.WSLore && window.WSLore.linkedOutlines && serialProject && serialProject.dir && serialChapterFile)
+      ? window.WSLore.linkedOutlines(serialProject.dir, serialChapterFile) : [];
+    if (!links.length) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false;
+    box.innerHTML = '<span class="sll-title">本章关联大纲：</span>' + links.map(function (x) {
+      return '<button type="button" class="sll-chip' + (x.resolved ? " done" : "") + '" data-wid="' + esc(x.workId || "") + '" data-oid="' + esc(x.id || "") + '">' +
+        (x.resolved ? "✓ " : (x.foreshadow ? "伏笔·" : "")) + esc(x.title || "未命名") + "</button>";
+    }).join("");
+    $$(".sll-chip", box).forEach(function (b) {
+      b.addEventListener("click", function () { if (window.WSJump) window.WSJump.openLore(b.dataset.wid, "outlines", b.dataset.oid); });
+    });
+  }
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
       if (!r || !r.ok || !cmSerial) return;
+      serialChapterFile = (r.files || [])[serialChapter] || "";
+      renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
       dirty = false;
       clearAutosave();
@@ -298,7 +326,7 @@
     });
   }
 
-  function openSerialBook(id) {
+  function openSerialBook(id, startIndex) {
     var p = null, i;
     for (i = 0; i < projects.length; i++) {
       if (String(projects[i].id) === String(id)) p = projects[i];
@@ -307,13 +335,15 @@
 
     /* 真实项目：先拉 project.json 与最后一章正文（-1 = 最后一章） */
     if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.project(p.dir).then(function (r) {
+      window.WSAPI.project(p.dir, startIndex).then(function (r) {
         if (!r || !r.ok) {
           flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
           return;
         }
         serialProject = p;
         serialProject.goal = (r.project && r.project.goal) || 3000;
+        serialProject.loreWorkId = (r.project && r.project.loreWorkId) || p.loreWorkId || "";
+        serialChapterFile = (r.files && r.files[r.index]) || "";
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
         showSerialEditor(p);

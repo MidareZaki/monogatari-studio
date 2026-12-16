@@ -78,6 +78,9 @@
       </button>
 
       <div class="navgroup"><span>偏好</span></div>
+      <button class="navitem" id="btnGlobalSearch" title="全局搜索 (Ctrl+Shift+F)">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">搜索</span>
+      </button>
       <button class="navitem" id="btnTheme" title="设置">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-gear"/></svg><span class="lbl">设置</span>
       </button>
@@ -335,11 +338,13 @@
           </button>
           <span class="wb-title" id="wbTitle">第三卷 · 第七章 启程</span>
           <span class="wb-meta" id="wbMeta">1,820 字 · 今日目标 3,000</span>
+          <button class="btn ghost iconbtn" id="btnSerialLore" title="绑定设定作品">设定：未绑定</button>
           <label class="rb-range wb-range" title="每行字数">
             <span class="rb-lab">字数</span>
             <input type="range" id="serialLineWidth" min="30" max="60" step="1" value="43" aria-label="每行字数">
           </label>
         </div>
+        <div class="serial-lore-links" id="serialLoreLinks" hidden></div>
         <div class="cols">
           <aside class="side">
             <div class="sidehead">
@@ -617,6 +622,13 @@
                     <input type="number" id="setGoal" value="12000" min="100" max="200000" step="500" class="sd-num">
                     <b>字</b>
                     <button class="set-reset" data-reset-btn="dailyGoal" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="statsIncludeSerial" data-keywords="统计 字数 连载 每日 目标">
+                  <div class="set-label"><b>连载计入每日字数</b><span>今日目标与今日字数统一统计日常与连载（关闭后只统计日常）</span></div>
+                  <div class="set-ctrl">
+                    <label class="lf-check" style="font-size:12.5px"><input type="checkbox" id="setStatsSerial" checked> 开启</label>
+                    <button class="set-reset" data-reset-btn="statsIncludeSerial" title="恢复默认">默认</button>
                   </div>
                 </div>
                 <div class="set-row" data-reset="boot" data-keywords="启动 恢复 空白 行为">
@@ -920,6 +932,10 @@
       <span>每章目标</span>
       <span class="pd-goal"><input class="sd-num" id="pdGoal" type="number" value="3000"><b>字</b></span>
     </div>
+    <div class="pd-row">
+      <span>所属设定</span>
+      <select id="pdLore" class="sd-text" style="max-width:200px"><option value="">不绑定设定作品</option></select>
+    </div>
     <div class="modalfoot">
       <button class="btn ghost" id="pdCancel">取消</button>
       <button class="btn accent" id="pdOk">创建并开始写</button>
@@ -1182,6 +1198,17 @@
   </div>
 </div>
 
+<div class="modal" id="globalSearchModal" hidden>
+  <div class="modalbox gs-box">
+    <h3>全局搜索</h3>
+    <div class="gs-inputrow">
+      <input id="gsInput" class="gs-input" placeholder="搜索日常、连载、书库、设定…" spellcheck="false">
+      <button class="btn ghost" id="gsClose">关闭</button>
+    </div>
+    <div class="gs-results" id="gsResults"><div class="gs-empty">输入关键词开始搜索（Ctrl+Shift+F 随时打开）</div></div>
+  </div>
+</div>
+<div class="lore-hover-card" id="loreHoverCard" hidden></div>
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="图片全屏预览">
   <button class="img-lb-close" id="imgLbClose" title="关闭 (Esc)" aria-label="关闭">✕</button>
   <img class="img-lb-img" id="imgLbImg" alt="">

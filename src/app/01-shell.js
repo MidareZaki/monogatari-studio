@@ -42,6 +42,7 @@
   var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
+  var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var dailyGoal = 12000;
@@ -105,6 +106,10 @@
     /* 切回阅读模式后重新分页：视图刚显示时尺寸为 0，立即分页会失败 */
     if (name === "read") {
       setTimeout(function () { paginate(); }, ANIM.DUR + 80);
+    }
+    if (name === "serial") {
+      if (typeof paintSerialLore === "function") paintSerialLore();
+      if (typeof renderSerialLoreLinks === "function") renderSerialLoreLinks();
     }
   }
 

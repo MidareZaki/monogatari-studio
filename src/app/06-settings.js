@@ -379,7 +379,7 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5,
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
   };
@@ -502,6 +502,12 @@
       case "dailyGoal": {
         var g = $("#setGoal");
         if (g) { g.value = String(SETTING_DEFAULTS.dailyGoal); g.dispatchEvent(new Event("change", { bubbles: true })); }
+        break;
+      }
+      case "statsIncludeSerial": {
+        statsIncludeSerial = true;
+        var ss = $("#setStatsSerial");
+        if (ss) ss.checked = true;
         break;
       }
       case "boot": {
@@ -713,6 +719,13 @@
       noDefaultDirTip = !!this.checked;
       scheduleSaveSettings();
       flashStatus(noDefaultDirTip ? "已关闭默认文件夹询问" : "会继续询问默认文件夹", "ok");
+    });
+
+    var statsCb = $("#setStatsSerial");
+    if (statsCb) statsCb.addEventListener("change", function () {
+      statsIncludeSerial = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
     });
 
     var sc = $("#btnSelfcheck");

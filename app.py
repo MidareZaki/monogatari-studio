@@ -135,6 +135,25 @@ def _settings_path():
     return os.path.join(app_dir(), "data", "settings.json")
 
 
+def _stats_include_serial():
+    """每日字数是否把连载章节计入（设置页 -> 写作 -> 连载计入每日字数）。"""
+    try:
+        with open(_settings_path(), "r", encoding="utf-8") as f:
+            st = json.load(f)
+        return st.get("statsIncludeSerial", True) is not False
+    except Exception:
+        return True
+
+
+def _load_lore_doc():
+    try:
+        with open(os.path.join(app_dir(), "data", "lore.json"), "r", encoding="utf-8") as f:
+            doc = json.load(f)
+        return doc if isinstance(doc, dict) else {}
+    except Exception:
+        return {}
+
+
 def _read_default_save_dir():
     """读取 settings.json 里的默认保存文件夹；未设置/读取失败返回空串。"""
     try:
@@ -612,6 +631,8 @@ class AppHandler(QuietHandler):
         "/api/project/cover": "_api_project_cover",
         "/api/book": "_api_book",
         "/api/epub": "_api_epub",
+        "/api/globalsearch": "_api_globalsearch",
+        "/api/lore/appearances": "_api_lore_appearances",
         "/api/epub/asset": "_api_epub_asset",
         "/api/projects": "_api_projects",
         "/api/project": "_api_project",
@@ -645,6 +666,7 @@ class AppHandler(QuietHandler):
         "/api/project/move": "_api_project_move",
         "/api/project/import": "_api_project_import",
         "/api/project/cover": "_api_project_cover_set",
+        "/api/project/bind": "_api_project_bind",
         "/api/project/trash/restore": "_api_project_trash_restore",
         "/api/project/trash/purge": "_api_project_trash_purge",
         "/api/export": "_api_export",
@@ -1198,6 +1220,174 @@ class AppHandler(QuietHandler):
         save_library(lib)
         self._json({"ok": True, "book": entry, "titles": [c["title"] for c in chaps]})
 
+    def _scan_all_sources(self, q, with_lore=True):
+        """跨书库 / 连载项目 / 日常主稿 / 设定搜索。返回 {library, projects, daily, lore}。"""
+        needle = (q or "").strip()
+        out = {"q": needle, "library": [], "projects": [], "daily": [], "lore": []}
+        if not needle:
+            return out
+        low = needle.lower()
+        qlen = len(needle)
+        per = 12
+
+        def ctx(text, pos):
+            before = re.sub(r"\s+", " ", text[max(0, pos - 28):pos]).strip()
+            after = re.sub(r"\s+", " ", text[pos + qlen:pos + qlen + 28]).strip()
+            return before, text[pos:pos + qlen], after
+
+        # 1) 书库
+        try:
+            for b in load_library().get("books", []):
+                if len(out["library"]) >= 40:
+                    break
+                p = b.get("path") or ""
+                if not p or not os.path.isfile(p):
+                    continue
+                bid = b.get("id") or book_id(p)
+                btitle = b.get("title") or os.path.basename(p)
+                try:
+                    if p.lower().endswith(".epub"):
+                        ed = epub_lib.load_epub(p)
+                        chaps = [(c["title"], c["text"]) for c in ed["chapters"]]
+                    else:
+                        bk = load_book_cached(p)
+                        chaps = [(c["title"], bk["text"][c["start"]:c["end"]]) for c in bk["chaps"]]
+                except Exception:
+                    continue
+                got = 0
+                for ci, (ctitle, ctext) in enumerate(chaps):
+                    pos = ctext.lower().find(low)
+                    while pos >= 0 and got < per and len(out["library"]) < 40:
+                        before, hit, after = ctx(ctext, pos)
+                        out["library"].append({
+                            "kind": "library", "id": bid, "path": p, "title": btitle,
+                            "chapter": ctitle, "index": ci,
+                            "before": before, "hit": hit, "after": after,
+                        })
+                        got += 1
+                        pos = ctext.lower().find(low, pos + max(1, qlen))
+                if got >= per:
+                    break
+        except Exception:
+            pass
+
+        # 2) 连载项目
+        try:
+            root = PROJECTS_ROOT
+            if os.path.isdir(root):
+                for name in sorted(os.listdir(root)):
+                    d = os.path.join(root, name)
+                    pj = os.path.join(d, "project.json")
+                    if not os.path.isfile(pj) or len(out["projects"]) >= 40:
+                        continue
+                    try:
+                        with open(pj, "r", encoding="utf-8") as f:
+                            meta = json.load(f)
+                    except Exception:
+                        continue
+                    ptitle = meta.get("title") or name
+                    got = 0
+                    for ci, c in enumerate(meta.get("chapters") or []):
+                        fp = os.path.join(d, "章节", c.get("file") or "")
+                        if not os.path.isfile(fp):
+                            continue
+                        try:
+                            text, _, _ = read_text(fp)
+                        except Exception:
+                            continue
+                        pos = text.lower().find(low)
+                        while pos >= 0 and got < per and len(out["projects"]) < 40:
+                            before, hit, after = ctx(text, pos)
+                            out["projects"].append({
+                                "kind": "serial", "dir": d, "projectTitle": ptitle,
+                                "title": c.get("name") or "", "chapter": c.get("name") or "",
+                                "chapterFile": c.get("file") or "", "index": ci,
+                                "before": before, "hit": hit, "after": after,
+                            })
+                            got += 1
+                            pos = text.lower().find(low, pos + max(1, qlen))
+                    if got >= per:
+                        break
+        except Exception:
+            pass
+
+        # 3) 日常主稿
+        try:
+            if os.path.isfile(MAIN_DOC):
+                bk = load_book_cached(MAIN_DOC)
+                got = 0
+                for ci, c in enumerate(bk["chaps"]):
+                    ctext = bk["text"][c["start"]:c["end"]]
+                    pos = ctext.lower().find(low)
+                    while pos >= 0 and got < per:
+                        before, hit, after = ctx(ctext, pos)
+                        out["daily"].append({
+                            "kind": "daily", "path": MAIN_DOC, "title": "主稿",
+                            "chapter": c["title"], "index": ci,
+                            "before": before, "hit": hit, "after": after,
+                        })
+                        got += 1
+                        pos = ctext.lower().find(low, pos + max(1, qlen))
+                if got >= per:
+                    pass
+        except Exception:
+            pass
+
+        # 4) 设定（角色 / 词条 / 大纲，全部作品）
+        if with_lore:
+            try:
+                doc = _load_lore_doc()
+                works = doc.get("works") or []
+                for w in works:
+                    if len(out["lore"]) >= 40:
+                        break
+                    wid = w.get("id") or ""
+                    wname = w.get("name") or "未命名作品"
+                    groups = (
+                        ("character", w.get("characters") or [], "name",
+                         ("alias", "role", "faction", "traits", "notes", "hiddenNotes"), "角色"),
+                        ("entry", w.get("entries") or [], "title",
+                         ("content", "category"), "词条"),
+                        ("outline", w.get("outlines") or [], "title",
+                         ("notes", "foreshadow", "volume"), "大纲"),
+                    )
+                    for itype, arr, main_field, extra_fields, label in groups:
+                        for it in arr:
+                            if len(out["lore"]) >= 40:
+                                break
+                            title = str(it.get(main_field) or "未命名")
+                            hay = " ".join([title] + [str(it.get(k) or "") for k in extra_fields])
+                            pos = hay.lower().find(low)
+                            if pos < 0:
+                                continue
+                            before, hit, after = ctx(hay, pos)
+                            out["lore"].append({
+                                "kind": "lore", "workId": wid, "workName": wname,
+                                "itemType": itype, "itemId": it.get("id") or "",
+                                "label": label, "title": title,
+                                "before": before, "hit": hit, "after": after,
+                            })
+            except Exception:
+                pass
+        return out
+
+    def _api_lore_appearances(self):
+        qs = parse_qs(urlparse(self.path).query)
+        q = (qs.get("name") or [""])[0].strip()
+        res = self._scan_all_sources(q, with_lore=False)
+        total = sum(len(res[k]) for k in ("library", "projects", "daily"))
+        self._json({"ok": True, "q": q, "total": total,
+                    "library": res["library"], "projects": res["projects"], "daily": res["daily"]})
+
+    def _api_globalsearch(self):
+        qs = parse_qs(urlparse(self.path).query)
+        q = (qs.get("q") or [""])[0].strip()
+        res = self._scan_all_sources(q, with_lore=True)
+        total = sum(len(res[k]) for k in ("library", "projects", "daily", "lore"))
+        self._json({"ok": True, "q": q, "total": total,
+                    "library": res["library"], "projects": res["projects"],
+                    "daily": res["daily"], "lore": res["lore"]})
+
     def _api_epub(self):
         """EPUB 阅读：返回书籍元数据、目录、全部章节标题与指定章节的净化 HTML。"""
         qs = parse_qs(urlparse(self.path).query)
@@ -1694,6 +1884,7 @@ class AppHandler(QuietHandler):
                     "done": sum(1 for c in chaps if int(c.get("chars") or 0) > 0),
                     "chars": sum(int(c.get("chars") or 0) for c in chaps),
                     "cover": meta.get("cover") or "",
+                    "loreWorkId": meta.get("loreWorkId") or "",
                     "updated": meta.get("updated") or meta.get("created") or "",
                 })
         except Exception as exc:
@@ -1724,6 +1915,7 @@ class AppHandler(QuietHandler):
                 "created": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "goal": goal,
+                "loreWorkId": str(payload.get("loreWorkId") or ""),
                 "chapters": [{"name": "001 第一章", "file": "001 第一章.txt", "chars": 0}],
             }
             with open(os.path.join(d, "project.json"), "w", encoding="utf-8") as f:
@@ -1768,7 +1960,27 @@ class AppHandler(QuietHandler):
             "title": title, "text": text,
             "chapters": [c["name"] for c in chaps],
             "volumes": [c.get("volume") or "" for c in chaps],
+            "files": [c.get("file") or "" for c in chaps],
         })
+
+    def _api_project_bind(self):
+        """把连载项目绑定到一部设定作品（loreWorkId 空串 = 解除绑定）。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        meta, pj = self._project_meta(d)
+        if meta is None:
+            self._json({"ok": False, "error": "不是项目目录"}, 404)
+            return
+        meta["loreWorkId"] = str(payload.get("loreWorkId") or "").strip()[:80]
+        try:
+            self._save_meta(meta, pj)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "loreWorkId": meta["loreWorkId"]})
 
     def _api_project_chapter(self):
         payload, err = self._body()
@@ -1795,7 +2007,8 @@ class AppHandler(QuietHandler):
             fp = os.path.join(d, "章节", chaps[i]["file"])
             atomic_write(fp, text, "utf-8-sig", "\r\n")
             chaps[i]["chars"] = count_chars(text)
-            stats_add(d + "#" + str(i), chaps[i]["chars"])
+            if _stats_include_serial():
+                stats_add(d + "#" + str(i), chaps[i]["chars"])
             meta["chapters"] = chaps
             meta["lastIndex"] = i            # 记住最后编辑的章节
             meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -2260,6 +2473,44 @@ class AppHandler(QuietHandler):
             if not chapters:
                 self._json({"ok": False, "error": "所选章节都是空的"}, 400)
                 return
+            if payload.get("loreAppendix"):
+                try:
+                    doc = _load_lore_doc()
+                    wid = meta.get("loreWorkId") or doc.get("active") or ""
+                    works = doc.get("works") or []
+                    work = None
+                    for w in works:
+                        if w.get("id") == wid:
+                            work = w
+                            break
+                    if work is None and works:
+                        work = works[0]
+                    if work:
+                        lines = ["作品：" + str(work.get("name") or "未命名作品"), ""]
+                        chars = work.get("characters") or []
+                        if chars:
+                            lines.append("【角色表】")
+                            for c in chars:
+                                bits = [str(c.get("name") or "未命名")]
+                                for k, lab in (("role", "定位"), ("faction", "阵营"), ("alias", "别名")):
+                                    if c.get(k):
+                                        bits.append("%s：%s" % (lab, c.get(k)))
+                                if c.get("traits"):
+                                    bits.append("特点：" + str(c.get("traits"))[:80])
+                                lines.append(" · ".join(bits))
+                            lines.append("")
+                        ents = work.get("entries") or []
+                        if ents:
+                            lines.append("【世界观设定】")
+                            for e in ents:
+                                lines.append("〔%s〕%s：%s" % (
+                                    e.get("category") or "设定", e.get("title") or "未命名",
+                                    str(e.get("content") or "")[:300].replace("\n", " ")))
+                            lines.append("")
+                        if len(lines) > 2:
+                            chapters.append(("设定附录", "\n".join(lines)))
+                except Exception:
+                    pass
             title = meta.get("title") or os.path.basename(os.path.abspath(d)) or "导出"
             author = meta.get("author") or default_author()
             safe = re.sub(r'[\\/:*?"<>|]+', "_", "%s_%s_%s"

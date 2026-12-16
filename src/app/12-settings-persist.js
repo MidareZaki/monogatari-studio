@@ -170,6 +170,7 @@
       serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
+      statsIncludeSerial: statsIncludeSerial,
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
@@ -260,6 +261,8 @@
       if ($("#setGoal")) $("#setGoal").value = dailyGoal;
       if (lastStats) paintStats(lastStats);
     }
+    if (typeof s.statsIncludeSerial === "boolean") statsIncludeSerial = s.statsIncludeSerial;
+    if ($("#setStatsSerial")) $("#setStatsSerial").checked = statsIncludeSerial;
     if (s.boot) {
       bootMode = s.boot;
       $$("#segBoot .seg-btn").forEach(function (b) {
