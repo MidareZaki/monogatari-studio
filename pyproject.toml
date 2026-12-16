@@ -1,0 +1,9 @@
+[tool.ruff]
+# 只检查会真实出问题的规则：语法错误 / 未定义名 / 未使用导入与变量（F、E9）。
+# 不做风格化改写（引号、百分号格式化、盲捕异常等由项目自己决定）。
+line-length = 160
+target-version = "py313"
+exclude = ["node_modules", "pack-lab", "build-pack-lab", "dist-new-lab", "data"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]

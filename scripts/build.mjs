@@ -68,7 +68,7 @@ async function main() {
   run(process.execPath, [path.join(ROOT, "scripts", "build-app.mjs")]);
   for (const d of [PACK, BUILD, DIST_NEW]) rmSync(d, { recursive: true, force: true });
   mkdirSync(PACK, { recursive: true });
-  for (const f of ["app.py", "store.py"]) {
+  for (const f of ["app.py", "store.py", "exporter.py"]) {
     copyFileSync(path.join(ROOT, f), path.join(PACK, f));
   }
   for (const d of ["web", "assets"]) {

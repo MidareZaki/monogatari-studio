@@ -36,8 +36,9 @@ D:\ai-misc\dist-lab\run-lab.bat
 
 ```
 工程-实验\
-├── app.py                  后端：http.server + pywebview 壳 + MCI 音乐 + 接口
+├── app.py                  后端：http.server + pywebview 壳 + MCI 音乐 + 接口（路由表）
 ├── store.py                数据层：路径 / 书库 / 统计 / 备份 / 文件读写
+├── exporter.py             导出：EPUB 3 生成（write_epub）
 ├── web\
 │   ├── index.html          单页（四模式 DOM + 弹层 / 抽屉）
 │   ├── app.js              日常 + 阅读 + 连载业务（由 src/app/ 14 个分片拼接生成，勿直接改）
@@ -54,7 +55,9 @@ D:\ai-misc\dist-lab\run-lab.bat
 ├── scripts\build-app.mjs   把 src/app/*.js 拼成 web/app.js
 ├── tests\                  smoke_test.py / ui.smoke.mjs / music.memory.mjs
 ├── assets\app.ico
-├── package.json            check / build:app / test:fast / test / build / build:cm6
+├── package.json            check / lint / build:app / test:fast / test / build / build:cm6
+├── eslint.config.mjs       前端 ESLint 配置（web/*.js）
+├── pyproject.toml          ruff 配置（*.py，只开 E9/F）
 ├── 接手说明.md             完整交接文档（坑表在 §8）
 └── 交接-Antigravity.md     实验版专项说明
 ```
@@ -66,14 +69,19 @@ D:\ai-misc\dist-lab\run-lab.bat
 由 `scripts/build-app.mjs` 按文件名顺序拼成同一个外层 IIFE 输出到 `web/app.js`，行为与单文件等价。
 改分片后运行 `npm run build:app`（`npm run check` / `npm test` / `npm run build` 会自动先拼接）。
 
+后端结构：`AppHandler` 类里两张路由表（`GET_ROUTES` / `POST_ROUTES`，路径 → 方法名）分发请求；
+`store.py` 只管数据读写，`exporter.py` 只管 EPUB 生成。**新增顶层 .py 模块时**，三套测试的
+`startServer` 和 `scripts/build.mjs` 的复制列表都要同步加上它（否则临时目录/打包里会缺文件）。
+
 ## 开发与验证
 
 ```bash
 cd "D:/ai-misc/工程-实验"
 
-npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py）
+npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py/exporter.py）
 npm run test:fast    # check + 后端 24 组
-npm test             # 后端 24 + 前端 113 + 音乐 27 = 164 项
+npm test             # 后端 24 + 前端 115 + 音乐 27 = 166 项
+npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6
 npm run build        # 构建 + 覆盖 dist-lab + 启动验证（--no-start 只构建）

@@ -49,6 +49,7 @@ async function startServer() {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-music-"));
   await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
   await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
+  await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
   await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
 
   const music = path.join(tmp, "music");

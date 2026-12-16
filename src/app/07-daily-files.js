@@ -24,7 +24,6 @@
   });
 
   /* 状态栏反馈 */
-  var stSave = $("#stSave");
   function saveNow(auto) {
     if (!auto) flashStatus("保存中…", "warn");
 

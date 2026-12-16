@@ -68,7 +68,7 @@
           if (u.docChanged) {
             applyWordDelta(u);
             trackTyping(u);
-            if (view === cmDaily) scheduleDraftSave();
+            if (u.view === cmDaily) scheduleDraftSave();
             paintWordCount();
             markDirty();
           }

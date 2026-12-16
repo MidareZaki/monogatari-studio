@@ -10,7 +10,6 @@
 """
 import base64
 import ctypes
-import datetime
 import functools
 import hashlib
 import json
@@ -21,12 +20,11 @@ import shutil
 import sys
 import threading
 import time
-import uuid
-import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import store
+from exporter import write_epub
 from store import (
     app_dir,
     backup_dir,
@@ -37,18 +35,14 @@ from store import (
     compute_stats,
     count_chars,
     covers_dir,
-    detect_newline,
     load_book_cached,
     load_library,
-    load_stats,
     make_backup,
     project_cover_name,
     read_text,
     save_library,
-    save_stats,
     split_chapters,
     split_title_vol,
-    split_volumes,
     stats_add,
     atomic_write,
 )
@@ -499,118 +493,6 @@ def path_allowed(path):
     return False
 
 
-def _xml_esc(s):
-    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
-
-
-def _epub_body(text):
-    ps = []
-    for line in (text or "").splitlines():
-        t = line.strip()
-        if t:
-            ps.append("<p>%s</p>" % _xml_esc(t))
-    return "\n".join(ps) or "<p>（本章为空）</p>"
-
-
-EPUB_CSS = (
-    'body { font-family: "Microsoft YaHei", "Noto Sans CJK SC", serif;'
-    " line-height: 1.85; margin: 0 6%; }\n"
-    "h1 { font-size: 1.35em; margin: 1.6em 0 1.2em; }\n"
-    "p { margin: 0 0 .85em; text-indent: 2em; }\n"
-)
-
-
-def write_epub(out_path, title, author, chapters):
-    """[(章名, 正文)] → EPUB 3（同时带 toc.ncx 兼容旧阅读器）。
-
-    纯标准库实现，不引第三方依赖；mimetype 必须是压缩包里的第一个文件且不压缩。
-    """
-    if not chapters:
-        raise ValueError("没有可导出的章节")
-    book_id = "urn:uuid:" + str(uuid.uuid4())
-    modified = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    n = len(chapters)
-
-    def ch_file(i):
-        return "ch%03d.xhtml" % i
-
-    def ch_xhtml(name, body):
-        return ('<?xml version="1.0" encoding="utf-8"?>\n'
-                "<!DOCTYPE html>\n"
-                '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN">\n'
-                '<head><meta charset="utf-8"/><title>%s</title>'
-                '<link rel="stylesheet" type="text/css" href="style.css"/></head>\n'
-                "<body><h1>%s</h1>\n%s\n</body></html>\n"
-                % (_xml_esc(name), _xml_esc(name), _epub_body(body)))
-
-    container = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                 '<container version="1.0" '
-                 'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
-                 '  <rootfiles><rootfile full-path="OEBPS/content.opf" '
-                 'media-type="application/oebps-package+xml"/></rootfiles>\n'
-                 "</container>\n")
-    manifest = "\n".join(
-        '    <item id="c%03d" href="%s" media-type="application/xhtml+xml"/>'
-        % (i, ch_file(i)) for i in range(n))
-    spine = "\n".join('    <itemref idref="c%03d"/>' % i for i in range(n))
-    opf = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
-           'unique-identifier="bookid">\n'
-           '  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
-           '    <dc:identifier id="bookid">%s</dc:identifier>\n'
-           "    <dc:title>%s</dc:title>\n"
-           "    <dc:language>zh-CN</dc:language>\n"
-           "    <dc:creator>%s</dc:creator>\n"
-           '    <meta property="dcterms:modified">%s</meta>\n'
-           "  </metadata>\n"
-           "  <manifest>\n"
-           '    <item id="nav" href="nav.xhtml" '
-           'media-type="application/xhtml+xml" properties="nav"/>\n'
-           '    <item id="ncx" href="toc.ncx" '
-           'media-type="application/x-dtbncx+xml"/>\n'
-           '    <item id="css" href="style.css" media-type="text/css"/>\n'
-           "%s\n  </manifest>\n"
-           '  <spine toc="ncx">\n%s\n  </spine>\n</package>\n'
-           % (book_id, _xml_esc(title), _xml_esc(author), modified, manifest, spine))
-    nav_items = "\n".join(
-        '      <li><a href="%s">%s</a></li>' % (ch_file(i), _xml_esc(chapters[i][0]))
-        for i in range(n))
-    nav = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           "<!DOCTYPE html>\n"
-           '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN">\n'
-           '<head><meta charset="utf-8"/><title>目录</title></head>\n'
-           '<body><nav epub:type="toc" xmlns:epub="http://www.idpf.org/2007/ops">\n'
-           "  <h1>目录</h1>\n  <ol>\n%s\n  </ol>\n</nav></body></html>\n" % nav_items)
-    nav_points = "\n".join(
-        '    <navPoint id="p%03d" playOrder="%d"><navLabel><text>%s</text></navLabel>'
-        '<content src="%s"/></navPoint>'
-        % (i, i + 1, _xml_esc(chapters[i][0]), ch_file(i)) for i in range(n))
-    ncx = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n'
-           '  <head><meta name="dtb:uid" content="%s"/></head>\n'
-           "  <docTitle><text>%s</text></docTitle>\n"
-           "  <navMap>\n%s\n  </navMap>\n</ncx>\n"
-           % (book_id, _xml_esc(title), nav_points))
-
-    d = os.path.dirname(out_path)
-    if d:
-        os.makedirs(d, exist_ok=True)
-    with zipfile.ZipFile(out_path, "w") as z:
-        z.writestr("mimetype", "application/epub+zip",
-                   compress_type=zipfile.ZIP_STORED)
-        z.writestr("META-INF/container.xml", container,
-                   compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/style.css", EPUB_CSS, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/nav.xhtml", nav, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/toc.ncx", ncx, compress_type=zipfile.ZIP_DEFLATED)
-        for i, (name, body) in enumerate(chapters):
-            z.writestr("OEBPS/" + ch_file(i), ch_xhtml(name, body),
-                       compress_type=zipfile.ZIP_DEFLATED)
-    return out_path
-
-
 BACKUP_KEEP_PER_FILE = 20      # 同一个文件只留最近 20 份
 BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
 
@@ -666,173 +548,99 @@ class AppHandler(QuietHandler):
         return data, None
 
     # ---------- 路由 ----------
+    # ---------- 路由 ----------
+    # 新增接口：在表里加一行，再写对应的 _api_xxx 方法即可（方法必须留在类内）。
+    GET_ROUTES = {
+        "/api/health": "_api_health",
+        "/api/doc": "_api_doc",
+        "/api/history": "_api_history",
+        "/api/history/content": "_api_history_content",
+        "/api/library": "_api_library",
+        "/api/library/search": "_api_library_search",
+        "/api/cover": "_api_cover",
+        "/api/openfile": "_api_openfile",
+        "/api/project/cover": "_api_project_cover",
+        "/api/book": "_api_book",
+        "/api/projects": "_api_projects",
+        "/api/project": "_api_project",
+        "/api/project/trash": "_api_project_trash",
+        "/api/settings": "_api_settings_get",
+        "/api/lore": "_api_lore_get",
+        "/api/stats": "_api_stats",
+        "/api/audio": "_api_audio",
+        "/api/music": "_api_music_get",
+        "/api/music/prefs": "_api_music_prefs_get",
+        "/api/music/state": "_api_music_state",
+    }
+
+    POST_ROUTES = {
+        "/api/save": "_api_save",
+        "/api/import": "_api_import",
+        "/api/book/progress": "_api_progress",
+        "/api/library/rename": "_api_library_rename",
+        "/api/library/delete": "_api_library_delete",
+        "/api/library/cover": "_api_library_cover",
+        "/api/library/favorite": "_api_library_favorite",
+        "/api/library/tags": "_api_library_tags",
+        "/api/library/note": "_api_library_note",
+        "/api/saveas": "_api_saveas",
+        "/api/projects": "_api_project_create",
+        "/api/project/chapter": "_api_project_chapter",
+        "/api/project/append": "_api_project_append",
+        "/api/project/rename": "_api_project_rename",
+        "/api/project/delete": "_api_project_delete",
+        "/api/project/move": "_api_project_move",
+        "/api/project/import": "_api_project_import",
+        "/api/project/cover": "_api_project_cover_set",
+        "/api/project/trash/restore": "_api_project_trash_restore",
+        "/api/project/trash/purge": "_api_project_trash_purge",
+        "/api/export": "_api_export",
+        "/api/export/epub": "_api_export_epub",
+        "/api/export/image": "_api_export_image",
+        "/api/openfolder": "_api_openfolder",
+        "/api/settings": "_api_settings_set",
+        "/api/lore": "_api_lore_set",
+        "/api/lore/export": "_api_lore_export",
+        "/api/lore/import": "_api_lore_import",
+        "/api/music/prefs": "_api_music_prefs_set",
+        "/api/music": "_api_music",
+    }
+
     def do_GET(self):
-        route = urlparse(self.path).path
-        if route == "/api/health":
-            self._json({
-                "ok": True,
-                "app": "WritingStudio",
-                "doc": MAIN_DOC,
-                "doc_exists": os.path.isfile(MAIN_DOC),
-                "time": time.strftime("%H:%M:%S"),
-            })
-            return
-        if route == "/api/doc":
-            self._api_doc()
-            return
-        if route == "/api/history":
-            self._api_history()
-            return
-        if route == "/api/history/content":
-            self._api_history_content()
-            return
-        if route == "/api/library":
-            self._api_library()
-            return
-        if route == "/api/library/search":
-            self._api_library_search()
-            return
-        if route == "/api/cover":
-            self._api_cover()
-            return
-        if route == "/api/openfile":
-            self._api_openfile()
-            return
-        if route == "/api/project/cover":
-            self._api_project_cover()
-            return
-        if route == "/api/book":
-            self._api_book()
-            return
-        if route == "/api/projects":
-            self._api_projects()
-            return
-        if route == "/api/project":
-            self._api_project()
-            return
-        if route == "/api/project/trash":
-            self._api_project_trash()
-            return
-        if route == "/api/settings":
-            self._api_settings_get()
-            return
-        if route == "/api/lore":
-            self._api_lore_get()
-            return
-        if route == "/api/stats":
-            self._json({"ok": True, "stats": compute_stats()})
-            return
-        if route == "/api/audio":
-            self._api_audio()
-            return
-        if route == "/api/music":
-            d, items = music_list()
-            self._json({"ok": True, "dir": d, "items": items,
-                        "state": music_state()})
-            return
-        if route == "/api/music/prefs":
-            self._api_music_prefs_get()
-            return
-        if route == "/api/music/state":
-            self._json({"ok": True, "state": music_state()})
+        name = self.GET_ROUTES.get(urlparse(self.path).path)
+        if name:
+            getattr(self, name)()
             return
         super().do_GET()
 
     def do_POST(self):
-        route = urlparse(self.path).path
-        if route == "/api/save":
-            self._api_save()
-            return
-        if route == "/api/import":
-            self._api_import()
-            return
-        if route == "/api/book/progress":
-            self._api_progress()
-            return
-        if route == "/api/library/rename":
-            self._api_library_rename()
-            return
-        if route == "/api/library/delete":
-            self._api_library_delete()
-            return
-        if route == "/api/library/cover":
-            self._api_library_cover()
-            return
-        if route == "/api/library/favorite":
-            self._api_library_favorite()
-            return
-        if route == "/api/library/tags":
-            self._api_library_tags()
-            return
-        if route == "/api/library/note":
-            self._api_library_note()
-            return
-        if route == "/api/saveas":
-            self._api_saveas()
-            return
-        if route == "/api/projects":
-            self._api_project_create()
-            return
-        if route == "/api/project/chapter":
-            self._api_project_chapter()
-            return
-        if route == "/api/project/append":
-            self._api_project_append()
-            return
-        if route == "/api/project/rename":
-            self._api_project_rename()
-            return
-        if route == "/api/project/delete":
-            self._api_project_delete()
-            return
-        if route == "/api/project/move":
-            self._api_project_move()
-            return
-        if route == "/api/project/import":
-            self._api_project_import()
-            return
-        if route == "/api/project/cover":
-            self._api_project_cover_set()
-            return
-        if route == "/api/project/trash/restore":
-            self._api_project_trash_restore()
-            return
-        if route == "/api/project/trash/purge":
-            self._api_project_trash_purge()
-            return
-        if route == "/api/export":
-            self._api_export()
-            return
-        if route == "/api/export/epub":
-            self._api_export_epub()
-            return
-        if route == "/api/export/image":
-            self._api_export_image()
-            return
-        if route == "/api/openfolder":
-            self._api_openfolder()
-            return
-        if route == "/api/settings":
-            self._api_settings_set()
-            return
-        if route == "/api/lore":
-            self._api_lore_set()
-            return
-        if route == "/api/lore/export":
-            self._api_lore_export()
-            return
-        if route == "/api/lore/import":
-            self._api_lore_import()
-            return
-        if route == "/api/music/prefs":
-            self._api_music_prefs_set()
-            return
-        if route == "/api/music":
-            self._api_music()
+        name = self.POST_ROUTES.get(urlparse(self.path).path)
+        if name:
+            getattr(self, name)()
             return
         self._json({"ok": False, "error": "未知接口"}, 404)
 
     # ---------- 具体接口 ----------
+    def _api_health(self):
+        self._json({
+            "ok": True,
+            "app": "WritingStudio",
+            "doc": MAIN_DOC,
+            "doc_exists": os.path.isfile(MAIN_DOC),
+            "time": time.strftime("%H:%M:%S"),
+        })
+
+    def _api_stats(self):
+        self._json({"ok": True, "stats": compute_stats()})
+
+    def _api_music_get(self):
+        d, items = music_list()
+        self._json({"ok": True, "dir": d, "items": items,
+                    "state": music_state()})
+
+    def _api_music_state(self):
+        self._json({"ok": True, "state": music_state()})
+
     def _api_openfolder(self):
         """在资源管理器里打开音乐目录（Windows 专属，失败静默）"""
         d = music_dir()

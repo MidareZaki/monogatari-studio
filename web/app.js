@@ -2012,7 +2012,6 @@
   }
 
   var diffLastRows = null;
-  var diffLastVersion = "";
 
   function renderDiffRows() {
     var body = $("#diffBody");
@@ -2079,7 +2078,6 @@
         if (!r || !r.ok) throw new Error((r && r.error) || "读取失败");
         var ed = cmDaily;
         var curText = ed ? ed.state.doc.toString() : "";
-        diffLastVersion = histSel;
         diffLastRows = computeLineDiff(r.text, curText);
         if ($("#diffTitle")) $("#diffTitle").textContent = "版本对比 · " + histSel + " → 当前";
         renderDiffRows();
@@ -2175,7 +2173,6 @@
   });
 
   /* 状态栏反馈 */
-  var stSave = $("#stSave");
   function saveNow(auto) {
     if (!auto) flashStatus("保存中…", "warn");
 
@@ -4285,7 +4282,7 @@
           if (u.docChanged) {
             applyWordDelta(u);
             trackTyping(u);
-            if (view === cmDaily) scheduleDraftSave();
+            if (u.view === cmDaily) scheduleDraftSave();
             paintWordCount();
             markDirty();
           }

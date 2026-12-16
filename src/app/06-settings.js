@@ -235,7 +235,6 @@
   }
 
   var diffLastRows = null;
-  var diffLastVersion = "";
 
   function renderDiffRows() {
     var body = $("#diffBody");
@@ -302,7 +301,6 @@
         if (!r || !r.ok) throw new Error((r && r.error) || "读取失败");
         var ed = cmDaily;
         var curText = ed ? ed.state.doc.toString() : "";
-        diffLastVersion = histSel;
         diffLastRows = computeLineDiff(r.text, curText);
         if ($("#diffTitle")) $("#diffTitle").textContent = "版本对比 · " + histSel + " → 当前";
         renderDiffRows();

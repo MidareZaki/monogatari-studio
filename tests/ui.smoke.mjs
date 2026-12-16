@@ -40,6 +40,7 @@ async function startServer() {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-ui-"));
   await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
   await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
+  await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
   await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
 
   const dirs = {
@@ -143,6 +144,21 @@ async function main() {
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");
+
+    /* 日常输入：updateListener 不应抛错，状态栏应变成「未保存」、字数实时刷新
+       （回归：`if (view === cmDaily)` 少写了 u.，打字时 ReferenceError 让后续 markDirty 不执行） */
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+End");
+    const leftBefore = (await page.locator("#stLeft").textContent()).trim();
+    await page.keyboard.insertText("工坊");
+    await page.waitForTimeout(400);
+    ok("日常输入后状态栏变为未保存", (await page.locator("#stSave").textContent()).trim() === "未保存",
+      await page.locator("#stSave").textContent());
+    ok("日常输入后字数实时刷新", (await page.locator("#stLeft").textContent()).trim() !== leftBefore,
+      leftBefore + " → " + (await page.locator("#stLeft").textContent()).trim());
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(300);
 
     /* 查找：计数 + 逐处跳转 + 全部替换（曾经的 bug：上一处/下一处只重算数字不跳） */
     await page.locator("#dailyEditor .cm-content").click();

@@ -54,6 +54,7 @@ class SmokeTest(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="ws-smoke-")
         shutil.copy(os.path.join(ROOT, "app.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
 
         cls.dir_data = os.path.join(cls.tmp, "data")
