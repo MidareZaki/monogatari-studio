@@ -439,7 +439,9 @@
       var k = trackKey(x);
       if (activePlaylist === "fav" && !favorites[k]) return;
       if (plSet && !plSet[k]) return;
-      if (!kw || String(x.name || "").toLowerCase().indexOf(kw) >= 0) shown.push(i);
+      if (!kw || (window.wsNameMatch
+        ? window.wsNameMatch(String(x.name || "") + " " + String(x.artist || ""), kw)
+        : String(x.name || "").toLowerCase().indexOf(kw) >= 0)) shown.push(i);
     });
     $("#mpCount").textContent = (kw || activePlaylist !== "all") ? (shown.length + "/" + tracks.length) : tracks.length;
     $("#mpList").innerHTML = shown.length

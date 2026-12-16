@@ -206,3 +206,50 @@
       });
   });
 
+  /* ---------- 批量框选：批量模式下在书库空白处拖出矩形，碰到的书卡加入已选 ---------- */
+  (function initMarquee() {
+    var gridEl = $("#thumbgrid");
+    if (!gridEl) return;
+    var drag = null;
+    function start(e) {
+      if (!batchMode || e.button !== 0) return;
+      if (e.target.closest(".bookcard, button, input, a")) return;
+      drag = { sx: e.clientX, sy: e.clientY, moved: false, box: null, base: new Set(batchSel) };
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+    }
+    function move(e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      drag.moved = true;
+      if (!drag.box) {
+        drag.box = document.createElement("div");
+        drag.box.className = "marquee-box";
+        document.body.appendChild(drag.box);
+      }
+      var x1 = Math.min(drag.sx, e.clientX), y1 = Math.min(drag.sy, e.clientY);
+      var x2 = Math.max(drag.sx, e.clientX), y2 = Math.max(drag.sy, e.clientY);
+      drag.box.style.left = x1 + "px";
+      drag.box.style.top = y1 + "px";
+      drag.box.style.width = (x2 - x1) + "px";
+      drag.box.style.height = (y2 - y1) + "px";
+      batchSel.clear();
+      drag.base.forEach(function (id) { batchSel.add(id); });
+      $$("#thumbgrid .bookcard").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1) {
+          batchSel.add(String(el.dataset.id));
+        }
+      });
+      batchUpdate();
+      e.preventDefault();
+    }
+    function up() {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (drag && drag.box && drag.box.parentNode) drag.box.parentNode.removeChild(drag.box);
+      drag = null;
+    }
+    gridEl.addEventListener("mousedown", start);
+  })();

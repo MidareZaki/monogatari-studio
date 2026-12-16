@@ -146,7 +146,12 @@ async function main() {
     console.log("日常模式");
     await page.goto(server.base + "/index.html", { waitUntil: "load" });
     await page.waitForSelector("#shell", { timeout: 10000 });
+    await page.waitForFunction(() => {
+      const v = document.querySelector("#bootVeil");
+      return !v || v.hidden;
+    }, null, { timeout: 6000 });
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
+    ok("启动遮罩已淡出", await page.locator("#bootVeil").isHidden());
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");
 
@@ -161,6 +166,10 @@ async function main() {
       await page.locator("#stSave").textContent());
     ok("日常输入后字数实时刷新", (await page.locator("#stLeft").textContent()).trim() !== leftBefore,
       leftBefore + " → " + (await page.locator("#stLeft").textContent()).trim());
+    ok("有未保存改动时出现底部保存条", await page.locator("#saveBar").isVisible());
+    await page.locator("#saveBarLater").click();
+    await page.waitForTimeout(260);
+    ok("保存条可「先不管」收起", await page.locator("#saveBar").isHidden());
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Backspace");
     await page.waitForTimeout(300);
@@ -755,6 +764,13 @@ async function main() {
       return er.width + er.height > 0 && er.left >= cr.left - 40 && er.top >= cr.top - 40;
     });
     ok("星图关系连线正确渲染在画布内", edgeInView);
+    await page.fill("#loreSearch", "ldws");
+    await page.waitForTimeout(260);
+    ok("设定搜索支持拼音首字母",
+      (await page.locator("#loreGraphNodes .lg-node").count()) === 1 &&
+      ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("鲁迪乌斯"));
+    await page.fill("#loreSearch", "");
+    await page.waitForTimeout(260);
     await page.locator('#loreEditorForm [data-focus-field="hiddenNotes"]').click();
     await page.waitForTimeout(150);
     ok("设定专注编辑弹窗打开", await page.locator("#loreFocusModal").isVisible());
@@ -831,6 +847,25 @@ async function main() {
       const j = await r.json();
       return !!(j && j.ok && j.lore && j.lore.v === 2 && Array.isArray(j.lore.works) && j.lore.works.length >= 2);
     }));
+
+    /* ---- 5e. 拖放导入：.txt 拖进窗口 → 新标签打开 ---- */
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["拖放导入的正文内容"], "拖放测试.txt", { type: "text/plain" }));
+      window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(300);
+    ok("拖入文件显示全屏提示", await page.evaluate(() => document.querySelector("#dropHint").classList.contains("show")));
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["拖放导入的正文内容"], "拖放测试.txt", { type: "text/plain" }));
+      window.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(800);
+    ok("拖放文件导入为新标签", await page.evaluate(() =>
+      document.body.dataset.mode === "daily" &&
+      Array.from(document.querySelectorAll("#view-daily .tab")).some(t => t.textContent.includes("拖放测试"))));
+    ok("拖放内容已载入编辑器", ((await page.locator("#dailyEditor .cm-content").textContent()) || "").includes("拖放导入的正文内容"));
 
     // 侧栏收起动画（不报错即可）
     await page.locator("#railfold").click();

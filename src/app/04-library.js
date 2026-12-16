@@ -172,7 +172,9 @@
   function renderLibrary(filter) {
     var kw = (filter || "").trim();
     var list = books.filter(function (b) {
-      return !kw || b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
+      if (!kw) return true;
+      if (window.wsNameMatch) return window.wsNameMatch((b.title || "") + " " + (b.sub || ""), kw);
+      return b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
     });
     list = sortBooks(list);
     var hasTag = function (b, t) { return (b.tags || []).indexOf(t) >= 0; };

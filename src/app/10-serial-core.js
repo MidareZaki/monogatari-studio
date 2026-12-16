@@ -233,7 +233,9 @@
     if (!serialGrid) return;
     var kw = (filter || "").trim();
     var list = projects.filter(function (p) {
-      return !kw || p.title.indexOf(kw) >= 0 || p.sub.indexOf(kw) >= 0;
+      if (!kw) return true;
+      if (window.wsNameMatch) return window.wsNameMatch((p.title || "") + " " + (p.sub || ""), kw);
+      return p.title.indexOf(kw) >= 0 || p.sub.indexOf(kw) >= 0;
     });
     serialGrid.innerHTML = list.length
       ? list.map(projectCardHTML).join("")

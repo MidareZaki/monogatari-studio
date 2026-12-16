@@ -2,11 +2,33 @@
   /* 全局 Esc：先关查找栏，再关弹层与抽屉 */
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
+    /* 叠层栈：只关最上层（z-index 最高；同层取 DOM 靠后的那个） */
+    if (window.menuIsOpen && menuIsOpen()) return;   /* 菜单由 util.js 自己处理 */
     var handled = false;
-    ["#helpModal", "#textPrompt", "#projectDialog", "#importModal", "#trashModal", "#diffModal", "#typoModal", "#readTypoPop", "#loreFocusModal"].forEach(function (sel) {
-      var el = $(sel);
-      if (el && !el.hidden) { el.hidden = true; handled = true; }
-    });
+    var layers = $$(".modal:not([hidden]), .sidedrawer:not([hidden]), #readerDrawer:not([hidden]), #readTypoPop:not([hidden])");
+    if (layers.length) {
+      var top = layers[0], topZ = -1;
+      layers.forEach(function (el) {
+        var z = parseInt(getComputedStyle(el).zIndex, 10);
+        if (!isFinite(z)) z = 0;
+        if (z >= topZ) { topZ = z; top = el; }
+      });
+      if (top.id === "onboardModal") {
+        if (typeof finishOnboarding === "function") finishOnboarding("", "");
+      } else if (top.id === "confirmPrompt") {
+        var cfCancel = $("#cfCancel"); if (cfCancel) cfCancel.click(); else top.hidden = true;
+      } else if (top.id === "textPrompt") {
+        var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
+      } else if (top.id === "readerDrawer") {
+        if (typeof closeDrawer === "function") closeDrawer(); else top.hidden = true;
+      } else if (top.classList.contains("sidedrawer")) {
+        closeSideDrawer();
+      } else {
+        top.hidden = true;
+      }
+      e.preventDefault();
+      return;
+    }
     if (findbar && !findbar.hidden) {
       closeFind();
       handled = true;
@@ -15,8 +37,6 @@
       closeSettings();
       handled = true;
     }
-    var hd = $("#historyDrawer");
-    if (hd && !hd.hidden) { closeSideDrawer(); handled = true; }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;

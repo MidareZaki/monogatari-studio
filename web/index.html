@@ -14,8 +14,15 @@
 <link rel="stylesheet" href="css/08-editor.css">
 <link rel="stylesheet" href="css/09-lore.css">
 <link rel="stylesheet" href="css/10-settings.css">
+<link rel="stylesheet" href="css/11-polish.css">
 </head>
 <body class="dark notebook-lines" data-mode="daily">
+<div id="bootVeil" aria-hidden="true">
+  <div class="boot-in">
+    <div class="boot-dots"><i></i><i></i><i></i></div>
+    <div class="boot-tip">物语工坊</div>
+  </div>
+</div>
 
 <!-- 内联图标 sprite（Lucide 风格，stroke 1.6 —— 与 MangaNest 的图标语言一致） -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1052,7 +1059,15 @@
   </div>
 </div>
 
+<div class="savebar" id="saveBar" hidden>
+  <span class="sb-text">有改动尚未保存</span>
+  <button class="btn accent" id="saveBarNow">现在保存</button>
+  <button class="btn ghost" id="saveBarLater">先不管</button>
+</div>
+<div id="dropHint">松手导入文稿</div>
+
 <script src="vendor/cm6.js"></script>
+<script src="vendor/pinyin.js"></script>
 <script src="api.js"></script>
 <script src="anim.js"></script>
 <script src="util.js"></script>

@@ -227,6 +227,54 @@
       });
   });
 
+  /* ---------- 批量框选：批量模式下在书库空白处拖出矩形，碰到的书卡加入已选 ---------- */
+  (function initMarquee() {
+    var gridEl = $("#thumbgrid");
+    if (!gridEl) return;
+    var drag = null;
+    function start(e) {
+      if (!batchMode || e.button !== 0) return;
+      if (e.target.closest(".bookcard, button, input, a")) return;
+      drag = { sx: e.clientX, sy: e.clientY, moved: false, box: null, base: new Set(batchSel) };
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+    }
+    function move(e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      drag.moved = true;
+      if (!drag.box) {
+        drag.box = document.createElement("div");
+        drag.box.className = "marquee-box";
+        document.body.appendChild(drag.box);
+      }
+      var x1 = Math.min(drag.sx, e.clientX), y1 = Math.min(drag.sy, e.clientY);
+      var x2 = Math.max(drag.sx, e.clientX), y2 = Math.max(drag.sy, e.clientY);
+      drag.box.style.left = x1 + "px";
+      drag.box.style.top = y1 + "px";
+      drag.box.style.width = (x2 - x1) + "px";
+      drag.box.style.height = (y2 - y1) + "px";
+      batchSel.clear();
+      drag.base.forEach(function (id) { batchSel.add(id); });
+      $$("#thumbgrid .bookcard").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1) {
+          batchSel.add(String(el.dataset.id));
+        }
+      });
+      batchUpdate();
+      e.preventDefault();
+    }
+    function up() {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (drag && drag.box && drag.box.parentNode) drag.box.parentNode.removeChild(drag.box);
+      drag = null;
+    }
+    gridEl.addEventListener("mousedown", start);
+  })();
+
 /* ===== src/app/02-reader.js ===== */
   /* ---------------------------------------------------------- 阅读器：章节 / 抽屉 / 底色
      版式照主流网文阅读器：单章一页 + 底部翻章 + 覆盖式目录抽屉 + 三档底色。 */
@@ -588,11 +636,33 @@
   /* 全局 Esc：先关查找栏，再关弹层与抽屉 */
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
+    /* 叠层栈：只关最上层（z-index 最高；同层取 DOM 靠后的那个） */
+    if (window.menuIsOpen && menuIsOpen()) return;   /* 菜单由 util.js 自己处理 */
     var handled = false;
-    ["#helpModal", "#textPrompt", "#projectDialog", "#importModal", "#trashModal", "#diffModal", "#typoModal", "#readTypoPop", "#loreFocusModal"].forEach(function (sel) {
-      var el = $(sel);
-      if (el && !el.hidden) { el.hidden = true; handled = true; }
-    });
+    var layers = $$(".modal:not([hidden]), .sidedrawer:not([hidden]), #readerDrawer:not([hidden]), #readTypoPop:not([hidden])");
+    if (layers.length) {
+      var top = layers[0], topZ = -1;
+      layers.forEach(function (el) {
+        var z = parseInt(getComputedStyle(el).zIndex, 10);
+        if (!isFinite(z)) z = 0;
+        if (z >= topZ) { topZ = z; top = el; }
+      });
+      if (top.id === "onboardModal") {
+        if (typeof finishOnboarding === "function") finishOnboarding("", "");
+      } else if (top.id === "confirmPrompt") {
+        var cfCancel = $("#cfCancel"); if (cfCancel) cfCancel.click(); else top.hidden = true;
+      } else if (top.id === "textPrompt") {
+        var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
+      } else if (top.id === "readerDrawer") {
+        if (typeof closeDrawer === "function") closeDrawer(); else top.hidden = true;
+      } else if (top.classList.contains("sidedrawer")) {
+        closeSideDrawer();
+      } else {
+        top.hidden = true;
+      }
+      e.preventDefault();
+      return;
+    }
     if (findbar && !findbar.hidden) {
       closeFind();
       handled = true;
@@ -601,8 +671,6 @@
       closeSettings();
       handled = true;
     }
-    var hd = $("#historyDrawer");
-    if (hd && !hd.hidden) { closeSideDrawer(); handled = true; }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;
@@ -821,7 +889,9 @@
   function renderLibrary(filter) {
     var kw = (filter || "").trim();
     var list = books.filter(function (b) {
-      return !kw || b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
+      if (!kw) return true;
+      if (window.wsNameMatch) return window.wsNameMatch((b.title || "") + " " + (b.sub || ""), kw);
+      return b.title.indexOf(kw) >= 0 || b.sub.indexOf(kw) >= 0;
     });
     list = sortBooks(list);
     var hasTag = function (b, t) { return (b.tags || []).indexOf(t) >= 0; };
@@ -3531,7 +3601,9 @@
     if (!serialGrid) return;
     var kw = (filter || "").trim();
     var list = projects.filter(function (p) {
-      return !kw || p.title.indexOf(kw) >= 0 || p.sub.indexOf(kw) >= 0;
+      if (!kw) return true;
+      if (window.wsNameMatch) return window.wsNameMatch((p.title || "") + " " + (p.sub || ""), kw);
+      return p.title.indexOf(kw) >= 0 || p.sub.indexOf(kw) >= 0;
     });
     serialGrid.innerHTML = list.length
       ? list.map(projectCardHTML).join("")
@@ -4686,10 +4758,32 @@
   var autosaveTimer = 0;
   var dirty = false;
 
+  var saveBarTimer = 0;
+  function showSaveBar() {
+    var bar = $("#saveBar");
+    if (!bar || !bar.hidden) return;
+    clearTimeout(saveBarTimer);
+    bar.classList.remove("out");
+    bar.hidden = false;
+  }
+  function hideSaveBar() {
+    var bar = $("#saveBar");
+    if (!bar || bar.hidden) return;
+    if (window.ANIM && ANIM.reduced && ANIM.reduced()) { bar.hidden = true; return; }
+    bar.classList.add("out");
+    clearTimeout(saveBarTimer);
+    saveBarTimer = setTimeout(function () { bar.hidden = true; bar.classList.remove("out"); }, 180);
+  }
   function setSaveState(text) {
     var sv = $("#stSave");
     if (sv) sv.textContent = text;
+    if (text === "未保存") showSaveBar();
+    else if (String(text || "").indexOf("已保存") === 0) hideSaveBar();
   }
+  if ($("#saveBarNow")) $("#saveBarNow").addEventListener("click", function () {
+    if (typeof saveNow === "function") saveNow(false);
+  });
+  if ($("#saveBarLater")) $("#saveBarLater").addEventListener("click", function () { hideSaveBar(); });
 
   function markDirty() {
     dirty = true;
@@ -5238,4 +5332,83 @@
     });
   })();
 
+  /* ---------- 启动遮罩：初始化完成信号后 350ms 淡出 ---------- */
+  (function bootVeil() {
+    var veil = document.getElementById("bootVeil");
+    if (!veil) return;
+    var started = Date.now();
+    function leave() {
+      if (veil.dataset.phase === "out") return;
+      veil.dataset.phase = "out";
+      if (window.ANIM && ANIM.reduced && ANIM.reduced()) { veil.hidden = true; return; }
+      setTimeout(function () { veil.hidden = true; }, 380);
+    }
+    function reveal() {
+      setTimeout(leave, Math.max(0, 220 - (Date.now() - started)));
+    }
+    if (document.readyState === "complete") reveal();
+    else window.addEventListener("load", reveal, { once: true });
+    setTimeout(leave, 2500);   /* 兜底：最多挡 2.5 秒 */
+  })();
+
+  /* ---------- 拖放导入：把 .txt / .md 拖进窗口 → 日常模式新标签打开 ---------- */
+  (function initDropImport() {
+    var hint = $("#dropHint");
+    var depth = 0;
+    function hasFiles(e) {
+      if (!e.dataTransfer) return false;
+      var types = e.dataTransfer.types || [];
+      for (var i = 0; i < types.length; i++) if (types[i] === "Files") return true;
+      if (e.dataTransfer.files && e.dataTransfer.files.length) return true;
+      var items = e.dataTransfer.items || [];
+      for (var j = 0; j < items.length; j++) if (items[j] && items[j].kind === "file") return true;
+      return false;
+    }
+    function show(on) {
+      if (!hint) return;
+      hint.classList.toggle("show", !!on);
+    }
+    window.addEventListener("dragenter", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth += 1;
+      show(true);
+    });
+    window.addEventListener("dragover", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+    window.addEventListener("dragleave", function (e) {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) show(false);
+    });
+    window.addEventListener("drop", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      show(false);
+      var files = e.dataTransfer && e.dataTransfer.files
+        ? Array.prototype.slice.call(e.dataTransfer.files) : [];
+      var accepted = 0;
+      files.slice(0, 8).forEach(function (file) {
+        var lname = String(file.name || "").toLowerCase();
+        var okExt = (lname.length > 4 && lname.slice(-4) === ".txt")
+          || (lname.length > 3 && lname.slice(-3) === ".md")
+          || (lname.length > 9 && lname.slice(-9) === ".markdown");
+        if (!okExt) return;
+        accepted += 1;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var text = String(reader.result || "");
+          if (typeof setMode === "function" && document.body.dataset.mode !== "daily") setMode("daily");
+          if (typeof addTab === "function") addTab(file.name || "导入的文件.txt", text);
+          flashStatus("已导入 " + (file.name || "文件") + " 为新标签", "ok");
+        };
+        reader.readAsText(file, "utf-8");
+      });
+      if (!accepted) flashStatus("只支持拖入 .txt / .md 文稿", "warn");
+    });
+  })();
 })();

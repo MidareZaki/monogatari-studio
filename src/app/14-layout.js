@@ -236,4 +236,83 @@
     });
   })();
 
+  /* ---------- 启动遮罩：初始化完成信号后 350ms 淡出 ---------- */
+  (function bootVeil() {
+    var veil = document.getElementById("bootVeil");
+    if (!veil) return;
+    var started = Date.now();
+    function leave() {
+      if (veil.dataset.phase === "out") return;
+      veil.dataset.phase = "out";
+      if (window.ANIM && ANIM.reduced && ANIM.reduced()) { veil.hidden = true; return; }
+      setTimeout(function () { veil.hidden = true; }, 380);
+    }
+    function reveal() {
+      setTimeout(leave, Math.max(0, 220 - (Date.now() - started)));
+    }
+    if (document.readyState === "complete") reveal();
+    else window.addEventListener("load", reveal, { once: true });
+    setTimeout(leave, 2500);   /* 兜底：最多挡 2.5 秒 */
+  })();
+
+  /* ---------- 拖放导入：把 .txt / .md 拖进窗口 → 日常模式新标签打开 ---------- */
+  (function initDropImport() {
+    var hint = $("#dropHint");
+    var depth = 0;
+    function hasFiles(e) {
+      if (!e.dataTransfer) return false;
+      var types = e.dataTransfer.types || [];
+      for (var i = 0; i < types.length; i++) if (types[i] === "Files") return true;
+      if (e.dataTransfer.files && e.dataTransfer.files.length) return true;
+      var items = e.dataTransfer.items || [];
+      for (var j = 0; j < items.length; j++) if (items[j] && items[j].kind === "file") return true;
+      return false;
+    }
+    function show(on) {
+      if (!hint) return;
+      hint.classList.toggle("show", !!on);
+    }
+    window.addEventListener("dragenter", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth += 1;
+      show(true);
+    });
+    window.addEventListener("dragover", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+    window.addEventListener("dragleave", function (e) {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) show(false);
+    });
+    window.addEventListener("drop", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      show(false);
+      var files = e.dataTransfer && e.dataTransfer.files
+        ? Array.prototype.slice.call(e.dataTransfer.files) : [];
+      var accepted = 0;
+      files.slice(0, 8).forEach(function (file) {
+        var lname = String(file.name || "").toLowerCase();
+        var okExt = (lname.length > 4 && lname.slice(-4) === ".txt")
+          || (lname.length > 3 && lname.slice(-3) === ".md")
+          || (lname.length > 9 && lname.slice(-9) === ".markdown");
+        if (!okExt) return;
+        accepted += 1;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var text = String(reader.result || "");
+          if (typeof setMode === "function" && document.body.dataset.mode !== "daily") setMode("daily");
+          if (typeof addTab === "function") addTab(file.name || "导入的文件.txt", text);
+          flashStatus("已导入 " + (file.name || "文件") + " 为新标签", "ok");
+        };
+        reader.readAsText(file, "utf-8");
+      });
+      if (!accepted) flashStatus("只支持拖入 .txt / .md 文稿", "warn");
+    });
+  })();
 })();

@@ -232,4 +232,18 @@
       document.querySelector("#tpCancel").addEventListener("click", onCancel);
     });
   };
+
+  /* 拼音 / 直搜通用匹配：直搜命中，或交给 pinyin.js 的 PY.hit（全拼 / 首字母 / 多音字） */
+  window.wsNameMatch = function (text, query) {
+    var hay = String(text == null ? "" : text);
+    var kw = String(query == null ? "" : query).trim().toLowerCase();
+    if (!kw) return true;
+    if (hay.toLowerCase().indexOf(kw) >= 0) return true;
+    try {
+      if (window.PY && typeof window.PY.ofText === "function" && typeof window.PY.hit === "function") {
+        return window.PY.hit({ title: hay }, kw);
+      }
+    } catch (e) { /* 忽略拼音表异常，退回直搜 */ }
+    return false;
+  };
 })();

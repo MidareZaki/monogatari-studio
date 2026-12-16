@@ -172,7 +172,7 @@
       var v = item[k];
       return Array.isArray(v) ? v.join(" ") : String(v || "");
     }).join(" ").toLowerCase();
-    return hay.indexOf(kw) >= 0;
+    return (window.wsNameMatch ? window.wsNameMatch(hay, kw) : hay.indexOf(kw) >= 0);
   }
 
   function filteredItems() {

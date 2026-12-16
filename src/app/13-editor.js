@@ -117,10 +117,32 @@
   var autosaveTimer = 0;
   var dirty = false;
 
+  var saveBarTimer = 0;
+  function showSaveBar() {
+    var bar = $("#saveBar");
+    if (!bar || !bar.hidden) return;
+    clearTimeout(saveBarTimer);
+    bar.classList.remove("out");
+    bar.hidden = false;
+  }
+  function hideSaveBar() {
+    var bar = $("#saveBar");
+    if (!bar || bar.hidden) return;
+    if (window.ANIM && ANIM.reduced && ANIM.reduced()) { bar.hidden = true; return; }
+    bar.classList.add("out");
+    clearTimeout(saveBarTimer);
+    saveBarTimer = setTimeout(function () { bar.hidden = true; bar.classList.remove("out"); }, 180);
+  }
   function setSaveState(text) {
     var sv = $("#stSave");
     if (sv) sv.textContent = text;
+    if (text === "未保存") showSaveBar();
+    else if (String(text || "").indexOf("已保存") === 0) hideSaveBar();
   }
+  if ($("#saveBarNow")) $("#saveBarNow").addEventListener("click", function () {
+    if (typeof saveNow === "function") saveNow(false);
+  });
+  if ($("#saveBarLater")) $("#saveBarLater").addEventListener("click", function () { hideSaveBar(); });
 
   function markDirty() {
     dirty = true;
