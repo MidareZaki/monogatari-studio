@@ -647,3 +647,126 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
         except Exception:
             pass
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 整库备份 / 恢复（data 目录核心用户数据 → zip）
+# --------------------------------------------------------------------------- #
+BACKUP_SKIP_DIRS = {"webview", "exports", "backups"}
+BACKUP_SKIP_FILES = {"startup.log", "window.json"}
+BACKUP_ALLOWED_FILES = {"settings.json", "library.json", "lore.json", "stats.json", "music_prefs.json"}
+BACKUP_ALLOWED_DIRS = {"covers", "workspace", "projects", "music"}
+
+
+def data_backup(dest_dir):
+    """把 data 下核心用户数据打成 zip（不含缓存 / 历史备份 / 导出）。"""
+    import zipfile
+    base = os.path.join(app_dir(), "data")
+    os.makedirs(dest_dir, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out = os.path.join(dest_dir, "物语工坊-数据备份-" + stamp + ".zip")
+    n = 2
+    while os.path.exists(out):
+        out = os.path.join(dest_dir, "物语工坊-数据备份-%s_%d.zip" % (stamp, n))
+        n += 1
+    count = 0
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        if os.path.isdir(base):
+            for root, dirs, fnames in os.walk(base):
+                dirs[:] = sorted(d for d in dirs if d not in BACKUP_SKIP_DIRS)
+                for fn in fnames:
+                    rel_root = os.path.relpath(root, base)
+                    if rel_root == "." and fn in BACKUP_SKIP_FILES:
+                        continue
+                    fp = os.path.join(root, fn)
+                    if not os.path.isfile(fp):
+                        continue
+                    arc = os.path.relpath(fp, base).replace(os.sep, "/")
+                    zf.write(fp, arc)
+                    count += 1
+    return out, count, os.path.getsize(out)
+
+
+def data_restore(zip_path, safety_dir):
+    """从备份 zip 恢复 data 核心数据；恢复前自动备份当前数据。"""
+    import shutil
+    import tempfile
+    import zipfile
+    zip_path = (zip_path or "").strip()
+    if not zip_path or not os.path.isfile(zip_path):
+        return False, "找不到备份文件"
+    if not zip_path.lower().endswith(".zip"):
+        return False, "备份文件必须是 .zip"
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            infos = zf.infolist()
+            if len(infos) > 20000:
+                return False, "备份文件条目太多"
+            plan = []
+            total = 0
+            for inf in infos:
+                if inf.is_dir():
+                    continue
+                name = inf.filename.replace("\\", "/")
+                if name.startswith("data/"):
+                    name = name[5:]
+                if not name:
+                    continue
+                parts = name.split("/")
+                if name.startswith("/") or ":" in parts[0] or any(p in ("..", "") for p in parts):
+                    return False, "备份文件包含不安全路径"
+                if len(parts) == 1:
+                    if parts[0] not in BACKUP_ALLOWED_FILES:
+                        continue
+                elif parts[0] not in BACKUP_ALLOWED_DIRS:
+                    continue
+                total += int(inf.file_size or 0)
+                if total > 512 * 1024 * 1024:
+                    return False, "备份文件过大（超过 512 MB）"
+                plan.append((inf, "/".join(parts)))
+            if not plan:
+                return False, "备份文件里没有可恢复的数据"
+            base = os.path.join(app_dir(), "data")
+            os.makedirs(base, exist_ok=True)
+            tmp = tempfile.mkdtemp(prefix="ws-restore-")
+            try:
+                root_abs = os.path.abspath(tmp) + os.sep
+                for inf, rel in plan:
+                    dest = os.path.abspath(os.path.join(tmp, rel.replace("/", os.sep)))
+                    if not dest.startswith(root_abs):
+                        return False, "备份文件包含不安全路径"
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    with zf.open(inf) as src, open(dest, "wb") as dst:
+                        while True:
+                            buf = src.read(1024 * 256)
+                            if not buf:
+                                break
+                            dst.write(buf)
+                safety = ""
+                try:
+                    safety, _, _ = data_backup(safety_dir)
+                except Exception:
+                    safety = ""
+                restored = []
+                for fn in BACKUP_ALLOWED_FILES:
+                    src = os.path.join(tmp, fn)
+                    if os.path.isfile(src):
+                        shutil.copy2(src, os.path.join(base, fn))
+                        restored.append(fn)
+                for dn in BACKUP_ALLOWED_DIRS:
+                    src = os.path.join(tmp, dn)
+                    if os.path.isdir(src):
+                        dst = os.path.join(base, dn)
+                        if os.path.isdir(dst):
+                            shutil.rmtree(dst)
+                        elif os.path.exists(dst):
+                            os.remove(dst)
+                        shutil.copytree(src, dst)
+                        restored.append(dn + "/")
+                return True, {"restored": restored, "safety_backup": safety, "source": os.path.basename(zip_path)}
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    except zipfile.BadZipFile:
+        return False, "不是有效的 zip 备份文件"
+    except Exception as exc:
+        return False, "恢复失败：%s" % exc

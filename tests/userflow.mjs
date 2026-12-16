@@ -102,8 +102,32 @@ async function main() {
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
     await page.waitForTimeout(250);
     await shot(page, "06-settings-write");
-    await page.locator("#settingsClose").click();
-    await page.waitForTimeout(350);
+    await page.locator('#setNav .set-nav-item[data-sec="data"]').click();
+    await page.waitForTimeout(250);
+    await page.locator("#btnBackupAll").click();
+    const backupReady = await waitFor(() => page.locator("#backupInfo").textContent().then((t) => (t || "").includes("已备份")), 5000);
+    const backupInfo = ((await page.locator("#backupInfo").textContent()) || "").trim();
+    ok("设置页可一键整库备份", backupReady && backupInfo.includes(".zip"), backupInfo);
+    await shot(page, "19-settings-backup");
+    const bm = backupInfo.match(/：(.+\.zip)\s*$/);
+    let restoredReload = false;
+    if (bm) {
+      await page.locator("#btnRestoreAll").click();
+      await page.waitForSelector("#textPrompt", { state: "visible", timeout: 3000 });
+      await page.locator("#tpInput").fill(bm[1]);
+      await page.locator("#tpOk").click();
+      await page.waitForSelector("#confirmPrompt", { state: "visible", timeout: 3000 });
+      await page.locator("#cfOk").click();
+      await page.waitForTimeout(1700);
+      await page.waitForSelector("#shell", { timeout: 6000 });
+      await page.waitForTimeout(600);
+      ok("从备份恢复后页面自动重载", await page.locator("#shell").isVisible());
+      restoredReload = true;
+    }
+    if (!restoredReload) {
+      await page.locator("#settingsClose").click();
+      await page.waitForTimeout(350);
+    }
 
     console.log("4. 书库导入 → 阅读器 → 翻页 / 目录 / 排版");
     await page.locator('.modeitem[data-mode="read"]').click();
@@ -194,6 +218,36 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
 
+    console.log("5b. 设定回收站 / 里程碑快照");
+    const binCount0 = await page.locator("#loreGraphNodes .lg-node").count();
+    const rc3 = await planetCenter(nR.locator(".lg-planet"));
+    await page.mouse.click(rc3.x, rc3.y);
+    await page.waitForTimeout(350);
+    await page.locator("#btnLoreDel").click();
+    await page.waitForSelector("#confirmPrompt", { state: "visible", timeout: 3000 });
+    await page.locator("#cfOk").click();
+    await page.waitForTimeout(550);
+    ok("删除角色先移到回收站", (await page.locator("#loreGraphNodes .lg-node").count()) === binCount0 - 1);
+    await page.locator("#btnLoreTrash").click();
+    await page.waitForSelector("#loreTrashModal", { state: "visible", timeout: 3000 });
+    ok("回收站列出已删角色", (await page.locator("#loreTrashList .lore-bin-item").count()) >= 1);
+    await shot(page, "19-lore-trash");
+    await page.locator('#loreTrashList [data-bin-act="restore"]').first().click();
+    await page.waitForTimeout(450);
+    await page.locator("#loreTrashClose").click();
+    await page.waitForTimeout(300);
+    ok("回收站恢复角色回到星图", (await page.locator("#loreGraphNodes .lg-node").count()) === binCount0);
+    await page.locator("#btnLoreSnap").click();
+    await page.waitForSelector("#loreSnapModal", { state: "visible", timeout: 3000 });
+    await page.locator("#loreSnapName").fill("视觉检查快照");
+    await page.locator("#loreSnapSave").click();
+    await page.waitForTimeout(550);
+    const snapText = ((await page.locator("#loreSnapList").textContent()) || "");
+    ok("里程碑快照保存成功", snapText.includes("视觉检查快照"));
+    await shot(page, "20-lore-snapshots");
+    await page.locator("#loreSnapClose").click();
+    await page.waitForTimeout(300);
+
     console.log("6. 连载：新建绑定设定 / 写作 / 仪表统计 / 导出菜单");
     await page.locator('.modeitem[data-mode="serial"]').click();
     await page.waitForTimeout(500);
@@ -228,10 +282,30 @@ async function main() {
     await page.locator("#btnExportChapter").click();
     await page.waitForSelector("#menu", { state: "visible", timeout: 3000 });
     ok("连载导出菜单打开", await page.locator("#menu").isVisible());
+    const exportMenuText = ((await page.locator("#menu").textContent()) || "");
+    ok("导出菜单包含 Markdown 选项", exportMenuText.includes("导出整本（Markdown）") && exportMenuText.includes("导出当前章（Markdown）"), exportMenuText.slice(0, 160));
     await page.waitForTimeout(260);
     await shot(page, "16-serial-export-menu");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
+
+    console.log("6b. 批量导入 TXT 拆章");
+    await page.locator("#btnSerialBack").click();
+    await page.waitForTimeout(600);
+    ok("返回连载项目库", await page.locator("#serialLibrary").isVisible());
+    const importTxt = path.join(server.tmp, "导入拆章测试.txt");
+    await writeFile(importTxt, "第一章 导入甲\r\n导入正文甲\r\n第二章 导入乙\r\n导入正文乙\r\n", "utf8");
+    const beforeBooks = await page.locator("#serialGrid .bookcard").count();
+    await page.locator("#btnImportProject").click();
+    await page.waitForSelector("#textPrompt", { state: "visible", timeout: 3000 });
+    await page.locator("#tpInput").fill(importTxt);
+    await page.locator("#tpOk").click();
+    const imported = await waitFor(() => page.locator("#serialGrid .bookcard").count().then((n) => n > beforeBooks), 8000);
+    const afterBooks = await page.locator("#serialGrid .bookcard").count();
+    ok("导入 TXT 拆章生成项目", imported && afterBooks === beforeBooks + 1, beforeBooks + " -> " + afterBooks);
+    await waitFor(() => page.locator("#serialGrid").textContent().then((t) => (t || "").includes("导入拆章测试")), 4000);
+    ok("批量导入项目出现在项目库", ((await page.locator("#serialGrid").textContent()) || "").includes("导入拆章测试"));
+    await shot(page, "21-serial-import");
 
     console.log("7. 全局搜索 / Ctrl+点击角色卡");
     await page.keyboard.press("Control+Shift+F");

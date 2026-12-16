@@ -165,6 +165,16 @@
       });
     },
 
+    projectImport: function (path, title) {
+      var body = { path: path };
+      if (title) body.title = title;
+      return req("/api/project/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify(body)
+      });
+    },
+
     projectBind: function (dir, loreWorkId) {
       return req("/api/project/bind", {
         method: "POST",
@@ -274,6 +284,7 @@
       var body = { dir: dir, index: index };
       if (opts && opts.mode) body.mode = opts.mode;
       if (opts && opts.path) body.path = opts.path;
+      if (opts && opts.format) body.format = opts.format;
       return req("/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -373,6 +384,22 @@
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify(what ? { what: what } : {})
+      });
+    },
+
+    backupAll: function () {
+      return req("/api/backup/all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: "{}"
+      });
+    },
+
+    backupRestore: function (path) {
+      return req("/api/backup/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ path: path })
       });
     },
 

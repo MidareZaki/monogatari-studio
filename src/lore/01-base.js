@@ -27,7 +27,7 @@
   };
   var OUTLINE_STATUS = { idea: "构思中", writing: "写作中", done: "已完成" };
 
-  var data = { id: "w_default", name: "我的第一部作品", updated: "", characters: [], entries: [], outlines: [], relations: [] };
+  var data = { id: "w_default", name: "我的第一部作品", updated: "", characters: [], entries: [], outlines: [], relations: [], trash: [], snapshots: [] };
   var works = [data];
   var activeWorkId = "w_default";
   var activeTab = "characters";   /* characters | entries | outlines */
@@ -72,6 +72,8 @@
     if (!Array.isArray(obj.entries)) obj.entries = [];
     if (!Array.isArray(obj.outlines)) obj.outlines = [];
     if (!Array.isArray(obj.relations)) obj.relations = [];
+    if (!Array.isArray(obj.trash)) obj.trash = [];
+    if (!Array.isArray(obj.snapshots)) obj.snapshots = [];
     return obj;
   }
 

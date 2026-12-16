@@ -166,6 +166,40 @@
   });
 
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
+
+  /* 导入 TXT 拆章：一个或多个 txt/md → 每个按章拆成连载项目 */
+  function importProjectsFromPaths(paths) {
+    paths = (paths || []).filter(function (p) { return /\.(txt|md)$/i.test(String(p || "")); });
+    if (!paths.length) { flashStatus("请选择 .txt / .md 文件", "warn"); return; }
+    var i = 0, okCount = 0, failCount = 0, firstErr = "";
+    function step() {
+      if (i >= paths.length) {
+        if (window.WSAPI && window.WSAPI.available) loadProjects();
+        flashStatus("已导入 " + okCount + " 个项目" + (failCount ? "，失败 " + failCount + "（" + firstErr + "）" : ""), failCount ? "warn" : "ok");
+        return;
+      }
+      var p = paths[i++];
+      flashStatus("正在导入 " + i + "/" + paths.length + " …", "warn");
+      window.WSAPI.projectImport(p).then(function (r) {
+        if (r && r.ok) okCount++; else { failCount++; if (!firstErr) firstErr = (r && r.error) || "导入失败"; }
+      }).catch(function (e) {
+        failCount++; if (!firstErr) firstErr = e.message || "导入失败";
+      }).then(step);
+    }
+    step();
+  }
+  if ($("#btnImportProject")) {
+    $("#btnImportProject").addEventListener("click", function () {
+      if (window.WSAPI && window.WSAPI.available && window.pywebview && window.pywebview.api && window.pywebview.api.pick_files) {
+        window.pywebview.api.pick_files().then(function (list) { if (list && list.length) importProjectsFromPaths(list); });
+        return;
+      }
+      askText("导入 TXT 拆章（输入 .txt / .md 文件路径）", "", false).then(function (v) {
+        if (v == null) return;
+        importProjectsFromPaths([String(v).trim()]);
+      });
+    });
+  }
   var serialSearch = $("#serialSearch");
   if (serialSearch) {
     serialSearch.addEventListener("input", function () { renderSerialLibrary(this.value); });
@@ -295,10 +329,10 @@
     return readExportMap()[String(dir || "")] || null;
   }
 
-  function rememberExport(dir, index, path) {
+  function rememberExport(dir, index, path, fmt) {
     try {
       var m = readExportMap();
-      m[String(dir || "")] = { path: path, index: (index === undefined ? null : index) };
+      m[String(dir || "")] = { path: path, index: (index === undefined ? null : index), format: fmt || "txt" };
       localStorage.setItem(EXPORT_KEY, JSON.stringify(m));
     } catch (e) { /* 隐私模式等场景静默 */ }
   }

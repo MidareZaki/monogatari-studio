@@ -356,6 +356,127 @@
     openMenu(items, { anchor: anchor });
   }
 
+
+  /* ================================================================
+     设定回收站 + 里程碑快照
+     ================================================================ */
+  function trashKindLabel(kind) {
+    return kind === "character" ? "角色" : kind === "entry" ? "词条" : kind === "outline" ? "大纲" : kind === "relation" ? "关系" : "条目";
+  }
+  function trashItemTitle(rec) {
+    var it = (rec && rec.item) || {};
+    if (rec && rec.kind === "relation") {
+      var from = null, to = null;
+      (data.characters || []).forEach(function (c) { if (c.id === it.from) from = c; if (c.id === it.to) to = c; });
+      return (from && from.name ? from.name : "角色") + " → " + (to && to.name ? to.name : "角色") + (it.label ? " · " + it.label : "");
+    }
+    return it.name || it.title || it.label || "未命名";
+  }
+  function pushTrashRecord(kind, item, relations) {
+    if (!Array.isArray(data.trash)) data.trash = [];
+    var rec = { id: uid("t"), kind: kind, deletedAt: nowStr(), item: JSON.parse(JSON.stringify(item || {})) };
+    if (relations && relations.length) rec.relations = JSON.parse(JSON.stringify(relations));
+    data.trash.unshift(rec);
+    if (data.trash.length > 300) data.trash.length = 300;
+    data.updated = nowStr();
+    return rec;
+  }
+  function restoreTrashRecord(rec) {
+    var key = rec.kind === "character" ? "characters" : rec.kind === "entry" ? "entries" : rec.kind === "outline" ? "outlines" : "relations";
+    if (!Array.isArray(data[key])) data[key] = [];
+    var it = rec.item || {};
+    if (!it.id || !data[key].some(function (x) { return x.id === it.id; })) data[key].push(it);
+    (rec.relations || []).forEach(function (r) {
+      if (!Array.isArray(data.relations)) data.relations = [];
+      if (!data.relations.some(function (x) { return x.id === r.id; })) data.relations.push(r);
+    });
+    data.trash = (data.trash || []).filter(function (x) { return x.id !== rec.id; });
+    data.updated = nowStr();
+  }
+  function renderLoreTrash() {
+    var box = $("#loreTrashList");
+    if (!box) return;
+    var list = data.trash || [];
+    if (!list.length) { box.innerHTML = '<div class="lore-bin-empty">回收站是空的</div>'; return; }
+    box.innerHTML = list.map(function (rec) {
+      return '<div class="lore-bin-item" data-tid="' + esc(rec.id || "") + '">' +
+        '<div class="lore-bin-main"><b>' + esc(trashItemTitle(rec)) + '</b>' +
+        '<span>' + esc(trashKindLabel(rec.kind)) + (rec.deletedAt ? " · " + esc(rec.deletedAt) : "") + '</span></div>' +
+        '<div class="lore-bin-acts">' +
+        '<button type="button" class="btn ghost" data-bin-act="restore">恢复</button>' +
+        '<button type="button" class="btn ghost danger" data-bin-act="purge">彻底删除</button>' +
+        '</div></div>';
+    }).join("");
+  }
+  function openLoreTrashModal() {
+    renderLoreTrash();
+    var m = $("#loreTrashModal");
+    if (m) m.hidden = false;
+  }
+  function snapshotCounts(sn) {
+    var d = (sn && sn.data) || {};
+    return "角色 " + ((d.characters || []).length) + " · 词条 " + ((d.entries || []).length) + " · 大纲 " + ((d.outlines || []).length);
+  }
+  function renderLoreSnaps() {
+    var box = $("#loreSnapList");
+    if (!box) return;
+    var list = data.snapshots || [];
+    if (!list.length) { box.innerHTML = '<div class="lore-bin-empty">还没有快照</div>'; return; }
+    box.innerHTML = list.map(function (sn) {
+      return '<div class="lore-bin-item" data-sid="' + esc(sn.id || "") + '">' +
+        '<div class="lore-bin-main"><b>' + esc(sn.name || "未命名快照") + '</b>' +
+        '<span>' + esc(sn.time || "") + " · " + esc(snapshotCounts(sn)) + '</span></div>' +
+        '<div class="lore-bin-acts">' +
+        '<button type="button" class="btn ghost" data-snap-act="restore">恢复</button>' +
+        '<button type="button" class="btn ghost danger" data-snap-act="del">删除</button>' +
+        '</div></div>';
+    }).join("");
+  }
+  function createLoreSnapshot() {
+    var inp = $("#loreSnapName");
+    var raw = inp ? String(inp.value || "").trim() : "";
+    if (!Array.isArray(data.snapshots)) data.snapshots = [];
+    var name = raw.slice(0, 40) || ("里程碑 " + (data.snapshots.length + 1));
+    var sn = {
+      id: uid("sn"), name: name, time: nowStr(),
+      data: JSON.parse(JSON.stringify({
+        characters: data.characters || [], entries: data.entries || [],
+        outlines: data.outlines || [], relations: data.relations || []
+      }))
+    };
+    data.snapshots.unshift(sn);
+    if (data.snapshots.length > 30) data.snapshots.length = 30;
+    if (inp) inp.value = "";
+    data.updated = nowStr();
+    persistSoon();
+    renderLoreSnaps();
+    flashStatus("已保存快照「" + name + "」", "ok");
+  }
+  function restoreLoreSnapshot(sn) {
+    askConfirm("恢复快照「" + (sn.name || "") + "」？", "当前作品的角色、词条、大纲与关系会被替换为这份快照。").then(function (ok) {
+      if (!ok) return;
+      var d = sn.data || {};
+      data.characters = JSON.parse(JSON.stringify(d.characters || []));
+      data.entries = JSON.parse(JSON.stringify(d.entries || []));
+      data.outlines = JSON.parse(JSON.stringify(d.outlines || []));
+      data.relations = JSON.parse(JSON.stringify(d.relations || []));
+      selectedId = "";
+      activeFilter = "all";
+      data.updated = nowStr();
+      renderList(true);
+      renderEditor();
+      persistSoon();
+      renderLoreSnaps();
+      flashStatus("已恢复到快照「" + (sn.name || "") + "」", "ok");
+    });
+  }
+  function deleteLoreSnapshot(sn) {
+    data.snapshots = (data.snapshots || []).filter(function (x) { return x.id !== sn.id; });
+    data.updated = nowStr();
+    persistSoon();
+    renderLoreSnaps();
+  }
+
   function loadLore() {
     try {
       var raw = localStorage.getItem(LORE_LS_KEY) || localStorage.getItem(LORE_LS_OLD);
@@ -443,5 +564,81 @@
     });
   }
   renderWorkButton();
+
+  (function bindLoreBinAndSnaps() {
+    var trashBtn = $("#btnLoreTrash");
+    if (trashBtn) trashBtn.addEventListener("click", openLoreTrashModal);
+    var trashClose = $("#loreTrashClose");
+    if (trashClose) trashClose.addEventListener("click", function () { var m = $("#loreTrashModal"); if (m) m.hidden = true; });
+    var trashModal = $("#loreTrashModal");
+    if (trashModal) trashModal.addEventListener("click", function (e) { if (e.target === trashModal) trashModal.hidden = true; });
+    var trashClear = $("#loreTrashClear");
+    if (trashClear) trashClear.addEventListener("click", function () {
+      if (!(data.trash || []).length) return;
+      askConfirm("清空回收站？", "回收站里的条目会被彻底删除，不可恢复。").then(function (ok) {
+        if (!ok) return;
+        data.trash = [];
+        persistSoon();
+        renderLoreTrash();
+        flashStatus("已清空回收站", "ok");
+      });
+    });
+    var trashList = $("#loreTrashList");
+    if (trashList) trashList.addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest("[data-bin-act]") : null;
+      if (!btn) return;
+      var row = btn.closest ? btn.closest(".lore-bin-item") : null;
+      if (!row) return;
+      var rec = null;
+      (data.trash || []).forEach(function (x) { if (x.id === row.dataset.tid) rec = x; });
+      if (!rec) return;
+      if (btn.dataset.binAct === "purge") {
+        data.trash = (data.trash || []).filter(function (x) { return x.id !== rec.id; });
+        persistSoon();
+        renderLoreTrash();
+        return;
+      }
+      restoreTrashRecord(rec);
+      renderLoreTrash();
+      renderList(false);
+      renderEditor();
+      persistSoon();
+      flashStatus("已恢复" + trashKindLabel(rec.kind), "ok");
+    });
+    var snapBtn = $("#btnLoreSnap");
+    if (snapBtn) snapBtn.addEventListener("click", function () {
+      renderLoreSnaps();
+      var m = $("#loreSnapModal");
+      if (m) m.hidden = false;
+    });
+    var snapClose = $("#loreSnapClose");
+    if (snapClose) snapClose.addEventListener("click", function () { var m = $("#loreSnapModal"); if (m) m.hidden = true; });
+    var snapModal = $("#loreSnapModal");
+    if (snapModal) snapModal.addEventListener("click", function (e) { if (e.target === snapModal) snapModal.hidden = true; });
+    var snapSave = $("#loreSnapSave");
+    if (snapSave) snapSave.addEventListener("click", createLoreSnapshot);
+    var snapName = $("#loreSnapName");
+    if (snapName) snapName.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); createLoreSnapshot(); } });
+    var snapList = $("#loreSnapList");
+    if (snapList) snapList.addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest("[data-snap-act]") : null;
+      if (!btn) return;
+      var row = btn.closest ? btn.closest(".lore-bin-item") : null;
+      if (!row) return;
+      var sn = null;
+      (data.snapshots || []).forEach(function (x) { if (x.id === row.dataset.sid) sn = x; });
+      if (!sn) return;
+      if (btn.dataset.snapAct === "del") {
+        askConfirm("删除快照「" + (sn.name || "") + "」？", "删除后不可恢复。").then(function (ok) {
+          if (!ok) return;
+          deleteLoreSnapshot(sn);
+          flashStatus("已删除快照", "ok");
+        });
+        return;
+      }
+      restoreLoreSnapshot(sn);
+    });
+  })();
+
   renderList(false);
 })();

@@ -933,6 +933,95 @@ class SmokeTest(unittest.TestCase):
         call(self.url("/api/settings"), {"settings": {"statsIncludeSerial": True}})
 
 
+
+    def test_30_backup_restore(self):
+        """整库备份/恢复：zip 生成、覆盖恢复、自动安全备份、坏文件/路径穿越拒绝。"""
+        call(self.url("/api/settings"), {"settings": {"workshopName": "备份原值", "statsIncludeSerial": True}})
+        code, s0 = call(self.url("/api/settings"))
+        old_name = (s0.get("settings") or {}).get("workshopName")
+        self.assertEqual(old_name, "备份原值")
+        code, j = call(self.url("/api/backup/all"), {})
+        self.assertEqual(code, 200, j)
+        self.assertTrue(j.get("ok"), j)
+        zpath = j.get("path") or ""
+        self.assertTrue(os.path.isfile(zpath), zpath)
+        self.assertGreater(j.get("files", 0), 0)
+        import zipfile
+        with zipfile.ZipFile(zpath) as zf:
+            names = zf.namelist()
+            self.assertIn("settings.json", names)
+            self.assertTrue(all(not n.startswith(("webview/", "exports/", "backups/")) for n in names), names[:8])
+        call(self.url("/api/settings"), {"settings": {"workshopName": "备份测试改名"}})
+        code, s1 = call(self.url("/api/settings"))
+        self.assertEqual((s1.get("settings") or {}).get("workshopName"), "备份测试改名")
+        code, r = call(self.url("/api/backup/restore"), {"path": zpath})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(r.get("ok"), r)
+        self.assertIn("settings.json", r.get("restored") or [])
+        self.assertTrue(os.path.isfile(r.get("safety_backup") or ""))
+        code, s2 = call(self.url("/api/settings"))
+        self.assertEqual((s2.get("settings") or {}).get("workshopName"), old_name)
+        # 坏路径 / 非 zip
+        code, bad = call(self.url("/api/backup/restore"), {"path": os.path.join(self.tmp, "不存在.zip")})
+        self.assertEqual(code, 400, bad)
+        badzip = os.path.join(self.tmp, "坏备份.zip")
+        with open(badzip, "wb") as f:
+            f.write(b"not a zip")
+        code, bad2 = call(self.url("/api/backup/restore"), {"path": badzip})
+        self.assertEqual(code, 400, bad2)
+        # zip 路径穿越拒绝
+        evil = os.path.join(self.tmp, "evil.zip")
+        with zipfile.ZipFile(evil, "w") as zf:
+            zf.writestr("../escape.txt", "x")
+        code, bad3 = call(self.url("/api/backup/restore"), {"path": evil})
+        self.assertEqual(code, 400, bad3)
+
+    def test_31_export_markdown_and_import(self):
+        """TXT 拆章导入 + Markdown 导出 / 覆盖。"""
+        src = os.path.join(self.tmp, "拆章导入测试.txt")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("第一章 初遇\n正文甲\n\n第二章 再会\n正文乙\n")
+        code, j = call(self.url("/api/project/import"), {"path": src})
+        self.assertEqual(code, 200, j)
+        self.assertTrue(j.get("ok"), j)
+        self.assertEqual(j.get("chapters"), 2)
+        d = j.get("dir") or ""
+        self.assertTrue(os.path.isdir(d), d)
+        code, r = call(self.url("/api/export"), {"dir": d, "format": "md"})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(r.get("ok"), r)
+        mp = r.get("path") or ""
+        self.assertTrue(mp.lower().endswith(".md"), mp)
+        with open(mp, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("# ", text)
+        self.assertIn("## 第一章 初遇", text)
+        self.assertIn("正文乙", text)
+        code, r2 = call(self.url("/api/export"), {"dir": d, "format": "md", "mode": "overwrite", "path": mp})
+        self.assertTrue(r2.get("overwritten"), r2)
+        code, bad = call(self.url("/api/export"), {"dir": d, "format": "pdf"})
+        self.assertEqual(code, 400, bad)
+
+    def test_32_lore_trash_snapshots_roundtrip(self):
+        """设定的回收站与里程碑快照字段随 lore.json 保存并读回。"""
+        code, j = call(self.url("/api/lore"))
+        self.assertTrue(j.get("ok"), j)
+        doc = j["lore"]
+        work = doc["works"][0]
+        work["trash"] = [{"id": "t_test", "kind": "character", "deletedAt": "2026-01-01 10:00",
+                          "item": {"id": "c_test", "name": "回收角色"}}]
+        work["snapshots"] = [{"id": "sn_test", "name": "里程碑一", "time": "2026-01-01 10:05",
+                              "data": {"characters": [], "entries": [], "outlines": [], "relations": []}}]
+        code, saved = call(self.url("/api/lore"), {"lore": doc})
+        self.assertEqual(code, 200, saved)
+        self.assertTrue(saved.get("ok"), saved)
+        code, j2 = call(self.url("/api/lore"))
+        w2 = j2["lore"]["works"][0]
+        self.assertEqual(len(w2.get("trash") or []), 1)
+        self.assertEqual(w2["trash"][0]["item"]["name"], "回收角色")
+        self.assertEqual(len(w2.get("snapshots") or []), 1)
+        self.assertEqual(w2["snapshots"][0]["name"], "里程碑一")
+
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
 

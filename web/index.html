@@ -328,6 +328,7 @@
                 <input type="range" id="serialCardSize" min="100" max="230" step="10" value="150" aria-label="项目卡大小">
               </label>
               <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
+              <button class="btn ghost" id="btnImportProject" title="把一个或多个 TXT 按「第 X 章」拆成连载项目">导入 TXT 拆章</button>
             </div>
           </div>
           <div class="thumbgrid" id="serialGrid"></div>
@@ -419,6 +420,8 @@
               <input class="libsearch" id="loreSearch" placeholder="搜索角色、设定、伏笔…" aria-label="搜索设定">
               <button class="btn accent" id="btnLoreAdd">＋ 新建</button>
               <button class="btn ghost" id="btnLoreSync" title="导出合集或跨设备同步包">同步 / 导出</button>
+              <button class="btn ghost" id="btnLoreTrash" title="设定回收站">回收站</button>
+              <button class="btn ghost" id="btnLoreSnap" title="里程碑快照">快照</button>
               <input type="file" id="loreFileInput" accept=".json,application/json" hidden>
             </div>
           </header>
@@ -660,6 +663,13 @@
                   <div class="set-label"><b>工作区</b><span id="setWorkspaceDir">读取中…</span></div>
                   <div class="set-ctrl">
                     <button class="btn ghost" id="btnOpenWorkspaceFolder" title="在资源管理器中打开工作区">打开工作区</button>
+                  </div>
+                </div>
+                <div class="set-row set-static" data-keywords="整库 备份 恢复 导出 zip 换电脑 backup restore">
+                  <div class="set-label"><b>整库备份 / 恢复</b><span id="backupInfo">把设置、书库、设定、稿子与音乐偏好打包成 zip；换电脑可一键恢复（恢复前会自动备份当前数据）。</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn ghost" id="btnBackupAll">备份全部数据</button>
+                    <button class="btn ghost" id="btnRestoreAll">从备份恢复…</button>
                   </div>
                 </div>
                 <div class="set-row set-static" data-keywords="备份 快照 历史 恢复 backup">
@@ -1112,6 +1122,33 @@
       <span class="guide-spacer"></span>
       <button class="btn ghost" id="guidePrev">上一步</button>
       <button class="btn accent" id="guideNext">下一步</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 设定回收站 / 里程碑快照 ============ -->
+<div class="modal" id="loreTrashModal" hidden>
+  <div class="modalbox" style="width:min(600px,94vw)">
+    <h3>设定回收站</h3>
+    <p class="modalnote">删除的角色、词条、大纲与关系连线会先放进这里，可以恢复或彻底删除。</p>
+    <div class="lore-bin-list" id="loreTrashList"></div>
+    <div class="modalfoot">
+      <button class="btn ghost danger" id="loreTrashClear">清空回收站</button>
+      <button class="btn accent" id="loreTrashClose">关闭</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="loreSnapModal" hidden>
+  <div class="modalbox" style="width:min(600px,94vw)">
+    <h3>里程碑快照</h3>
+    <p class="modalnote">为当前作品保存一份命名快照，随时可以回滚到那个时间点。</p>
+    <div class="lore-snap-new">
+      <input id="loreSnapName" class="sd-text" maxlength="40" placeholder="例如：第一卷定稿" spellcheck="false">
+      <button class="btn accent" id="loreSnapSave">保存当前快照</button>
+    </div>
+    <div class="lore-bin-list" id="loreSnapList"></div>
+    <div class="modalfoot">
+      <button class="btn accent" id="loreSnapClose">关闭</button>
     </div>
   </div>
 </div>

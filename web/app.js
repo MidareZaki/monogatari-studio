@@ -2802,6 +2802,40 @@
         window.WSAPI.openFolder("workspace").catch(wsCatch("app"));
       } else flashStatus("未连接本地服务", "warn");
     });
+
+    var ba = $("#btnBackupAll");
+    if (ba) ba.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.backupAll) { flashStatus("未连接本地服务", "warn"); return; }
+      flashStatus("正在备份全部数据…", "warn");
+      window.WSAPI.backupAll().then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "备份失败");
+        var info = "已备份 " + r.files + " 个文件（" + Math.max(1, Math.round((r.bytes || 0) / 1024)) + " KB）：" + r.path;
+        if ($("#backupInfo")) $("#backupInfo").textContent = info;
+        flashStatus("已备份全部数据：" + r.path, "ok");
+      }).catch(function (e) { flashStatus("备份失败：" + e.message, "err"); });
+    });
+
+    var br = $("#btnRestoreAll");
+    if (br) br.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
+      function go(path) {
+        if (!path) return;
+        askConfirm("从备份恢复？", "会覆盖当前设置、书库、设定、稿件与音乐偏好（恢复前会自动备份当前数据）。").then(function (ok) {
+          if (!ok) return;
+          flashStatus("正在恢复备份…", "warn");
+          window.WSAPI.backupRestore(path).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "恢复失败");
+            flashStatus("已恢复 " + (r.restored || []).length + " 项，页面即将重新载入…", "ok");
+            setTimeout(function () { location.reload(); }, 900);
+          }).catch(function (e) { flashStatus("恢复失败：" + e.message, "err"); });
+        });
+      }
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_backup) {
+        window.pywebview.api.pick_backup().then(go);
+      } else {
+        askText("输入备份 zip 路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+      }
+    });
   })();
 
 /* ===== src/app/07-daily-files.js ===== */
@@ -4441,6 +4475,40 @@
   });
 
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
+
+  /* 导入 TXT 拆章：一个或多个 txt/md → 每个按章拆成连载项目 */
+  function importProjectsFromPaths(paths) {
+    paths = (paths || []).filter(function (p) { return /\.(txt|md)$/i.test(String(p || "")); });
+    if (!paths.length) { flashStatus("请选择 .txt / .md 文件", "warn"); return; }
+    var i = 0, okCount = 0, failCount = 0, firstErr = "";
+    function step() {
+      if (i >= paths.length) {
+        if (window.WSAPI && window.WSAPI.available) loadProjects();
+        flashStatus("已导入 " + okCount + " 个项目" + (failCount ? "，失败 " + failCount + "（" + firstErr + "）" : ""), failCount ? "warn" : "ok");
+        return;
+      }
+      var p = paths[i++];
+      flashStatus("正在导入 " + i + "/" + paths.length + " …", "warn");
+      window.WSAPI.projectImport(p).then(function (r) {
+        if (r && r.ok) okCount++; else { failCount++; if (!firstErr) firstErr = (r && r.error) || "导入失败"; }
+      }).catch(function (e) {
+        failCount++; if (!firstErr) firstErr = e.message || "导入失败";
+      }).then(step);
+    }
+    step();
+  }
+  if ($("#btnImportProject")) {
+    $("#btnImportProject").addEventListener("click", function () {
+      if (window.WSAPI && window.WSAPI.available && window.pywebview && window.pywebview.api && window.pywebview.api.pick_files) {
+        window.pywebview.api.pick_files().then(function (list) { if (list && list.length) importProjectsFromPaths(list); });
+        return;
+      }
+      askText("导入 TXT 拆章（输入 .txt / .md 文件路径）", "", false).then(function (v) {
+        if (v == null) return;
+        importProjectsFromPaths([String(v).trim()]);
+      });
+    });
+  }
   var serialSearch = $("#serialSearch");
   if (serialSearch) {
     serialSearch.addEventListener("input", function () { renderSerialLibrary(this.value); });
@@ -4570,10 +4638,10 @@
     return readExportMap()[String(dir || "")] || null;
   }
 
-  function rememberExport(dir, index, path) {
+  function rememberExport(dir, index, path, fmt) {
     try {
       var m = readExportMap();
-      m[String(dir || "")] = { path: path, index: (index === undefined ? null : index) };
+      m[String(dir || "")] = { path: path, index: (index === undefined ? null : index), format: fmt || "txt" };
       localStorage.setItem(EXPORT_KEY, JSON.stringify(m));
     } catch (e) { /* 隐私模式等场景静默 */ }
   }
@@ -4614,6 +4682,16 @@
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
+      { id: "book-md", label: "导出整本（Markdown）", act: withDir(function () {
+          runExport(undefined, { format: "md" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
+      { id: "chapter-md", label: "导出当前章（Markdown）", act: withDir(function () {
+          runExport(serialChapter, { format: "md" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
@@ -4633,7 +4711,7 @@
             return;
           }
           runExport(r.index === null ? undefined : r.index,
-                    { mode: "overwrite", path: r.path })
+                    { mode: "overwrite", path: r.path, format: r.format || "txt" })
             .catch(function (err) { flashStatus("覆盖失败：" + err.message, "err"); });
         }) }
     ];
@@ -4742,10 +4820,11 @@
   }
 
   function runExport(index, opts) {
-    var label = index === undefined ? "整本" : "本章";
+    var fmt = (opts && opts.format) || "txt";
+    var label = (fmt === "md" ? "Markdown " : "") + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-      rememberExport(serialProject.dir, index, r.path);
+      rememberExport(serialProject.dir, index, r.path, r.format || fmt);
       flashStatus((r.overwritten ? "已覆盖上次导出：" : "已导出" + label + "：") + r.path, "ok");
       return r;
     });

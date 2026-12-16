@@ -356,8 +356,13 @@
     var delBtn = $("#btnLoreDel");
     if (delBtn) {
       delBtn.addEventListener("click", function () {
-        askConfirm("删除这条记录？", "删除后会从当前设定库移除（可提前导出同步包备份）。").then(function (ok) {
+        askConfirm("移到回收站？", "删除后会先放进回收站，可在顶部「回收站」恢复。").then(function (ok) {
           if (!ok) return;
+          var rels = activeTab === "characters"
+            ? (data.relations || []).filter(function (r) { return r.from === item.id || r.to === item.id; })
+            : [];
+          var kind = activeTab === "characters" ? "character" : (activeTab === "entries" ? "entry" : "outline");
+          pushTrashRecord(kind, item, rels);
           data[activeTab] = currentList().filter(function (x) { return x.id !== item.id; });
           if (activeTab === "characters") {
             data.relations = (data.relations || []).filter(function (r) { return r.from !== item.id && r.to !== item.id; });
@@ -366,7 +371,7 @@
           renderList(false);
           renderEditor();
           persistSoon();
-          flashStatus("已删除", "ok");
+          flashStatus("已移到回收站", "ok");
         });
       });
     }

@@ -672,6 +672,8 @@ class AppHandler(QuietHandler):
         "/api/export/image": "_api_export_image",
         "/api/openfolder": "_api_openfolder",
         "/api/settings": "_api_settings_set",
+        "/api/backup/all": "_api_backup_all",
+        "/api/backup/restore": "_api_backup_restore",
         "/api/lore": "_api_lore_set",
         "/api/lore/export": "_api_lore_export",
         "/api/lore/import": "_api_lore_import",
@@ -2231,6 +2233,10 @@ class AppHandler(QuietHandler):
             return
         d = payload.get("dir") or ""
         one = payload.get("index")
+        fmt = str(payload.get("format") or "txt").lower()
+        if fmt not in ("txt", "md"):
+            self._json({"ok": False, "error": "只支持导出 txt 或 md"}, 400)
+            return
         try:
             meta, _ = self._project_meta(d)
             if meta is None:
@@ -2252,6 +2258,8 @@ class AppHandler(QuietHandler):
                 picked = [(i, chaps[i])]
                 suffix = chaps[i]["name"]
             parts = []
+            if fmt == "md":
+                parts.append("# " + (meta.get("title") or "未命名"))
             for _, c in picked:
                 fp = os.path.join(d, "章节", c["file"])
                 text = ""
@@ -2259,12 +2267,16 @@ class AppHandler(QuietHandler):
                     text, _, _ = read_text(fp)
                 if not text.strip():
                     continue
-                parts.append(c["name"] + "\r\n\r\n" + text.strip())
-            body = "\r\n\r\n\r\n".join(parts)
+                if fmt == "md":
+                    parts.append("## " + c["name"] + "\n\n" + text.strip())
+                else:
+                    parts.append(c["name"] + "\r\n\r\n" + text.strip())
+            body = ("\n\n" if fmt == "md" else "\r\n\r\n\r\n").join(parts)
             if not body:
                 self._json({"ok": False, "error": "所选章节都是空的"}, 400)
                 return
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
+            ext = ".md" if fmt == "md" else ".txt"
             out = ""
             if payload.get("mode") == "overwrite":
                 cand = (payload.get("path") or "").strip()
@@ -2273,20 +2285,23 @@ class AppHandler(QuietHandler):
                     root = os.path.normcase(os.path.abspath(EXPORTS_ROOT))
                     norm = os.path.normcase(cand)
                     if (norm.startswith(root + os.sep)
-                            and cand.lower().endswith(".txt")
+                            and cand.lower().endswith(ext)
                             and os.path.isdir(os.path.dirname(cand))):
                         out = cand
             overwritten = bool(out)
             if not out:
                 safe = re.sub(r'[\\/:*?"<>|]+', "_", meta.get("title") or "导出")
-                fn = "%s_%s_%s.txt" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"))
+                fn = "%s_%s_%s%s" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"), ext)
                 out = os.path.join(EXPORTS_ROOT, re.sub(r'[\\/:*?"<>|]+', "_", fn))
-            atomic_write(out, body, "utf-8-sig", "\r\n")
+            if fmt == "md":
+                atomic_write(out, body, "utf-8", "\n")
+            else:
+                atomic_write(out, body, "utf-8-sig", "\r\n")
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
         self._json({"ok": True, "path": out, "chars": count_chars(body),
-                    "overwritten": overwritten})
+                    "format": fmt, "overwritten": overwritten})
 
     def _api_export_epub(self):
         """把项目（整本或某章）导出成 EPUB，落在 EXPORTS_ROOT。"""
@@ -2377,6 +2392,28 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": True, "path": out, "chapters": len(chapters),
                     "size": os.path.getsize(out)})
+
+    def _api_backup_all(self):
+        """把 data 下核心用户数据打成 zip（放在导出目录）。"""
+        try:
+            out, count, size = store.data_backup(EXPORTS_ROOT)
+            self._json({"ok": True, "path": out, "files": count, "bytes": size})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_backup_restore(self):
+        """从 zip 备份恢复核心数据；恢复前自动备份当前数据。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        ok, info = store.data_restore((payload.get("path") or ""), EXPORTS_ROOT)
+        if not ok:
+            self._json({"ok": False, "error": info}, 400)
+            return
+        global DEFAULT_SAVE_DIR
+        DEFAULT_SAVE_DIR = _read_default_save_dir()
+        self._json({"ok": True, **info})
 
     def _api_export_image(self):
         """前端 canvas 画好的 PNG（dataURL）落盘，供「导出本章长图」。"""
@@ -2554,7 +2591,7 @@ class AppHandler(QuietHandler):
             "name": str(w.get("name") or name or "未命名作品")[:60],
             "updated": str(w.get("updated") or ""),
         }
-        for k in ("characters", "entries", "outlines", "relations"):
+        for k in ("characters", "entries", "outlines", "relations", "trash", "snapshots"):
             out[k] = w.get(k) if isinstance(w.get(k), list) else []
         return out
 
@@ -3065,6 +3102,22 @@ class Api:
                 directory=os.path.dirname(MAIN_DOC),
                 allow_multiple=False,
                 file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return ""
+        return res[0] if res else ""
+
+    def pick_backup(self):
+        """原生「打开文件」对话框：选择一个 .zip 备份。"""
+        w = self._win()
+        if not w:
+            return ""
+        try:
+            res = w.create_file_dialog(
+                webview.OPEN_DIALOG,
+                directory=os.path.join(app_dir(), "data"),
+                allow_multiple=False,
+                file_types=("备份文件 (*.zip)", "所有文件 (*.*)"),
             )
         except Exception:
             return ""

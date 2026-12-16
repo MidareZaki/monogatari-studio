@@ -2,12 +2,13 @@
   function deleteRelation(rid) {
     var rel = findRelation(rid);
     if (!rel) return;
+    pushTrashRecord("relation", rel, []);
     data.relations = (data.relations || []).filter(function (r) { return r.id !== rid; });
     data.updated = nowStr();
     renderList(false);
     renderEditor();
     persistSoon();
-    flashStatus("已删除连线", "ok");
+    flashStatus("已移到回收站", "ok");
   }
 
   (function bindRelDialog() {

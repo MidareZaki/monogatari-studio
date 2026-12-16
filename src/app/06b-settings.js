@@ -371,4 +371,38 @@
         window.WSAPI.openFolder("workspace").catch(wsCatch("app"));
       } else flashStatus("未连接本地服务", "warn");
     });
+
+    var ba = $("#btnBackupAll");
+    if (ba) ba.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.backupAll) { flashStatus("未连接本地服务", "warn"); return; }
+      flashStatus("正在备份全部数据…", "warn");
+      window.WSAPI.backupAll().then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "备份失败");
+        var info = "已备份 " + r.files + " 个文件（" + Math.max(1, Math.round((r.bytes || 0) / 1024)) + " KB）：" + r.path;
+        if ($("#backupInfo")) $("#backupInfo").textContent = info;
+        flashStatus("已备份全部数据：" + r.path, "ok");
+      }).catch(function (e) { flashStatus("备份失败：" + e.message, "err"); });
+    });
+
+    var br = $("#btnRestoreAll");
+    if (br) br.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
+      function go(path) {
+        if (!path) return;
+        askConfirm("从备份恢复？", "会覆盖当前设置、书库、设定、稿件与音乐偏好（恢复前会自动备份当前数据）。").then(function (ok) {
+          if (!ok) return;
+          flashStatus("正在恢复备份…", "warn");
+          window.WSAPI.backupRestore(path).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "恢复失败");
+            flashStatus("已恢复 " + (r.restored || []).length + " 项，页面即将重新载入…", "ok");
+            setTimeout(function () { location.reload(); }, 900);
+          }).catch(function (e) { flashStatus("恢复失败：" + e.message, "err"); });
+        });
+      }
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_backup) {
+        window.pywebview.api.pick_backup().then(go);
+      } else {
+        askText("输入备份 zip 路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+      }
+    });
   })();

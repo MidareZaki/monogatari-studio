@@ -28,6 +28,16 @@
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
+      { id: "book-md", label: "导出整本（Markdown）", act: withDir(function () {
+          runExport(undefined, { format: "md" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
+      { id: "chapter-md", label: "导出当前章（Markdown）", act: withDir(function () {
+          runExport(serialChapter, { format: "md" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
@@ -47,7 +57,7 @@
             return;
           }
           runExport(r.index === null ? undefined : r.index,
-                    { mode: "overwrite", path: r.path })
+                    { mode: "overwrite", path: r.path, format: r.format || "txt" })
             .catch(function (err) { flashStatus("覆盖失败：" + err.message, "err"); });
         }) }
     ];
@@ -156,10 +166,11 @@
   }
 
   function runExport(index, opts) {
-    var label = index === undefined ? "整本" : "本章";
+    var fmt = (opts && opts.format) || "txt";
+    var label = (fmt === "md" ? "Markdown " : "") + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
-      rememberExport(serialProject.dir, index, r.path);
+      rememberExport(serialProject.dir, index, r.path, r.format || fmt);
       flashStatus((r.overwritten ? "已覆盖上次导出：" : "已导出" + label + "：") + r.path, "ok");
       return r;
     });

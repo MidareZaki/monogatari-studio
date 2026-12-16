@@ -219,8 +219,10 @@
   function deleteCharacterById(id) {
     var ch = charById(id);
     if (!ch) return;
-    askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "会同时删除与该角色有关的关系连线，不可恢复。").then(function (ok) {
+    askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "角色会连同相关关系一起移到回收站，可在顶部「回收站」恢复。").then(function (ok) {
       if (!ok) return;
+      var rels = (data.relations || []).filter(function (r) { return r.from === id || r.to === id; });
+      pushTrashRecord("character", ch, rels);
       data.characters = (data.characters || []).filter(function (x) { return x.id !== id; });
       data.relations = (data.relations || []).filter(function (r) { return r.from !== id && r.to !== id; });
       if (selectedId === id) selectedId = "";
@@ -229,7 +231,7 @@
       renderList(false);
       renderEditor();
       persistSoon();
-      flashStatus("已删除角色", "ok");
+      flashStatus("已移到回收站", "ok");
     });
   }
 
