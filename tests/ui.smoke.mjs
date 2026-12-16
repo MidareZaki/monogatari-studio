@@ -153,7 +153,7 @@ async function main() {
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
     ok("启动遮罩已淡出", await page.locator("#bootVeil").isHidden());
     ok("今日目标环形进度存在", await page.locator("#todayRing").count() === 1);
-    ok("窗口按钮使用 SVG 图标", await page.locator(".winbtns .winbtn svg").count() === 3);
+    ok("窗口按钮保留字符按钮", await page.locator(".winbtns .winbtn").count() === 3 && ((await page.locator('.winbtn[data-win="close"]').textContent()) || "").trim() === "✕");
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");
 
