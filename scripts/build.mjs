@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * scripts/build.mjs —— 按「接手说明」§7 打包 WritingStudio。
+ * scripts/build.mjs —— 按「接手说明」§7 打包物语工坊（exe 名 WuyuStudio.exe）。
  *
  * 安全约定（重要）：
  * - 检测到 WritingStudio 正在运行就停下，绝不结束别人的进程；
- * - 只覆盖 dist 的 WritingStudio.exe 与 _internal，data（书库/音乐/设置）永远不动；
+ * - 只覆盖 dist 的 WuyuStudio.exe 与 _internal，data（书库/音乐/设置）永远不动；
  * - 启动验证只关闭本脚本自己拉起的那个 PID；
  * - 任何一步失败都以非 0 退出，并保留 pack/ 与 build-pack/ 方便排查。
  *
@@ -23,7 +23,7 @@ const PACK = path.join(AI, "pack-lab");
 const BUILD = path.join(AI, "build-pack-lab");
 const DIST_NEW = path.join(AI, "dist-new-lab");
 const DIST = path.join(AI, "dist-lab", "WritingStudio");
-const EXE = path.join(DIST, "WritingStudio.exe");
+const EXE = path.join(DIST, "WuyuStudio.exe");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,10 +34,13 @@ function run(cmd, args, opts = {}) {
 
 function isRunning() {
   try {
-    const out = execFileSync("tasklist",
-      ["/FI", "IMAGENAME eq WritingStudio.exe", "/FO", "CSV", "/NH"],
-      { encoding: "utf8" });
-    return /"WritingStudio\.exe"/i.test(out);
+    for (const name of ["WuyuStudio.exe", "WritingStudio.exe"]) {
+      const out = execFileSync("tasklist",
+        ["/FI", "IMAGENAME eq " + name, "/FO", "CSV", "/NH"],
+        { encoding: "utf8" });
+      if (out.toLowerCase().includes(name.toLowerCase())) return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -59,7 +62,7 @@ async function main() {
   const noStart = process.argv.includes("--no-start");
 
   if (isRunning()) {
-    console.error("WritingStudio 正在运行。请先正常关闭窗口再打包（脚本不会结束你的进程）。");
+    console.error("物语工坊正在运行。请先正常关闭窗口再打包（脚本不会结束你的进程）。");
     process.exit(2);
   }
 
@@ -77,7 +80,7 @@ async function main() {
 
   console.log("2/5 PyInstaller");
   run("python", ["-m", "PyInstaller", "--noconfirm", "--windowed",
-    "--name", "WritingStudio",
+    "--name", "WuyuStudio",
     "--icon", path.join(PACK, "assets", "app.ico"),
     "--add-data", path.join(PACK, "web") + ";web",
     "--collect-all", "webview",
@@ -88,18 +91,19 @@ async function main() {
     "--specpath", BUILD,
     "app.py"], { cwd: PACK });
 
-  const builtExe = path.join(DIST_NEW, "WritingStudio", "WritingStudio.exe");
+  const builtExe = path.join(DIST_NEW, "WuyuStudio", "WuyuStudio.exe");
   if (!existsSync(builtExe)) {
-    console.error("构建失败：dist-new 里没有 WritingStudio.exe");
+    console.error("构建失败：dist-new 里没有 WuyuStudio.exe");
     process.exit(3);
   }
 
   console.log("3/5 覆盖 dist（只动 exe 与 _internal，data 不碰）");
   mkdirSync(DIST, { recursive: true });
   rmSync(path.join(DIST, "_internal"), { recursive: true, force: true });
-  cpSync(path.join(DIST_NEW, "WritingStudio", "_internal"),
+  cpSync(path.join(DIST_NEW, "WuyuStudio", "_internal"),
     path.join(DIST, "_internal"), { recursive: true });
   copyFileSync(builtExe, EXE);
+  rmSync(path.join(DIST, "WritingStudio.exe"), { force: true });   /* 旧 exe 名（已改名为 WuyuStudio.exe） */
 
   console.log("4/5 清理临时目录");
   for (const d of [PACK, BUILD, DIST_NEW]) rmSync(d, { recursive: true, force: true });

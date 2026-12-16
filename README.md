@@ -36,7 +36,7 @@ D:\ai-misc\dist-lab\run-lab.bat
 
 `run-lab.bat` 设置 `WS_MAIN_DOC / WS_PROJECTS / WS_EXPORTS / WS_MUSIC` 指向
 `dist-lab\WritingStudio\data`，不会写真实主稿和正式版数据。不要直接双击
-`dist-lab\WritingStudio\WritingStudio.exe`（那样会走默认真实路径）。
+`dist-lab\WritingStudio\WuyuStudio.exe`（那样会走默认真实路径）。
 
 ## 目录结构
 
@@ -64,6 +64,7 @@ D:\ai-misc\dist-lab\run-lab.bat
 ├── package.json            check / lint / build:app / test:fast / test / build / build:cm6
 ├── eslint.config.mjs       前端 ESLint 配置（web/*.js）
 ├── pyproject.toml          ruff 配置（*.py，只开 E9/F）
+├── 用户使用说明.md         面向普通用户的简短使用说明
 ├── 接手说明.md             完整交接文档（坑表在 §8）
 └── 交接-Antigravity.md     实验版专项说明
 ```
@@ -84,7 +85,7 @@ D:\ai-misc\dist-lab\run-lab.bat
 ```bash
 cd "D:/ai-misc/工程-实验"
 
-npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py/exporter.py）
+npm run check        # 先拼 web/app.js，再查语法 + ESLint + ruff（lint 已并入 check）
 npm run test:fast    # check + 后端 30 组
 npm test             # 后端 30 + 前端 139 + 音乐 27 + 首次命名 16 = 212 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
