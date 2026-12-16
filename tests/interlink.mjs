@@ -77,6 +77,22 @@ async function main() {
     await waitFor(() => page.locator("#btnSerialLore").textContent().then((t) => (t || "").includes("设定：") && !(t || "").includes("未绑定")), 4000);
     const loreBtn = (await page.locator("#btnSerialLore").textContent()) || "";
     ok("新建项目选了所属设定作品并显示在项目栏", !loreBtn.includes("未绑定") && loreBtn.includes("设定："), loreBtn);
+    await page.locator("#serialEditorBody .cm-content").click();
+    await page.keyboard.insertText("连载统计验证正文");
+    await page.keyboard.press("Control+s");
+    await page.waitForTimeout(900);
+    const sparkInfo = await page.evaluate(() => ({
+      cols: document.querySelectorAll("#sparkBars .spark-col").length,
+      dates: Array.from(document.querySelectorAll("#sparkBars .spark-date")).map(function (x) { return x.textContent; }),
+      vals: Array.from(document.querySelectorAll("#sparkBars .spark-val")).map(function (x) { return x.textContent; }),
+      today: ((document.querySelector("#sparkBars .spark-col.today .spark-val") || {}).textContent || ""),
+      streak: ((document.querySelector("#streakText") || {}).textContent || "")
+    }));
+    ok("仪表柱状图 7 天都有日期和字数",
+      sparkInfo.cols === 7 && sparkInfo.vals.length === 7 &&
+      sparkInfo.dates.every(function (d) { return /^\d{2}\/\d{2}$/.test(d); }), JSON.stringify(sparkInfo));
+    ok("今日字数非 0（连载保存计入统计）",
+      sparkInfo.today !== "0" && sparkInfo.today.length > 0 && sparkInfo.streak.length > 0, JSON.stringify(sparkInfo));
     await page.locator("#btnExportChapter").click();
     await page.waitForSelector("#menu", { state: "visible", timeout: 3000 });
     ok("连载导出菜单包含「EPUB + 设定附录」", ((await page.locator("#menu").textContent()) || "").includes("设定附录"));

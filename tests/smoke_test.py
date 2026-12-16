@@ -908,6 +908,31 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(err.get("error"))
 
 
+    def test_29_stats_serial(self):
+        """连载章节首次保存计入今日字数；关闭开关后不计；last7 带日期和字数。"""
+        code, st0 = call(self.url("/api/stats"))
+        before = int(st0["stats"]["today"])
+        code, j = call(self.url("/api/projects"), {"title": "统计测试项目", "goal": 3000})
+        self.assertTrue(j.get("ok"), j)
+        d = j["dir"]
+        text = "统计测试连载正文内容"
+        code, j2 = call(self.url("/api/project/chapter"), {"dir": d, "index": 0, "text": text})
+        self.assertTrue(j2.get("ok"), j2)
+        code, st1 = call(self.url("/api/stats"))
+        after = int(st1["stats"]["today"])
+        self.assertEqual(after - before, len(text), (before, after))
+        days = st1["stats"]["last7"]
+        self.assertEqual(len(days), 7)
+        self.assertTrue(all("date" in x and "chars" in x for x in days))
+        self.assertGreaterEqual(int(days[-1]["chars"]), len(text))
+        call(self.url("/api/settings"), {"settings": {"statsIncludeSerial": False}})
+        code, j3 = call(self.url("/api/project/chapter"), {"dir": d, "index": 0, "text": text + "新增内容"})
+        self.assertTrue(j3.get("ok"), j3)
+        code, st2 = call(self.url("/api/stats"))
+        self.assertEqual(int(st2["stats"]["today"]), after)
+        call(self.url("/api/settings"), {"settings": {"statsIncludeSerial": True}})
+
+
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
 

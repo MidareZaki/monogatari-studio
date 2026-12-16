@@ -79,16 +79,27 @@
     }
     if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
 
-    var days = (s.last7 || []).map(function (d) { return Number(d.chars) || 0; });
+    var rawDays = s.last7 || [];
+    var days = rawDays.map(function (d) { return Number(d && d.chars) || 0; });
     var max = Math.max.apply(null, days.concat([1]));
     var bars = $("#sparkBars");
     if (bars) {
-      bars.innerHTML = days.map(function (v) {
-        return '<i style="height:' + Math.max(6, Math.round((v / max) * 100)) + '%"></i>';
-      }).join("") +
-        '<em id="streakText">' +
-        ((s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没写") +
-        "</em>";
+      bars.innerHTML = rawDays.map(function (d, i) {
+        var v = Number(d && d.chars) || 0;
+        var date = String((d && d.date) || "");
+        var md = date.length >= 10 ? date.slice(5).replace("-", "/") : date;
+        var pct = Math.max(4, Math.round((v / max) * 100));
+        var lbl = v >= 10000 ? ((v / 10000).toFixed(1).replace(/\.0$/, "") + "万")
+          : (v >= 1000 ? ((v / 1000).toFixed(1).replace(/\.0$/, "") + "k") : String(v));
+        return '<div class="spark-col' + (i === rawDays.length - 1 ? " today" : "") +
+          '" title="' + esc(date + "：" + v.toLocaleString("zh-CN") + " 字") + '">' +
+          '<span class="spark-val">' + esc(lbl) + "</span>" +
+          '<div class="spark-track"><i style="height:' + pct + '%"></i></div>' +
+          '<span class="spark-date">' + esc(md) + "</span></div>";
+      }).join("");
+    }
+    if ($("#streakText")) {
+      $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没写";
     }
   }
 

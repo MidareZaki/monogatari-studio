@@ -110,6 +110,7 @@
     if (name === "serial") {
       if (typeof paintSerialLore === "function") paintSerialLore();
       if (typeof renderSerialLoreLinks === "function") renderSerialLoreLinks();
+      if (typeof loadStats === "function") loadStats();
     }
   }
 

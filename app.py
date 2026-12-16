@@ -843,12 +843,14 @@ class AppHandler(QuietHandler):
         try:
             enc = "utf-8-sig"
             newline = "\r\n"
+            prev_chars = 0
             if os.path.isfile(path):
                 cur, enc, newline = read_text(path)
+                prev_chars = count_chars(cur)
                 # 内容没变就不写：避免无意义地改 mtime、刷备份、动换行
                 if cur == text:
                     st = os.stat(path)
-                    stats_add(path, count_chars(text))   # 内容没变也要记基线，否则下次增加算不进去
+                    stats_add(path, count_chars(text), prev_chars)   # 内容没变也要记基线，否则下次增加算不进去
                     self._json({
                         "ok": True,
                         "skipped": True,
@@ -861,7 +863,7 @@ class AppHandler(QuietHandler):
                     return
                 make_backup(path)
             atomic_write(path, text, enc, newline)
-            stats_add(path, count_chars(text))
+            stats_add(path, count_chars(text), prev_chars)
             st = os.stat(path)
             self._json({
                 "ok": True,
@@ -905,11 +907,12 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": "目标是文件夹，不能覆盖"}, 400)
             return
         try:
+            prev_chars = count_chars(read_text(path)[0]) if os.path.isfile(path) else 0
             if os.path.isfile(path):
                 make_backup(path)
             atomic_write(path, text, "utf-8-sig", "\r\n")
             EXTRA_ALLOWED.add(os.path.normcase(path))
-            stats_add(path, count_chars(text))
+            stats_add(path, count_chars(text), prev_chars)
             st = os.stat(path)
             self._json({
                 "ok": True,
@@ -2005,10 +2008,11 @@ class AppHandler(QuietHandler):
                 return
             i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
             fp = os.path.join(d, "章节", chaps[i]["file"])
+            prev_chars = int(chaps[i].get("chars") or 0)
             atomic_write(fp, text, "utf-8-sig", "\r\n")
             chaps[i]["chars"] = count_chars(text)
             if _stats_include_serial():
-                stats_add(d + "#" + str(i), chaps[i]["chars"])
+                stats_add(d + "#" + str(i), chaps[i]["chars"], prev_chars)
             meta["chapters"] = chaps
             meta["lastIndex"] = i            # 记住最后编辑的章节
             meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")

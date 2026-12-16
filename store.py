@@ -290,15 +290,19 @@ def save_stats(st):
     os.replace(tmp, p)
 
 
-def stats_add(key, chars):
+def stats_add(key, chars, prev=None):
     """按文档累计当日净增字数（只记增加，删字不倒扣）。
 
     ThreadingHTTPServer 每个请求一个线程：保存章节与保存主稿可能同时命中，
     读-改-写必须串行，否则两次 stats_add 会互相覆盖。
+    prev: 本次保存前的旧字数；当 baseline 里还没有这个 key 时用它兜底，
+          这样新章节/新文件第一次保存也能把今天写的字数算进去。
     """
     with _stats_lock:
         st = load_stats()
         base = st["baseline"].get(key)
+        if base is None and prev is not None:
+            base = prev
         today = time.strftime("%Y-%m-%d")
         if base is not None and chars > base:
             day = st["days"].setdefault(today, {"chars": 0})

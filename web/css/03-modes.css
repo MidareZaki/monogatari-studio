@@ -306,29 +306,43 @@
 .citem.dropbefore { box-shadow: inset 0 2px 0 var(--accent); }
 .citem.dropafter { box-shadow: inset 0 -2px 0 var(--accent); }
 
-/* 连载：连更小柱图 */
-.spark {
+/* 连载：近 7 天字数小柱图（带日期与字数） */
+.spark-head {
   margin-top: auto;
-  display: flex; align-items: flex-end; gap: 4px;
-  height: 56px;
-  padding: 8px 4px 18px;
-  position: relative;
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 0 4px 4px;
+  font-size: 11px; color: var(--sub);
 }
-.spark i {
-  flex: 1;
+.spark-head em { font-style: normal; color: var(--sub); }
+.spark {
+  display: flex; align-items: stretch; gap: 4px;
+  height: 76px;
+  padding: 2px 4px 0;
+}
+.spark-col {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.spark-val {
+  font-size: 9.5px; line-height: 1; height: 11px; color: var(--sub);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.spark-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.spark-track i {
+  width: 100%;
   background: var(--accent-soft);
   border-top: 2px solid var(--accent);
   border-radius: 2px 2px 0 0;
-  min-height: 4px;
+  min-height: 3px;
   transition: height var(--t-slow);
 }
-.spark i:last-of-type { background: var(--accent); opacity: .35; }
-.spark em {
-  position: absolute; left: 4px; bottom: 0;
-  font-style: normal;
-  font-size: 11px;
-  color: var(--sub);
+.spark-date {
+  font-size: 9.5px; line-height: 1; height: 11px; color: var(--sub);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
 }
+.spark-col.today .spark-val,
+.spark-col.today .spark-date { color: var(--accent); font-weight: 600; }
+.spark-col.today .spark-track i { background: var(--accent); opacity: .55; }
 
 /* 窄窗口：仪表只留数字 */
 @media (max-width: 1100px) {
