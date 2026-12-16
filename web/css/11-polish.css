@@ -115,3 +115,83 @@ body.no-anim .savebar,
 body.no-anim #bootVeil .boot-dots i {
   animation: none !important;
 }
+
+
+/* ============================ 可选进阶 ============================ */
+
+/* 背景图 + 遮罩：只有给了背景图时才显示背景层 */
+body.has-bg .shell,
+body.has-bg .stage,
+body.has-bg .rail,
+body.has-bg .statusbar,
+body.has-bg .settings-page,
+body.has-bg .titlebar { background: transparent; }
+body.has-bg .set-card,
+body.has-bg .todaycard,
+body.has-bg .musicblock,
+body.has-bg .sidedrawer { background: rgba(16, 20, 28, .68); }
+body:not(.dark).has-bg .set-card,
+body:not(.dark).has-bg .todaycard,
+body:not(.dark).has-bg .musicblock,
+body:not(.dark).has-bg .sidedrawer { background: rgba(250, 250, 252, .72); }
+#bgLayer { transition: filter var(--t-slow) ease-out, transform var(--t-slow) cubic-bezier(.16, 1, .3, 1); }
+#bgTint { transition: background var(--t-slow) ease-out; }
+
+/* 今日目标环形进度 */
+.todaycard .tc-wrap { display: flex; align-items: center; gap: 9px; }
+.todaycard .tc-body { flex: 1 1 auto; min-width: 0; }
+.tring { width: 34px; height: 34px; flex: none; transform: rotate(-90deg); }
+.tring-track { fill: none; stroke: var(--line); stroke-width: 3; }
+.tring-arc {
+  fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round;
+  transition: stroke-dashoffset var(--t-slow) cubic-bezier(.16, 1, .3, 1);
+}
+
+/* 窗口按钮 SVG 图标 */
+.winbtn .ico { width: 12px; height: 12px; }
+
+/* 操作 OSD */
+.osd {
+  position: fixed; left: 50%; top: 42%; z-index: 80;
+  transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 10px;
+  background: rgba(16, 20, 28, .84); color: #fff;
+  font-size: 13px; font-weight: 600; letter-spacing: .01em;
+  pointer-events: none; opacity: 0; white-space: nowrap;
+  transition: opacity 180ms ease-out;
+}
+.osd.show { opacity: 1; animation: osdIn 240ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes osdIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.97); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+/* 阅读器：进度条可点击 + 章末卡片 */
+.progress-line { cursor: pointer; }
+.progress-line::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 14px; }
+.progress-line:hover i { filter: brightness(1.2); }
+.chap-end {
+  width: 100%; max-width: var(--read-width, 912px);
+  margin: 6px auto 30px; padding: 22px 26px 26px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  text-align: center; color: var(--read-fg);
+  border-top: 1px dashed var(--read-line);
+  animation: chapEndIn 240ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.chap-end[hidden] { display: none; }
+@keyframes chapEndIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.ce-title { font-size: 14px; font-weight: 650; letter-spacing: .06em; opacity: .85; }
+.ce-sub { font-size: 12px; color: var(--read-dim); max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+.ce-actions .btn { min-width: 108px; height: 34px; font-size: 13px; }
+body.read-paged .chap-end { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .osd.show { animation-duration: 1ms; }
+  .chap-end { animation-duration: 1ms; }
+}
+body.no-anim .osd.show,
+body.no-anim .chap-end { animation: none !important; }

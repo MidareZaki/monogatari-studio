@@ -246,4 +246,17 @@
     } catch (e) { /* 忽略拼音表异常，退回直搜 */ }
     return false;
   };
+
+  /* 操作 OSD：短暂浮现一行提示（切歌 / 调音量 / 改字号等），不抢焦点 */
+  var osdTimer = 0;
+  window.osd = function (text) {
+    var el = document.querySelector("#osd");
+    if (!el) return;
+    el.textContent = String(text == null ? "" : text);
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(function () { el.classList.remove("show"); }, 1100);
+  };
 })();

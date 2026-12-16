@@ -70,8 +70,12 @@
     var goal = Math.max(100, Number(dailyGoal) || 12000);
     if ($("#todayGoalLabel")) $("#todayGoalLabel").textContent = "/ " + goal.toLocaleString("zh-CN") + " 字";
     if ($("#todayChars")) $("#todayChars").textContent = today.toLocaleString("zh-CN");
+    var pct = Math.max(0, Math.min(1, today / goal));
     if ($("#todayBar")) {
-      $("#todayBar").style.width = Math.min(100, (today / goal) * 100).toFixed(1) + "%";
+      $("#todayBar").style.width = (pct * 100).toFixed(1) + "%";
+    }
+    if ($("#todayRing")) {
+      $("#todayRing").style.strokeDashoffset = String((100 - pct * 100).toFixed(1));
     }
     if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
 

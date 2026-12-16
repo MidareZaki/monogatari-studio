@@ -527,6 +527,7 @@
     trackIdx = (i + tracks.length) % tracks.length;
     prog = 0;
     saveMusicState();          /* 记住这次选的是哪首 */
+    if (window.osd && tracks[trackIdx]) window.osd("♪ " + tracks[trackIdx].name);
 
     if (musicReal && window.WSAPI) {
       var t = tracks[trackIdx];
@@ -1097,6 +1098,7 @@
     $("#mpVolNum").textContent = volume;
     if (audio) audio.volume = volume / 100;      /* flac / ogg 用的是 <audio> */
     if (musicReal) musicAction({ action: "volume", volume: volume });
+    if (window.osd) window.osd("音量 " + volume + "%");
     saveMusicState();
   });
 

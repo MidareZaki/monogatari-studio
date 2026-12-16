@@ -38,6 +38,9 @@
   var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
   var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
   var settingsOpen = false;        /* 当前是否在独立设置页 */
+  var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
+  var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
+  var bgBlur = 0;                  /* 背景图静态模糊 px */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";

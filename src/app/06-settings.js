@@ -58,6 +58,7 @@
     $$("#themeGrid .theme-chip").forEach(function (b) {
       b.classList.toggle("on", b.dataset.theme === name);
     });
+    if (typeof applyBackground === "function") applyBackground(true);
   }
 
   $$("#themeGrid .theme-chip").forEach(function (b) {
@@ -378,7 +379,8 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: ""
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
+    bgImage: "", bgDim: 40, bgBlur: 0
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -516,6 +518,13 @@
         if (pn) { pn.value = ""; pn.dispatchEvent(new Event("input", { bubbles: true })); }
         break;
       }
+      case "bgImage": {
+        bgImage = "";
+        applyBackground(true);
+        break;
+      }
+      case "bgDim": setRangeValue("#setBgDim", SETTING_DEFAULTS.bgDim); break;
+      case "bgBlur": setRangeValue("#setBgBlur", SETTING_DEFAULTS.bgBlur); break;
     }
     scheduleSaveSettings();
   }
@@ -605,6 +614,63 @@
     if (resetAll) resetAll.addEventListener("click", function () {
       askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名等都会回到默认值；文稿与设定不受影响。")
         .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("已恢复全部默认设置", "ok"); } });
+    });
+
+    var pickBg = $("#btnPickBg");
+    if (pickBg) pickBg.addEventListener("click", function () {
+      var f = $("#setBgFile");
+      if (f) { f.value = ""; f.click(); }
+    });
+    var bgFile = $("#setBgFile");
+    if (bgFile) bgFile.addEventListener("change", function () {
+      var file = this.files && this.files[0];
+      if (!file) return;
+      var input = this;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var maxW = 1600;
+          var scale = Math.min(1, maxW / Math.max(1, img.width));
+          var w = Math.max(1, Math.round(img.width * scale));
+          var h = Math.max(1, Math.round(img.height * scale));
+          var c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          var data = "";
+          try { data = c.toDataURL("image/jpeg", 0.82); } catch (e) { wsLog("app", e); }
+          if (!data) { flashStatus("图片处理失败", "warn"); return; }
+          bgImage = data;
+          applyBackground(false);
+          scheduleSaveSettings();
+          flashStatus("已设置背景图", "ok");
+        };
+        img.onerror = function () { flashStatus("图片格式不支持", "warn"); };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+      input.value = "";
+    });
+    var clearBg = $("#btnClearBg");
+    if (clearBg) clearBg.addEventListener("click", function () {
+      bgImage = "";
+      applyBackground(false);
+      scheduleSaveSettings();
+      flashStatus("已清除背景图", "ok");
+    });
+    var bgDimEl = $("#setBgDim");
+    if (bgDimEl) bgDimEl.addEventListener("input", function () {
+      bgDim = Math.max(0, Math.min(80, Math.round(Number(this.value) || 0)));
+      if ($("#setBgDimVal")) $("#setBgDimVal").textContent = bgDim + "%";
+      applyBackground(true);
+      scheduleSaveSettings();
+    });
+    var bgBlurEl = $("#setBgBlur");
+    if (bgBlurEl) bgBlurEl.addEventListener("input", function () {
+      bgBlur = Math.max(0, Math.min(24, Math.round(Number(this.value) || 0)));
+      if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
+      applyBackground(true);
+      scheduleSaveSettings();
     });
 
     var sc = $("#btnSelfcheck");

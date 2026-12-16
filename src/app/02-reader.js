@@ -5,6 +5,24 @@
   var chapIdx = Math.max(0, chapters.indexOf("第七章 启程"));
   var currentBook = null;
 
+  function renderChapterEnd() {
+    var box = $("#chapEnd");
+    if (!box) return;
+    var hasNext = chapIdx < chapters.length - 1;
+    var sub = $("#chapEndSub");
+    if (sub) {
+      sub.textContent = hasNext
+        ? ("下一章：" + (chapters[chapIdx + 1] || ""))
+        : "已经是最后一章了";
+    }
+    var nextBtn = $("#ceNext");
+    if (nextBtn) {
+      nextBtn.hidden = !hasNext;
+      nextBtn.disabled = !hasNext;
+    }
+    box.hidden = false;
+  }
+
   function renderChapter() {
     var name = chapters[chapIdx] || "";
     var total = (currentBook && currentBook.ch) || chapters.length;
@@ -22,6 +40,7 @@
       pageReset = true;
     }
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
+    renderChapterEnd();
     renderBookmarks();
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
@@ -118,6 +137,20 @@
   });
   $("#btnNext").addEventListener("click", function () {
     if (chapIdx < chapters.length - 1) { chapIdx++; renderChapter(); }
+  });
+
+  if ($("#ceNext")) $("#ceNext").addEventListener("click", function () {
+    if (chapIdx < chapters.length - 1) { chapIdx++; renderChapter(); }
+  });
+  if ($("#ceToc")) $("#ceToc").addEventListener("click", function () {
+    if (typeof openDrawer === "function") openDrawer();
+  });
+  if ($("#readProgressLine")) $("#readProgressLine").addEventListener("click", function (e) {
+    if (!chapters.length) return;
+    var r = this.getBoundingClientRect();
+    var frac = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+    var target = Math.min(chapters.length - 1, Math.floor(frac * chapters.length));
+    if (target !== chapIdx) { chapIdx = target; renderChapter(); }
   });
 
   /* 阅读底色：纸 / 米黄 / 夜间 */

@@ -59,6 +59,9 @@
   var onboardingDone = false;      /* 首次命名是否已处理（老用户静默 true） */
   var onboardingPending = false;   /* 首次命名弹窗未确认前不落盘设置 */
   var settingsOpen = false;        /* 当前是否在独立设置页 */
+  var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
+  var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
+  var bgBlur = 0;                  /* 背景图静态模糊 px */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -283,6 +286,24 @@
   var chapIdx = Math.max(0, chapters.indexOf("第七章 启程"));
   var currentBook = null;
 
+  function renderChapterEnd() {
+    var box = $("#chapEnd");
+    if (!box) return;
+    var hasNext = chapIdx < chapters.length - 1;
+    var sub = $("#chapEndSub");
+    if (sub) {
+      sub.textContent = hasNext
+        ? ("下一章：" + (chapters[chapIdx + 1] || ""))
+        : "已经是最后一章了";
+    }
+    var nextBtn = $("#ceNext");
+    if (nextBtn) {
+      nextBtn.hidden = !hasNext;
+      nextBtn.disabled = !hasNext;
+    }
+    box.hidden = false;
+  }
+
   function renderChapter() {
     var name = chapters[chapIdx] || "";
     var total = (currentBook && currentBook.ch) || chapters.length;
@@ -300,6 +321,7 @@
       pageReset = true;
     }
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
+    renderChapterEnd();
     renderBookmarks();
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
@@ -396,6 +418,20 @@
   });
   $("#btnNext").addEventListener("click", function () {
     if (chapIdx < chapters.length - 1) { chapIdx++; renderChapter(); }
+  });
+
+  if ($("#ceNext")) $("#ceNext").addEventListener("click", function () {
+    if (chapIdx < chapters.length - 1) { chapIdx++; renderChapter(); }
+  });
+  if ($("#ceToc")) $("#ceToc").addEventListener("click", function () {
+    if (typeof openDrawer === "function") openDrawer();
+  });
+  if ($("#readProgressLine")) $("#readProgressLine").addEventListener("click", function (e) {
+    if (!chapters.length) return;
+    var r = this.getBoundingClientRect();
+    var frac = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+    var target = Math.min(chapters.length - 1, Math.floor(frac * chapters.length));
+    if (target !== chapIdx) { chapIdx = target; renderChapter(); }
   });
 
   /* 阅读底色：纸 / 米黄 / 夜间 */
@@ -1884,6 +1920,7 @@
     $$("#themeGrid .theme-chip").forEach(function (b) {
       b.classList.toggle("on", b.dataset.theme === name);
     });
+    if (typeof applyBackground === "function") applyBackground(true);
   }
 
   $$("#themeGrid .theme-chip").forEach(function (b) {
@@ -2204,7 +2241,8 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
-    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: ""
+    dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
+    bgImage: "", bgDim: 40, bgBlur: 0
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -2342,6 +2380,13 @@
         if (pn) { pn.value = ""; pn.dispatchEvent(new Event("input", { bubbles: true })); }
         break;
       }
+      case "bgImage": {
+        bgImage = "";
+        applyBackground(true);
+        break;
+      }
+      case "bgDim": setRangeValue("#setBgDim", SETTING_DEFAULTS.bgDim); break;
+      case "bgBlur": setRangeValue("#setBgBlur", SETTING_DEFAULTS.bgBlur); break;
     }
     scheduleSaveSettings();
   }
@@ -2431,6 +2476,63 @@
     if (resetAll) resetAll.addEventListener("click", function () {
       askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名等都会回到默认值；文稿与设定不受影响。")
         .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("已恢复全部默认设置", "ok"); } });
+    });
+
+    var pickBg = $("#btnPickBg");
+    if (pickBg) pickBg.addEventListener("click", function () {
+      var f = $("#setBgFile");
+      if (f) { f.value = ""; f.click(); }
+    });
+    var bgFile = $("#setBgFile");
+    if (bgFile) bgFile.addEventListener("change", function () {
+      var file = this.files && this.files[0];
+      if (!file) return;
+      var input = this;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var maxW = 1600;
+          var scale = Math.min(1, maxW / Math.max(1, img.width));
+          var w = Math.max(1, Math.round(img.width * scale));
+          var h = Math.max(1, Math.round(img.height * scale));
+          var c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          var data = "";
+          try { data = c.toDataURL("image/jpeg", 0.82); } catch (e) { wsLog("app", e); }
+          if (!data) { flashStatus("图片处理失败", "warn"); return; }
+          bgImage = data;
+          applyBackground(false);
+          scheduleSaveSettings();
+          flashStatus("已设置背景图", "ok");
+        };
+        img.onerror = function () { flashStatus("图片格式不支持", "warn"); };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+      input.value = "";
+    });
+    var clearBg = $("#btnClearBg");
+    if (clearBg) clearBg.addEventListener("click", function () {
+      bgImage = "";
+      applyBackground(false);
+      scheduleSaveSettings();
+      flashStatus("已清除背景图", "ok");
+    });
+    var bgDimEl = $("#setBgDim");
+    if (bgDimEl) bgDimEl.addEventListener("input", function () {
+      bgDim = Math.max(0, Math.min(80, Math.round(Number(this.value) || 0)));
+      if ($("#setBgDimVal")) $("#setBgDimVal").textContent = bgDim + "%";
+      applyBackground(true);
+      scheduleSaveSettings();
+    });
+    var bgBlurEl = $("#setBgBlur");
+    if (bgBlurEl) bgBlurEl.addEventListener("input", function () {
+      bgBlur = Math.max(0, Math.min(24, Math.round(Number(this.value) || 0)));
+      if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
+      applyBackground(true);
+      scheduleSaveSettings();
     });
 
     var sc = $("#btnSelfcheck");
@@ -3363,6 +3465,7 @@
       $("#setFontSizeVal").textContent = v;
     }
     flashStatus("正文字号 " + v + "px", "ok");
+    if (window.osd) window.osd("正文字号 " + v + "px");
   });
 
 /* ===== src/app/10-serial-core.js ===== */
@@ -3805,8 +3908,12 @@
     var goal = Math.max(100, Number(dailyGoal) || 12000);
     if ($("#todayGoalLabel")) $("#todayGoalLabel").textContent = "/ " + goal.toLocaleString("zh-CN") + " 字";
     if ($("#todayChars")) $("#todayChars").textContent = today.toLocaleString("zh-CN");
+    var pct = Math.max(0, Math.min(1, today / goal));
     if ($("#todayBar")) {
-      $("#todayBar").style.width = Math.min(100, (today / goal) * 100).toFixed(1) + "%";
+      $("#todayBar").style.width = (pct * 100).toFixed(1) + "%";
+    }
+    if ($("#todayRing")) {
+      $("#todayRing").style.strokeDashoffset = String((100 - pct * 100).toFixed(1));
     }
     if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
 
@@ -4336,6 +4443,27 @@
   var SETTINGS_KEY = "ws.settings";
   var bootMode = "restore";
 
+  /* ---------- 背景图 / 遮罩 / 背景模糊 ---------- */
+  function applyBackground(silent) {
+    var layer = $("#bgLayer"), tint = $("#bgTint");
+    if (!layer || !tint) return;
+    var has = !!bgImage;
+    document.body.classList.toggle("has-bg", has);
+    layer.style.backgroundImage = has ? 'url("' + bgImage + '")' : "";
+    layer.style.filter = has && bgBlur > 0 ? "blur(" + bgBlur + "px)" : "";
+    layer.style.transform = has && bgBlur > 0 ? "scale(1.06)" : "";
+    var dark = document.body.classList.contains("dark");
+    var rgb = dark ? "8, 10, 14" : "245, 247, 250";
+    tint.style.background = has
+      ? "rgba(" + rgb + ", " + (bgDim / 100).toFixed(2) + ")"
+      : "transparent";
+    var dimEl = $("#setBgDim"), blurEl = $("#setBgBlur");
+    if (dimEl) dimEl.value = bgDim;
+    if ($("#setBgDimVal")) $("#setBgDimVal").textContent = bgDim + "%";
+    if (blurEl) blurEl.value = bgBlur;
+    if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
+  }
+
   /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
   function normWorkshopName(v) {
     var t = String(v || "").trim().slice(0, 12);
@@ -4472,6 +4600,9 @@
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
+      bgImage: bgImage,
+      bgDim: bgDim,
+      bgBlur: bgBlur,
       savedAt: new Date().toISOString()
     };
   }
@@ -4480,6 +4611,10 @@
     if (!s || typeof s !== "object") return;
     if (s.workshopName) applyWorkshopName(s.workshopName, true);
     if (typeof s.penName === "string") applyPenName(s.penName);
+    bgImage = (typeof s.bgImage === "string") ? s.bgImage : "";
+    bgDim = (typeof s.bgDim === "number" && isFinite(s.bgDim)) ? Math.max(0, Math.min(80, Math.round(s.bgDim))) : 40;
+    bgBlur = (typeof s.bgBlur === "number" && isFinite(s.bgBlur)) ? Math.max(0, Math.min(24, Math.round(s.bgBlur))) : 0;
+    applyBackground(true);
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {

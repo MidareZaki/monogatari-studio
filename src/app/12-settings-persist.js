@@ -4,6 +4,27 @@
   var SETTINGS_KEY = "ws.settings";
   var bootMode = "restore";
 
+  /* ---------- 背景图 / 遮罩 / 背景模糊 ---------- */
+  function applyBackground(silent) {
+    var layer = $("#bgLayer"), tint = $("#bgTint");
+    if (!layer || !tint) return;
+    var has = !!bgImage;
+    document.body.classList.toggle("has-bg", has);
+    layer.style.backgroundImage = has ? 'url("' + bgImage + '")' : "";
+    layer.style.filter = has && bgBlur > 0 ? "blur(" + bgBlur + "px)" : "";
+    layer.style.transform = has && bgBlur > 0 ? "scale(1.06)" : "";
+    var dark = document.body.classList.contains("dark");
+    var rgb = dark ? "8, 10, 14" : "245, 247, 250";
+    tint.style.background = has
+      ? "rgba(" + rgb + ", " + (bgDim / 100).toFixed(2) + ")"
+      : "transparent";
+    var dimEl = $("#setBgDim"), blurEl = $("#setBgBlur");
+    if (dimEl) dimEl.value = bgDim;
+    if ($("#setBgDimVal")) $("#setBgDimVal").textContent = bgDim + "%";
+    if (blurEl) blurEl.value = bgBlur;
+    if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
+  }
+
   /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
   function normWorkshopName(v) {
     var t = String(v || "").trim().slice(0, 12);
@@ -140,6 +161,9 @@
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
+      bgImage: bgImage,
+      bgDim: bgDim,
+      bgBlur: bgBlur,
       savedAt: new Date().toISOString()
     };
   }
@@ -148,6 +172,10 @@
     if (!s || typeof s !== "object") return;
     if (s.workshopName) applyWorkshopName(s.workshopName, true);
     if (typeof s.penName === "string") applyPenName(s.penName);
+    bgImage = (typeof s.bgImage === "string") ? s.bgImage : "";
+    bgDim = (typeof s.bgDim === "number" && isFinite(s.bgDim)) ? Math.max(0, Math.min(80, Math.round(s.bgDim))) : 40;
+    bgBlur = (typeof s.bgBlur === "number" && isFinite(s.bgBlur)) ? Math.max(0, Math.min(24, Math.round(s.bgBlur))) : 0;
+    applyBackground(true);
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {

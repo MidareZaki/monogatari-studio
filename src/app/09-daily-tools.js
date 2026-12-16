@@ -162,5 +162,6 @@
       $("#setFontSizeVal").textContent = v;
     }
     flashStatus("正文字号 " + v + "px", "ok");
+    if (window.osd) window.osd("正文字号 " + v + "px");
   });
 

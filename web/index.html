@@ -45,6 +45,9 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="i-lore" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -98,8 +101,16 @@
 
     <div class="railfoot">
       <div class="todaycard">
-        <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim" id="todayGoalLabel">/ 12,000 字</span></div>
-        <div class="tcbar"><i id="todayBar" style="width:10.3%"></i></div>
+        <div class="tc-wrap">
+          <svg class="tring" viewBox="0 0 36 36" aria-hidden="true">
+            <circle class="tring-track" cx="18" cy="18" r="15.9155"></circle>
+            <circle class="tring-arc" id="todayRing" cx="18" cy="18" r="15.9155" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"></circle>
+          </svg>
+          <div class="tc-body">
+            <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim" id="todayGoalLabel">/ 12,000 字</span></div>
+            <div class="tcbar"><i id="todayBar" style="width:10.3%"></i></div>
+          </div>
+        </div>
       </div>
       <div class="musicwrap">
         <button class="musicblock" id="musicBlock">
@@ -117,9 +128,9 @@
     <header class="titlebar" id="titlebar">
       <span class="wintitle" id="wintitle">日常</span>
       <div class="winbtns">
-        <button class="winbtn" data-win="min" title="最小化">─</button>
-        <button class="winbtn" data-win="max" title="最大化">▢</button>
-        <button class="winbtn danger" data-win="close" title="关闭">✕</button>
+        <button class="winbtn" data-win="min" title="最小化" aria-label="最小化"><svg class="ico" viewBox="0 0 24 24"><use href="#i-min"/></svg></button>
+        <button class="winbtn" data-win="max" title="最大化" aria-label="最大化"><svg class="ico" viewBox="0 0 24 24"><use href="#i-max"/></svg></button>
+        <button class="winbtn danger" data-win="close" title="关闭" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
       </div>
     </header>
 
@@ -246,7 +257,7 @@
 
           <!-- 单章一页：正文居中，底部固定上一章/下一章 -->
           <div class="reader-body" id="readerBody">
-            <div class="progress-line"><i id="readProgress" style="width:16%"></i></div>
+            <div class="progress-line" id="readProgressLine" title="点击跳转到对应章节"><i id="readProgress" style="width:16%"></i></div>
 
             <article class="rtext" id="rtext">
               <h2 class="rtitle" id="rtitle">第三卷 · 第七章 启程</h2>
@@ -258,6 +269,15 @@
               <p>我伸手按住剑柄，指节因为用力而泛白。</p>
               <p class="dim">……（阅读区 · 20pt / 行距 1.9 / 43 字宽 · 单章一页）</p>
             </article>
+
+            <div class="chap-end" id="chapEnd" hidden>
+              <div class="ce-title">已读完本章</div>
+              <div class="ce-sub" id="chapEndSub"></div>
+              <div class="ce-actions">
+                <button class="btn accent" id="ceNext">下一章 →</button>
+                <button class="btn ghost" id="ceToc">回目录</button>
+              </div>
+            </div>
 
             <div class="chapnav">
               <button class="btn ghost" id="btnPrev">← 上一章</button>
@@ -511,6 +531,31 @@
                     <input type="range" id="setRailWidth" min="140" max="300" step="4" value="184">
                     <b id="setRailWidthVal">184px</b>
                     <button class="set-reset" data-reset-btn="railWidth" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="bgImage" data-keywords="背景 图片 壁纸 外观 background">
+                  <div class="set-label"><b>自定义背景图</b><span>选一张本地图片作为界面背景（自动压缩后保存，默认关闭）</span></div>
+                  <div class="set-ctrl">
+                    <input type="file" id="setBgFile" accept="image/*" hidden>
+                    <button class="btn ghost" id="btnPickBg">选择图片…</button>
+                    <button class="btn ghost" id="btnClearBg">清除</button>
+                    <button class="set-reset" data-reset-btn="bgImage" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="bgDim" data-keywords="背景 暗度 遮罩 浓度 dim">
+                  <div class="set-label"><b>背景遮罩</b><span>背景图上叠的遮罩浓度（0%–80%），保证文字清晰</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setBgDim" min="0" max="80" step="5" value="40">
+                    <b id="setBgDimVal">40%</b>
+                    <button class="set-reset" data-reset-btn="bgDim" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="bgBlur" data-keywords="背景 模糊 毛玻璃 blur">
+                  <div class="set-label"><b>背景模糊</b><span>背景图的静态模糊（只处理背景图本身，不影响界面流畅度）</span></div>
+                  <div class="set-ctrl">
+                    <input type="range" id="setBgBlur" min="0" max="24" step="2" value="0">
+                    <b id="setBgBlurVal">0px</b>
+                    <button class="set-reset" data-reset-btn="bgBlur" title="恢复默认">默认</button>
                   </div>
                 </div>
               </div>
@@ -1065,6 +1110,7 @@
   <button class="btn ghost" id="saveBarLater">先不管</button>
 </div>
 <div id="dropHint">松手导入文稿</div>
+<div id="osd" class="osd" aria-live="polite"></div>
 
 <script src="vendor/cm6.js"></script>
 <script src="vendor/pinyin.js"></script>

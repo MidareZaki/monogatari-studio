@@ -152,6 +152,8 @@ async function main() {
     }, null, { timeout: 6000 });
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
     ok("启动遮罩已淡出", await page.locator("#bootVeil").isHidden());
+    ok("今日目标环形进度存在", await page.locator("#todayRing").count() === 1);
+    ok("窗口按钮使用 SVG 图标", await page.locator(".winbtns .winbtn svg").count() === 3);
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");
 
@@ -291,6 +293,7 @@ async function main() {
     await page.locator("#thumbgrid .bookcard").first().click();
     await page.waitForTimeout(700);
     ok("阅读器打开", await page.locator("#readerView").isVisible());
+    ok("阅读器章末卡片显示", await page.locator("#chapEnd").isVisible());
     ok("书名已填充", (await page.locator("#rbName").textContent()).trim().length > 0);
 
     /* 阅读器查找：正文高亮 + 只读（替换行收起，不再出现“改了其实没落盘”） */
@@ -632,6 +635,27 @@ async function main() {
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
     await page.waitForTimeout(250);
     ok("主题切换生效", await page.evaluate(() => document.body.dataset.theme) === "teal");
+
+    // 自定义背景图（1×1 PNG → 前端压缩为 dataURL → 背景层开启；清除恢复）
+    await page.locator("#setBgFile").setInputFiles({
+      name: "bg.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+    });
+    await page.waitForTimeout(550);
+    ok("选择背景图启用背景层", await page.evaluate(() =>
+      document.body.classList.contains("has-bg") &&
+      (document.querySelector("#bgLayer").style.backgroundImage || "").includes("data:image")));
+    await page.locator("#btnClearBg").click();
+    await page.waitForTimeout(250);
+    ok("清除背景图恢复默认", await page.evaluate(() => !document.body.classList.contains("has-bg")));
+
+    // 操作 OSD
+    ok("OSD 提示可显示", await page.evaluate(() => {
+      window.osd("测试提示");
+      const o = document.querySelector("#osd");
+      return !!o && o.classList.contains("show") && o.textContent === "测试提示";
+    }));
 
     // 切到「写作」分类再改今日目标
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
