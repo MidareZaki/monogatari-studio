@@ -740,12 +740,12 @@ async function main() {
     ok("角色默认进入关系星图", await page.locator("#loreGraphWrap").isVisible());
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(200);
-    await page.locator("#lfName").fill("洛琪希");
+    await page.locator("#lfName").fill("沈知微");
     await page.waitForTimeout(150);
-    ok("星图节点实时同步角色名", (await page.locator("#loreGraphNodes .lg-node").first().textContent()).includes("洛琪希"));
+    ok("星图节点实时同步角色名", (await page.locator("#loreGraphNodes .lg-node").first().textContent()).includes("沈知微"));
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(150);
-    await page.locator("#lfName").fill("鲁迪乌斯");
+    await page.locator("#lfName").fill("顾清和");
     await page.locator("#lfRelLabel").fill("师徒");
     await page.locator("#btnRelAdd").click();
     await page.waitForTimeout(150);
@@ -758,11 +758,11 @@ async function main() {
       return er.width + er.height > 0 && er.left >= cr.left - 40 && er.top >= cr.top - 40;
     });
     ok("星图关系连线正确渲染在画布内", edgeInView);
-    await page.fill("#loreSearch", "ldws");
+    await page.fill("#loreSearch", "gqh");
     await page.waitForTimeout(260);
     ok("设定搜索支持拼音首字母",
       (await page.locator("#loreGraphNodes .lg-node").count()) === 1 &&
-      ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("鲁迪乌斯"));
+      ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("顾清和"));
     await page.fill("#loreSearch", "");
     await page.waitForTimeout(260);
     await page.locator('#loreEditorForm [data-focus-field="hiddenNotes"]').click();

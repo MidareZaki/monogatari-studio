@@ -117,19 +117,19 @@ async function main() {
     ok("新建后自动打开编辑器并聚焦姓名",
       await page.locator("#loreEditorForm").isVisible() &&
       (await page.locator("#lfName").inputValue()).startsWith("新角色"));
-    await page.locator("#lfName").fill("洛琪希");
+    await page.locator("#lfName").fill("沈知微");
     await page.waitForTimeout(400);
-    ok("节点名实时同步", ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("洛琪希"));
+    ok("节点名实时同步", ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("沈知微"));
 
     const p2now = await blankPoint(0.70, 0.34);
     await page.mouse.dblclick(p2now.x, p2now.y);
     await page.waitForTimeout(650);
     ok("双击空白新建第二个角色", (await page.locator("#loreGraphNodes .lg-node").count()) === 2);
-    await page.locator("#lfName").fill("鲁迪乌斯");
+    await page.locator("#lfName").fill("顾清和");
     await page.waitForTimeout(450);
 
-    const nodeL = page.locator("#loreGraphNodes .lg-node", { hasText: "洛琪希" }).first();
-    const nodeR = page.locator("#loreGraphNodes .lg-node", { hasText: "鲁迪乌斯" }).first();
+    const nodeL = page.locator("#loreGraphNodes .lg-node", { hasText: "沈知微" }).first();
+    const nodeR = page.locator("#loreGraphNodes .lg-node", { hasText: "顾清和" }).first();
 
     console.log("悬停连接点拖线");
     /* 复现真实用户的 115% 界面缩放：预览线末端必须紧贴鼠标 */
@@ -168,15 +168,15 @@ async function main() {
     ok("从连接点拖到角色弹出关系弹窗", await page.locator("#lgRelModal").isVisible());
     ok("新建关系弹窗不显示「删除连线」", await page.locator("#lgRelDel").isHidden());
     const sub1 = (await page.locator("#lgRelSub").textContent()) || "";
-    ok("关系弹窗显示起止角色", sub1.includes("洛琪希") && sub1.includes("鲁迪乌斯"), sub1);
+    ok("关系弹窗显示起止角色", sub1.includes("沈知微") && sub1.includes("顾清和"), sub1);
     await page.locator('#lgRelTypes .lg-rel-type[data-rtype="rival"]').click();
     await page.locator("#lgRelLabel").fill("宿敌");
     await page.locator("#lgRelOk").click();
     await page.waitForTimeout(750);
     ok("确定后生成关系连线", (await page.locator("#loreGraphSvg .lg-edge").count()) === 1);
     const st1 = await waitState(page, (s) => s.rels.length === 1 && s.chars.length === 2);
-    const idL = st1.chars.find((c) => c.name === "洛琪希").id;
-    const idR = st1.chars.find((c) => c.name === "鲁迪乌斯").id;
+    const idL = st1.chars.find((c) => c.name === "沈知微").id;
+    const idR = st1.chars.find((c) => c.name === "顾清和").id;
     const r1 = st1.rels[0];
     ok("新关系类型 / 方向 / 关系词正确",
       r1.type === "rival" && r1.dir === "oneway" && r1.label === "宿敌" && r1.from === idL && r1.to === idR,
@@ -206,7 +206,7 @@ async function main() {
     ok("Shift 拖拽后关系数变成 2", (await page.locator("#loreGraphSvg .lg-edge").count()) === 2);
     const st2 = await waitState(page, (s) => s.rels.length === 2);
     const r2 = st2.rels.find((r) => r.id !== r1.id);
-    ok("Shift 建出的关系为 鲁迪乌斯 ↔ 洛琪希（暗线/义兄妹）",
+    ok("Shift 建出的关系为 顾清和 ↔ 沈知微（暗线/义兄妹）",
       r2 && r2.type === "secret" && r2.dir === "both" && r2.label === "义兄妹" &&
       r2.from === idR && r2.to === idL, JSON.stringify(r2));
 
@@ -223,7 +223,7 @@ async function main() {
     await page.waitForTimeout(200);
     ok("拖到空白自动新建第三个角色", (await page.locator("#loreGraphNodes .lg-node").count()) === 3);
     const sub3 = (await page.locator("#lgRelSub").textContent()) || "";
-    ok("弹窗起点为洛琪希、终点为新角色", sub3.includes("洛琪希") && sub3.includes("新角色 3"), sub3);
+    ok("弹窗起点为沈知微、终点为新角色", sub3.includes("沈知微") && sub3.includes("新角色 3"), sub3);
     await page.locator("#lgRelLabel").fill("同伴");
     await page.locator("#lgRelOk").click();
     await page.waitForTimeout(750);
@@ -231,7 +231,7 @@ async function main() {
     const st3 = await waitState(page, (s) => s.rels.length === 3 && s.chars.length === 3);
     const newChar = st3.chars.find((c) => c.name.startsWith("新角色 3"));
     const r3 = st3.rels.find((r) => r.label === "同伴");
-    ok("新角色带坐标且关系从洛琪希指向新角色",
+    ok("新角色带坐标且关系从沈知微指向新角色",
       !!newChar && typeof newChar.gx === "number" && newChar.gy === newChar.gy &&
       r3 && r3.from === idL && r3.to === newChar.id, JSON.stringify({ newChar, r3 }));
 
@@ -322,7 +322,7 @@ async function main() {
     await page.waitForTimeout(450);
     ok("双击角色打开编辑并选中对应角色",
       await page.locator("#loreEditorForm").isVisible() &&
-      (await page.locator("#lfName").inputValue()) === "洛琪希");
+      (await page.locator("#lfName").inputValue()) === "沈知微");
     const roleGeom = await page.evaluate(() => {
       const node = document.querySelector("#loreGraphNodes .lg-node.on");
       if (!node) return null;

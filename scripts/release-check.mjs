@@ -14,7 +14,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DIST = path.resolve(ROOT, "..", "dist-lab", "WritingStudio");
-const PRIVATE = ["乱" + "崎", "无职" + "转生", "ai" + "writing"];
+const PRIVATE = ["乱" + "崎", "无" + "职", "ai" + "writing", "Mu" + "shoku", "洛" + "琪希", "鲁" + "迪", "卢" + "迪"];
 let bad = 0;
 function ok(name, cond, extra) {
   console.log((cond ? "  ✓ " : "  ✗ ") + name + (cond || !extra ? "" : " — " + extra));
@@ -44,17 +44,17 @@ function walk(p) {
     files.push(p);
   }
 }
-for (const rel of ["app.py", "store.py", "exporter.py", "epub.py", "src", "web", "scripts"]) walk(path.join(ROOT, rel));
+for (const rel of ["app.py", "store.py", "exporter.py", "epub.py", "src", "web", "scripts", "tests",
+  "README.md", "接手说明.md", "交接-Antigravity.md", "物语工坊改造计划.md", "用户使用说明.md"]) walk(path.join(ROOT, rel));
 const hits = [];
 for (const f of files) {
-  if (f.includes(path.join("tests", ""))) continue;
   let txt = "";
   try { txt = readFileSync(f, "utf8"); } catch { continue; }
   for (const word of PRIVATE) {
     if (txt.includes(word)) hits.push(path.relative(ROOT, f) + " ← " + word);
   }
 }
-ok("源码与 web 资源不含私人词", hits.length === 0, hits.join("; "));
+ok("源码 / 测试 / 文档不含私人词", hits.length === 0, hits.join("; "));
 
 /* dist 检查（若已打包） */
 if (existsSync(DIST)) {

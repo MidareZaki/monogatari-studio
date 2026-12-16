@@ -18,7 +18,7 @@ function ok(name, cond, extra) { if (cond) { passed++; console.log("  ✓ " + na
 async function startServer() {
   return startTestServer({
     prefix: "ws-inter-",
-    mainText: "第一章 起\r\n洛琪希 站在门口。\r\n第二章 承\r\n正文二\r\n",
+    mainText: "第一章 起\r\n沈知微 站在门口。\r\n第二章 承\r\n正文二\r\n",
   });
 }
 async function waitFor(fn, ms = 5000) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch (e) { /* 重试 */ } await new Promise((r) => setTimeout(r, 150)); } return false; }
@@ -41,15 +41,15 @@ async function main() {
     await page.waitForTimeout(500);
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(300);
-    await page.locator("#lfName").fill("洛琪希");
+    await page.locator("#lfName").fill("沈知微");
     await page.waitForTimeout(500);
     await page.locator("#btnLoreAppear").click();
     const hasAppear = await waitFor(() => page.locator("#lfAppearList .lf-appear-hit").count().then((n) => n >= 1), 5000);
     const appearText = (await page.locator("#lfAppearList").textContent()) || "";
-    ok("角色卡「查找出场」能反查到日常主稿", hasAppear && appearText.includes("日常") && appearText.includes("洛琪希"), appearText.slice(0, 120));
+    ok("角色卡「查找出场」能反查到日常主稿", hasAppear && appearText.includes("日常") && appearText.includes("沈知微"), appearText.slice(0, 120));
     await page.locator("#lfAppearList .lf-appear-hit").first().click();
     await page.waitForTimeout(600);
-    ok("点出场记录跳到日常对应文件", await page.locator("#view-daily").isVisible() && ((await page.locator("#dailyEditor .cm-content").textContent()) || "").includes("洛琪希"));
+    ok("点出场记录跳到日常对应文件", await page.locator("#view-daily").isVisible() && ((await page.locator("#dailyEditor .cm-content").textContent()) || "").includes("沈知微"));
 
     console.log("2. 连载项目新建时绑定设定作品 + 导出设定附录入口");
     await page.locator('.modeitem[data-mode="serial"]').click();
@@ -118,10 +118,10 @@ async function main() {
     console.log("4. 全局搜索");
     await page.keyboard.press("Control+Shift+F");
     await page.waitForSelector("#globalSearchModal", { state: "visible", timeout: 3000 });
-    await page.locator("#gsInput").fill("洛琪希");
+    await page.locator("#gsInput").fill("沈知微");
     await waitFor(() => page.locator("#gsResults .gs-hit").count().then((n) => n >= 1), 5000);
     const gsText = (await page.locator("#gsResults").textContent()) || "";
-    ok("全局搜索同时命中设定与日常", gsText.includes("洛琪希") && gsText.includes("设定") && gsText.includes("日常"), gsText.slice(0, 160));
+    ok("全局搜索同时命中设定与日常", gsText.includes("沈知微") && gsText.includes("设定") && gsText.includes("日常"), gsText.slice(0, 160));
     await page.locator("#gsClose").click();
 
     console.log("5. 连载计入每日字数开关");

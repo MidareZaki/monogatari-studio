@@ -32,7 +32,7 @@ async function main() {
   await mkdir(OUT, { recursive: true });
   const server = await startTestServer({
     prefix: "ws-flow-",
-    mainText: "第一章 起\r\n洛琪希 站在门口。\r\n第二章 承\r\n正文二\r\n",
+    mainText: "第一章 起\r\n沈知微 站在门口。\r\n第二章 承\r\n正文二\r\n",
     setup: async (ctx) => {
       const book = path.join(ctx.tmp, "书库测试书.txt");
       await writeFile(book,
@@ -155,16 +155,16 @@ async function main() {
     await page.waitForSelector("#menu", { state: "visible", timeout: 3000 });
     await page.locator("#menu button", { hasText: "新建角色" }).first().click();
     await page.waitForTimeout(450);
-    await page.locator("#lfName").fill("洛琪希");
+    await page.locator("#lfName").fill("沈知微");
     await page.waitForTimeout(350);
     const p2 = await blank(0.70, 0.34);
     await page.mouse.dblclick(p2.x, p2.y);
     await page.waitForTimeout(600);
-    await page.locator("#lfName").fill("鲁迪乌斯");
+    await page.locator("#lfName").fill("顾清和");
     await page.waitForTimeout(400);
     ok("星图新建两位角色", (await page.locator("#loreGraphNodes .lg-node").count()) === 2);
-    const nL = page.locator("#loreGraphNodes .lg-node", { hasText: "洛琪希" }).first();
-    const nR = page.locator("#loreGraphNodes .lg-node", { hasText: "鲁迪乌斯" }).first();
+    const nL = page.locator("#loreGraphNodes .lg-node", { hasText: "沈知微" }).first();
+    const nR = page.locator("#loreGraphNodes .lg-node", { hasText: "顾清和" }).first();
     const lc = await planetCenter(nL.locator(".lg-planet"));
     const rc = await planetCenter(nR.locator(".lg-planet"));
     await page.keyboard.down("Shift");
@@ -213,7 +213,7 @@ async function main() {
     const cname = ((await page.locator("#serialList .cname").first().textContent()) || "").trim();
     ok("连载章节列表不重复显示序号", cname === "第一章", cname);
     await page.locator("#serialEditorBody .cm-content").click();
-    await page.keyboard.insertText("视觉检查章节正文 洛琪希");
+    await page.keyboard.insertText("视觉检查章节正文 沈知微");
     await page.keyboard.press("Control+s");
     await page.waitForTimeout(1000);
     ok("连载仪表柱状图有 7 列日期/字数",
@@ -236,7 +236,7 @@ async function main() {
     console.log("7. 全局搜索 / Ctrl+点击角色卡");
     await page.keyboard.press("Control+Shift+F");
     await page.waitForSelector("#globalSearchModal", { state: "visible", timeout: 3000 });
-    await page.locator("#gsInput").fill("洛琪希");
+    await page.locator("#gsInput").fill("沈知微");
     await waitFor(() => page.locator("#gsResults .gs-hit").count().then((n) => n >= 1), 5000);
     ok("全局搜索结果出现", (await page.locator("#gsResults .gs-hit").count()) >= 1);
     await shot(page, "17-global-search");

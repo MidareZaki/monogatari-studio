@@ -615,7 +615,7 @@ class SmokeTest(unittest.TestCase):
             "works": [
                 {
                     "id": "w_a", "name": "第一本",
-                    "characters": [{"id": "c1", "name": "鲁迪乌斯", "alias": "卢迪", "role": "主角",
+                    "characters": [{"id": "c1", "name": "顾清和", "alias": "行舟", "role": "主角",
                                     "faction": "格雷拉特家", "tags": ["魔法"], "summary": "转生者"}],
                     "entries": [{"id": "e1", "title": "无咏唱魔术", "category": "力量体系", "content": "幼年习得"}],
                     "outlines": [{"id": "o1", "volume": "第一卷", "title": "启程", "status": "writing",
@@ -652,7 +652,7 @@ class SmokeTest(unittest.TestCase):
         self.assertIn("无咏唱魔术", md)
 
         # 合并导入到当前作品（w_a）
-        inc = {"work": {"name": "外来", "characters": [{"id": "c2", "name": "洛琪希", "role": "导师"}]}}
+        inc = {"work": {"name": "外来", "characters": [{"id": "c2", "name": "沈知微", "role": "导师"}]}}
         code, j_imp = call(self.url("/api/lore/import"), {"data": inc, "mode": "merge"})
         self.assertTrue(j_imp["ok"], j_imp)
         cur = next(w for w in j_imp["lore"]["works"] if w["id"] == "w_a")
@@ -983,7 +983,7 @@ class CleanEnvTest(unittest.TestCase):
         # 默认主稿应落在程序目录 data/workspace 下，而不是旧私人路径
         self.assertIn("workspace", j["doc"].replace("\\", "/"))
         self.assertFalse(j["doc_exists"])
-        self.assertNotIn("aiwriting", j["doc"])
+        self.assertNotIn("ai" + "writing", j["doc"])
 
     def test_02_missing_doc_returns_404(self):
         code, j = call(self.base + "/api/doc")
@@ -1016,7 +1016,7 @@ class CleanEnvTest(unittest.TestCase):
         with zipfile.ZipFile(ex["path"]) as z:
             opf = z.read("OEBPS/content.opf").decode("utf-8")
         self.assertIn("测试笔名", opf)
-        self.assertNotIn("乱崎", opf)
+        self.assertNotIn("乱" + "崎", opf)
 
 
 if __name__ == "__main__":
