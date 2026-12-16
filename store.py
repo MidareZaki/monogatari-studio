@@ -1,0 +1,480 @@
+# -*- coding: utf-8 -*-
+"""store.py —— 数据层。
+
+只负责「数据存在哪、怎么读写」，不关心 HTTP、窗口、MCI。
+app.py 启动时把日志函数注入进来（set_logger），这里是纯数据逻辑。
+
+包含：
+- 路径：程序目录、data、backups、covers
+- 书库：library.json 的读写、迁移、标签、书 id
+- 分章：章节/卷标题的切分
+- 统计：stats.json 的读写与当日净增
+- 文件：编码探测、原子写、正文缓存
+- 备份：快照生成与轮转
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+
+ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
+LIB_VERSION = 2          # library.json 的结构版本；改动结构时加 1 并写迁移
+
+# 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
+CHAPTER_RE = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40})[ \t]*$",
+    re.M,
+)
+
+# 卷标题（项目导入时先按卷切，再在卷内按章切）
+VOLUME_RE = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]{0,40})[ \t]*$",
+    re.M,
+)
+
+# 卷内分章：不含「卷」，避免把卷标题又当成一章
+CHAPTER_RE_NOVOL = re.compile(
+    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}"
+    r"|间章[^\n]{0,40})[ \t]*$",
+    re.M,
+)
+
+CHAPTER_IN_LINE = re.compile(
+    r"(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
+    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}|间章[^\n]{0,40})"
+)
+
+BACKUP_KEEP_PER_FILE = 20      # 同一个文件只留最近 20 份
+BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
+
+# 日志函数：默认吞掉；app.py 启动时用 set_logger 换成 _boot_log
+_log = lambda _msg: None  # noqa: E731
+
+
+def set_logger(fn):
+    global _log
+    _log = fn
+
+
+# --------------------------------------------------------------------------- #
+# 路径
+# --------------------------------------------------------------------------- #
+def app_dir():
+    """程序目录（打包后是 exe 所在目录，源码运行时是脚本目录）。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def backup_dir():
+    d = os.path.join(app_dir(), "data", "backups")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def lib_file():
+    """书库登记文件（导入过的 txt 列表 + 阅读进度 + 书签）。"""
+    return os.path.join(app_dir(), "data", "library.json")
+
+
+def covers_dir():
+    """书卡自定义封面：按书目 id 命名，一张书一个文件。"""
+    d = os.path.join(app_dir(), "data", "covers")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def project_cover_name(d):
+    """连载项目封面的文件名前缀（按项目目录路径取短哈希）。"""
+    h = hashlib.sha1(os.path.normcase(os.path.abspath(d)).encode("utf-8")).hexdigest()[:12]
+    return "proj-" + h
+
+
+# --------------------------------------------------------------------------- #
+# 书库
+# --------------------------------------------------------------------------- #
+def book_id(path):
+    return hashlib.sha1(os.path.abspath(path).lower().encode("utf-8")).hexdigest()[:10]
+
+
+def book_tags(b):
+    """一本书的标签列表；旧数据里的 favorite 视为「喜欢」标签。"""
+    tags = b.get("tags")
+    out = []
+    if isinstance(tags, list):
+        for t in tags:
+            s = str(t).strip()
+            if s and s not in out:
+                out.append(s)
+    if b.get("favorite") and "喜欢" not in out:
+        out.insert(0, "喜欢")
+    return out
+
+
+def save_library(lib):
+    p = lib_file()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(lib, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
+def migrate_library(data):
+    """把 library.json 升级到当前版本，需要时原地写回。
+
+    v1：只有 books；「喜欢」用 favorite 布尔字段
+    v2：加顶层 v 字段；喜欢同步进 tags（favorite 保留兼容，读取时由 book_tags 合并）
+    """
+    if not isinstance(data, dict):
+        return {"v": LIB_VERSION, "books": []}
+    if not isinstance(data.get("books"), list):
+        data["books"] = []
+
+    raw = data.get("v")
+    try:
+        v = int(raw) if raw is not None else 1
+    except (TypeError, ValueError):
+        v = 1
+
+    changed = False
+    if v < 2:
+        # v1 → v2：把 favorite 迁移成「喜欢」标签
+        for b in data["books"]:
+            if not isinstance(b, dict):
+                continue
+            if b.get("favorite") and "喜欢" not in (b.get("tags") or []):
+                tags = list(b.get("tags") or [])
+                tags.insert(0, "喜欢")
+                b["tags"] = tags
+                changed = True
+        v = 2
+        changed = True
+
+    data["v"] = v
+    if changed:
+        try:
+            save_library(data)
+            _log("library.json 已升级到 v%d" % v)
+        except Exception as exc:
+            _log("library.json 升级写回失败: %s" % exc)
+    return {"v": v, "books": data["books"]}
+
+
+def load_library():
+    try:
+        with open(lib_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("books"), list):
+            return migrate_library(data)
+    except Exception:
+        pass
+    return {"v": LIB_VERSION, "books": []}
+
+
+def book_registered(path):
+    """该路径是否是书库里登记过的书。
+
+    导入允许任意位置的 txt（不在写入白名单内），所以读章节时不能只认白名单，
+    否则导入到别处的书就读不出来；但也不能完全不校验，否则等于开放任意文件读取。
+    """
+    try:
+        target = os.path.normcase(os.path.abspath(path))
+        lib = load_library()
+    except Exception:
+        return False
+    for b in lib.get("books") or []:
+        p = b.get("path") or ""
+        if p and os.path.normcase(os.path.abspath(p)) == target:
+            return True
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# 分章
+# --------------------------------------------------------------------------- #
+def split_chapters(text, rx=None):
+    """按章节标题切分；没有标题就当成一整章。"""
+    marks = list((rx or CHAPTER_RE).finditer(text))
+    if not marks:
+        return [{"title": "全文", "start": 0, "end": len(text)}]
+    out = []
+    if marks[0].start() > 0 and text[:marks[0].start()].strip():
+        out.append({"title": "（开头）", "start": 0, "end": marks[0].start()})
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        out.append({"title": m.group(1).strip(), "start": m.start(), "end": end})
+    return out
+
+
+def book_chapters(text):
+    """阅读模式：沿用原来的分章规则，不再自己拆卷。"""
+    return split_chapters(text)
+
+
+def split_volumes(text):
+    """按「第X卷」切分；没有卷标题就整篇算一个无卷区。"""
+    marks = list(VOLUME_RE.finditer(text))
+    if not marks:
+        return [{"volume": "", "start": 0, "end": len(text)}]
+    out = []
+    if marks[0].start() > 0 and text[:marks[0].start()].strip():
+        out.append({"volume": "", "start": 0, "end": marks[0].start()})
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        out.append({"volume": m.group(1).strip(), "start": m.start(), "end": end})
+    return out
+
+
+def split_title_vol(title):
+    """把「第一卷 幼年期 序章 在那之后」拆成 (卷名, 章名)。
+
+    原稿常常把卷名和章名写在同一行，这里按章标记切一刀：
+    前半是卷名，后半是章名；只有卷名时章名为空（表示卷首）。
+    """
+    t = (title or "").strip()
+    if not t:
+        return "", ""
+    m = re.match(
+        r"^(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]*?)"
+        r"(?=[ \t]*(?:第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回]|序章|楔子|尾声|后记|间章))",
+        t,
+    )
+    if m:
+        return m.group(1).strip(), t[m.end():].strip()
+    if re.match(r"^第[0-9零一二三四五六七八九十百千万两]{1,9}卷", t):
+        return t, ""
+    return "", t
+
+
+def count_chars(text):
+    """与编辑器一致的口径：去掉空白后的字符数。"""
+    return len(re.sub(r"\s", "", text))
+
+
+# --------------------------------------------------------------------------- #
+# 每日字数统计：按文档记基线，只累加净增
+# --------------------------------------------------------------------------- #
+def stats_file():
+    return os.path.join(app_dir(), "data", "stats.json")
+
+
+_stats_lock = threading.Lock()      # stats.json 是读-改-写，多请求线程下必须串行
+
+
+def load_stats():
+    try:
+        with open(stats_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            data.setdefault("days", {})
+            data.setdefault("baseline", {})
+            return data
+    except Exception:
+        pass
+    return {"days": {}, "baseline": {}}
+
+
+def save_stats(st):
+    p = stats_file()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
+def stats_add(key, chars):
+    """按文档累计当日净增字数（只记增加，删字不倒扣）。
+
+    ThreadingHTTPServer 每个请求一个线程：保存章节与保存主稿可能同时命中，
+    读-改-写必须串行，否则两次 stats_add 会互相覆盖。
+    """
+    with _stats_lock:
+        st = load_stats()
+        base = st["baseline"].get(key)
+        today = time.strftime("%Y-%m-%d")
+        if base is not None and chars > base:
+            day = st["days"].setdefault(today, {"chars": 0})
+            day["chars"] = int(day.get("chars") or 0) + (chars - base)
+        st["baseline"][key] = chars
+        save_stats(st)
+
+
+def compute_stats():
+    import datetime
+    st = load_stats()
+    days = st.get("days", {})
+    today = datetime.date.today()
+    today_chars = int((days.get(today.strftime("%Y-%m-%d")) or {}).get("chars", 0))
+    streak = 0
+    d = today
+    while int((days.get(d.strftime("%Y-%m-%d")) or {}).get("chars", 0)) > 0:
+        streak += 1
+        d -= datetime.timedelta(days=1)
+    last7 = []
+    for i in range(6, -1, -1):
+        k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
+        last7.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
+    return {"today": today_chars, "streak": streak, "last7": last7}
+
+
+# --------------------------------------------------------------------------- #
+# 文件读写
+# --------------------------------------------------------------------------- #
+def detect_newline(raw):
+    """探测原文件换行风格，保存时原样还原（否则 CRLF 会被写成 LF）。"""
+    if b"\r\n" in raw:
+        return "\r\n"
+    if b"\r" in raw:
+        return "\r"
+    return "\n"
+
+
+def read_text(path):
+    """读文件：返回 (统一为 \\n 的文本, 编码, 原换行风格)。
+
+    编码按 utf-8-sig → utf-8 → gb18030 依次尝试；
+    文本里的 CRLF/CR 统一换成 \\n 交给编辑器，保存时再换回去。
+    """
+    with open(path, "rb") as f:
+        raw = f.read()
+    newline = detect_newline(raw)
+    for enc in ENCODINGS:
+        try:
+            text = raw.decode(enc)
+            return text.replace("\r\n", "\n").replace("\r", "\n"), enc, newline
+        except UnicodeDecodeError:
+            continue
+    return (raw.decode("utf-8", "replace").replace("\r\n", "\n"),
+            "utf-8", newline)
+
+
+def atomic_write(path, text, enc, newline="\r\n"):
+    """原子写：先写临时文件再替换，避免写一半断电把稿子弄坏。
+
+    text 是规范化过的（\\n）；这里按 newline 还原成原文件的换行风格。
+    """
+    if newline != "\n":
+        text = text.replace("\r\n", "\n").replace("\n", newline)
+    tmp = path + ".writing.tmp"
+    with open(tmp, "w", encoding=enc, newline="") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------- #
+# 正文缓存：阅读器每翻一章都要「读全文 + 正则分章 + 数字数」，
+# 主稿 2.9 MB 时一次就是几十上百毫秒。按 (mtime, size) 缓存最近几本即可，
+# 文件一改签名就变，自动失效，不会读到旧内容。
+# --------------------------------------------------------------------------- #
+_BOOK_CACHE = {}
+_BOOK_CACHE_LOCK = threading.Lock()
+_BOOK_CACHE_MAX = 6
+
+
+def load_book_cached(path):
+    """返回一本书的 {text, chaps, chars, enc}；文件变了自动重读。"""
+    st = os.stat(path)
+    key = os.path.normcase(os.path.abspath(path))
+    sig = (st.st_mtime_ns, st.st_size)
+    with _BOOK_CACHE_LOCK:
+        hit = _BOOK_CACHE.pop(key, None)
+        if hit is not None and hit["sig"] == sig:
+            _BOOK_CACHE[key] = hit          # 命中后移到末尾（LRU）
+            return hit
+    text, enc, _ = read_text(path)
+    entry = {
+        "sig": sig,
+        "text": text,
+        "chaps": split_chapters(text),
+        "chars": count_chars(text),
+        "enc": enc,
+    }
+    with _BOOK_CACHE_LOCK:
+        _BOOK_CACHE[key] = entry
+        while len(_BOOK_CACHE) > _BOOK_CACHE_MAX:
+            _BOOK_CACHE.pop(next(iter(_BOOK_CACHE)))
+    return entry
+
+
+# --------------------------------------------------------------------------- #
+# 备份
+# --------------------------------------------------------------------------- #
+def prune_backups(keep_per_file=None, keep_total=None):
+    """限制备份占用：同名文件留最近若干份，总数再兜一次底。
+
+    主稿近 3 MB，长期写作时「每次保存留一份」会无限膨胀；写完新备份顺手清理。
+    清理失败绝不能影响保存本身，所以整体吞异常并返回删除数。
+    """
+    try:
+        d = backup_dir()
+        names = [fn for fn in os.listdir(d) if fn.endswith(".bak")]
+        if not names:
+            return 0
+        per_file = BACKUP_KEEP_PER_FILE if keep_per_file is None else int(keep_per_file)
+        total = BACKUP_KEEP_TOTAL if keep_total is None else int(keep_total)
+        groups = {}
+        for fn in names:
+            try:
+                mtime = os.stat(os.path.join(d, fn)).st_mtime_ns
+            except OSError:
+                continue
+            # 文件名是 "<原名>.<时间戳>.bak"，去掉最后两段还原原名
+            base = fn.rsplit(".", 2)[0] if fn.count(".") >= 2 else fn
+            groups.setdefault(base, []).append((mtime, fn))
+        removed = 0
+        survivors = []
+        for items in groups.values():
+            items.sort(reverse=True)          # 新的在前
+            survivors.extend(items[:per_file])
+            for _, fn in items[per_file:]:
+                try:
+                    os.remove(os.path.join(d, fn))
+                    removed += 1
+                except OSError:
+                    pass
+        if len(survivors) > total:
+            survivors.sort(reverse=True)
+            for _, fn in survivors[total:]:
+                try:
+                    os.remove(os.path.join(d, fn))
+                    removed += 1
+                except OSError:
+                    pass
+        return removed
+    except Exception:
+        return 0
+
+
+def make_backup(path):
+    """保存前留一份带时间戳的副本（同目录 data/backups）。"""
+    try:
+        name = os.path.basename(path)
+        # 带上微秒：同一秒内连续保存两次也不会互相覆盖（以前会丢一份快照）
+        stamp = time.strftime("%Y%m%d-%H%M%S") + "-%06d" % (time.time_ns() % 1000000)
+        base = "%s.%s" % (name, stamp)
+        dst = os.path.join(backup_dir(), base + ".bak")
+        n = 1
+        while os.path.exists(dst):
+            dst = os.path.join(backup_dir(), "%s-%d.bak" % (base, n))
+            n += 1
+        # 优先硬链接：保存走的是「写新文件 + os.replace」，旧 inode 的内容不会被改，
+        # 所以快照是安全的，而且不额外占空间、不复制 2.9 MB。
+        # 跨卷 / FAT / 无权限时退回普通拷贝。
+        try:
+            os.link(path, dst)
+        except (OSError, AttributeError, NotImplementedError):
+            shutil.copy2(path, dst)
+        prune_backups()
+        return dst
+    except Exception:
+        return None

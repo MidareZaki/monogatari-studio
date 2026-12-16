@@ -48,6 +48,7 @@ function ok(name, cond, extra) {
 async function startServer() {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-music-"));
   await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
+  await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
   await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
 
   const music = path.join(tmp, "music");
@@ -196,6 +197,80 @@ async function main() {
     const sortAfter = (await page.locator("#mpSort").textContent()).trim();
     ok("排序方式可切换", sortBefore !== sortAfter, `${sortBefore} → ${sortAfter}`);
     ok("切换后歌单数量不变", (await page.locator("#mpList .mp-item").count()) === 3);
+
+    /* 第六轮：歌单搜索——只过滤显示，不动播放与顺序 */
+    console.log("\n第六轮：歌单搜索");
+    const names6 = await page.evaluate(() =>
+      [...document.querySelectorAll("#mpList .mp-item .mp-name")].map((x) => x.textContent));
+    const target6 = names6[0];
+    const titleBefore = (await page.locator("#mpTitle").textContent()).trim();
+    await page.fill("#mpSearch", target6);
+    await page.waitForTimeout(350);
+    ok("搜索后只剩匹配项", (await page.locator("#mpList .mp-item").count()) === 1,
+      `查「${target6}」→ ${await page.locator("#mpList .mp-item").count()} 项`);
+    ok("计数显示 匹配/总数", (await page.locator("#mpCount").textContent()).includes("/"),
+      await page.locator("#mpCount").textContent());
+    ok("搜索不改变正在播放", (await page.locator("#mpTitle").textContent()).trim() === titleBefore);
+    await page.locator("#mpSearchClear").click();
+    await page.waitForTimeout(350);
+    ok("清除后恢复全部", (await page.locator("#mpList .mp-item").count()) === 3);
+    ok("清除后搜索框为空", (await page.locator("#mpSearch").inputValue()) === "");
+    await page.fill("#mpSearch", "不存在的歌");
+    await page.waitForTimeout(350);
+    ok("无匹配时显示空提示", (await page.locator("#mpList .mp-empty").count()) === 1);
+    await page.locator("#mpSearchClear").click();
+    await page.waitForTimeout(300);
+
+    /* 收藏与自建歌单（在面板展开态下测试） */
+    console.log("\n收藏与自建歌单");
+    await page.locator("#mpList .mp-fav").first().click();
+    await page.waitForTimeout(200);
+    await page.locator('#mpPlaylists [data-pl="fav"]').click();
+    await page.waitForTimeout(200);
+    ok("收藏列表只显示已收藏曲目", await page.locator("#mpList .mp-item").count() === 1);
+    await page.locator('#mpPlaylists [data-pl="all"]').click();
+    await page.waitForTimeout(200);
+    await page.locator("#mpAddPlaylist").click();
+    await page.waitForTimeout(200);
+    await page.locator("#tpInput").fill("燃曲");
+    await page.locator("#tpOk").click();
+    await page.waitForTimeout(200);
+    ok("新建自定义歌单标签出现", await page.locator('#mpPlaylists [data-pl="燃曲"]').isVisible());
+    await page.locator('#mpPlaylists [data-pl="all"]').click();
+    await page.waitForTimeout(200);
+
+    /* 第七轮：球形态悬停面板里打字，鼠标移开也不能自己收起
+       （旧 bug：列表重建让鼠标瞬间“离开”面板，650ms 后自动关闭） */
+    console.log("\n第七轮：球形态下输入不误关");
+    await page.locator("#btnToBall").click();
+    await page.waitForTimeout(500);
+    ok("已切到音乐球", await page.locator("#musicBall").isVisible());
+    await page.locator("#musicBall").hover();
+    await page.waitForTimeout(700);
+    ok("悬停展开面板", await page.locator("#musicPanel").isVisible());
+    await page.locator("#mpSearch").click();
+    await page.locator("#mpSearch").fill("a");
+    await page.mouse.move(8, 8);          /* 鼠标离开面板，焦点仍留在搜索框 */
+    await page.waitForTimeout(1100);
+    ok("打字时面板不收起", await page.locator("#musicPanel").isVisible());
+    await page.locator("#mpSearch").fill("");
+    await page.locator("#musicBall").dblclick();
+    await page.waitForTimeout(400);
+    ok("双击球回到侧栏", await page.locator("#musicBlock").isVisible());
+
+    /* 第八轮：界面缩放 120% 时球不能跑出视口（曾经按未缩放尺寸定位） */
+    console.log("\n第八轮：缩放下球的位置");
+    await page.evaluate(() => { document.body.style.zoom = "1.2"; });
+    await page.locator("#btnToBall").click();
+    await page.waitForTimeout(700);
+    const ballInside = await page.evaluate(() => {
+      const b = document.querySelector("#musicBall");
+      const r = b.getBoundingClientRect();
+      return r.left >= 0 && r.top >= 0 &&
+        r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1;
+    });
+    ok("缩放下音乐球在视口内", ballInside);
+    await page.evaluate(() => { document.body.style.zoom = ""; });
   } finally {
     await browser.close();
     await server.close();

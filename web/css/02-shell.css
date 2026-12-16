@@ -7,7 +7,8 @@
 .shell {
   position: relative; z-index: 2;
   display: flex;
-  height: 100vh;
+  width: calc(100vw / var(--ui-zoom, 1));
+  height: calc(100vh / var(--ui-zoom, 1));
   overflow: hidden;
 }
 
@@ -20,9 +21,7 @@
   flex-direction: column;
   padding: 14px 10px 10px;
   border-right: 1px solid var(--line);
-  background: rgba(var(--glass-tint), var(--glass-alpha));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  background: var(--face);
   /* 宽度动画比原来短一点（280ms → 200ms），减少可感知的掉帧 */
   transition: width 200ms cubic-bezier(.16, 1, .3, 1),
               padding 200ms cubic-bezier(.16, 1, .3, 1);
@@ -104,7 +103,7 @@
 .mode.on {
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(122, 162, 247, .35);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 /* 导航 */
@@ -211,9 +210,7 @@
   min-width: 0;
   display: flex; flex-direction: column;
   height: 100%;
-  background: var(--face-2);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  background: var(--bg);
 }
 
 .titlebar {
@@ -253,27 +250,21 @@
   border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--sub);
-  background: rgba(var(--glass-tint), calc(var(--glass-alpha) * .82));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+  background: var(--face);
 }
 .stmid { display: inline-flex; align-items: center; gap: 6px; }
 .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
 .dot.ok { background: var(--ok); }
 .dot.warn { background: var(--warn); }
-.stright { font-variant-numeric: tabular-nums; }
+.stright, #stLeft, .tcrow b { font-variant-numeric: tabular-nums; }
 
-/* ============================ 暗色下的玻璃层 ============================
-   亮色主题里 --glass-tint 是白，直接叠在深背景上会变"灰白板"，白字读不清。
-   暗色下把壳层的玻璃换成深色底（MangaNest 也是这么处理的：body.dark .dock/.rail）。
-   ========================================================================= */
-body.dark .rail { background: rgba(16, 20, 26, .58); }
-body.dark .stage { background: rgba(18, 22, 28, .55); }
-body.dark .statusbar { background: rgba(16, 20, 26, .72); }
+body.dark .rail { background: var(--face); }
+body.dark .stage { background: var(--bg); }
+body.dark .statusbar { background: var(--face); }
 body.dark .dock {
-  background: rgba(16, 20, 26, .94);
-  border-color: rgba(255, 255, 255, .14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), var(--shadow);
+  background: var(--face-3);
+  border-color: var(--line-strong);
+  box-shadow: inset 0 1px 0 var(--line), var(--shadow);
 }
 
 /* ============================ 模式即导航 ============================
@@ -281,7 +272,9 @@ body.dark .dock {
    阅读模式下只保留页面导航：工作台与偏好的整组隐藏。
    ==================================================================== */
 body[data-mode="read"] .workonly,
-body[data-mode="read"] .todaycard { display: none; }
+body[data-mode="read"] .todaycard,
+body[data-mode="lore"] .workonly,
+body[data-mode="lore"] .todaycard { display: none; }
 .navitem.modeitem.on { color: var(--accent); background: var(--accent-soft); }
 
 /* 阅读器顶部栏的小图标按钮（收起目录） */

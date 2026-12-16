@@ -17,8 +17,6 @@
   border-radius: 12px;
   background: var(--face-3);
   box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
   opacity: 0;
   transform: translateX(-50%) translateY(-6px);
   transition: opacity var(--t-mid) ease-out,
@@ -34,7 +32,7 @@ body[data-mode="read"] .findbar {
   transform: translateY(-6px);
 }
 body[data-mode="read"] .findbar.open { transform: none; }
-body.dark .findbar { background: rgba(22, 26, 33, .97); }
+body.dark .findbar { background: var(--face-3); }
 
 .fb-row { display: flex; align-items: center; gap: 6px; }
 .fb-row input {
@@ -51,12 +49,56 @@ body.dark .findbar { background: rgba(22, 26, 33, .97); }
 }
 .fb-row input:focus { border-color: var(--accent); }
 .fb-count {
-  min-width: 42px;
+  min-width: 72px;
   text-align: right;
   font-size: 11px;
   color: var(--sub);
   font-variant-numeric: tabular-nums;
 }
+/* 阅读模式只读：替换整行收起，避免“改了其实没落盘”的误导 */
+.findbar.read-only .fb-replace-row { display: none; }
+
+/* 查找范围：本章 / 全库（只在阅读模式出现） */
+.fb-scope-row { display: none; gap: 6px; margin-bottom: 2px; }
+body[data-mode="read"] .fb-scope-row { display: flex; }
+.fb-tab {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--sub);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.fb-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.fb-tab.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* 全库搜索结果 */
+.fb-results {
+  max-height: 300px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+}
+.fb-results[hidden] { display: none; }
+.fb-results .lh-head { padding: 7px 4px 5px; }
+.fb-results .libhit { padding: 7px 6px; }
+.fb-results .libempty { padding: 12px 6px; color: var(--sub); font-size: 12px; }
+/* 阅读器正文里的查找命中 */
+mark.find-hit {
+  background: rgba(255, 196, 0, .32);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+mark.find-hit.cur {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+/* 编辑器里的 CM6 匹配高亮（沿用扩展的 class，按主题压一档） */
+body.dark .cm-searchMatch { background: rgba(255, 196, 0, .26); }
+body.dark .cm-searchMatch-selected { background: rgba(255, 150, 60, .42); }
 .fb-btn {
   width: 28px; height: 28px;
   display: grid; place-items: center;
@@ -73,9 +115,7 @@ body.dark .findbar { background: rgba(22, 26, 33, .97); }
 /* ============================ 全局遮罩 ============================ */
 .panel-mask {
   position: fixed; inset: 0; z-index: 44;
-  background: rgba(6, 8, 12, .42);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  background: rgba(6, 8, 12, .48);
   opacity: 0;
   transition: opacity var(--t-mid) ease-out;
 }
@@ -205,8 +245,87 @@ body.dark .sidedrawer { background: rgba(22, 26, 33, .97); }
 .hist-item.on { background: var(--accent-soft); border-color: var(--accent); }
 .hist-item b { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .hist-item span { font-size: 11px; color: var(--sub); font-variant-numeric: tabular-nums; }
-.hist-foot { padding-top: 12px; display: flex; }
+.hist-foot { padding-top: 12px; display: flex; gap: 8px; }
 .hist-foot .btn { flex: 1; height: 34px; }
+
+/* ============================ 回收站 / 对比 / 检查列表 ============================ */
+.trash-list {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.trash-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--face-2);
+}
+.trash-meta { min-width: 0; flex: 1; }
+.trash-meta b {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trash-meta span { font-size: 11px; color: var(--sub); }
+.trash-ops { display: flex; gap: 6px; flex: none; }
+.trash-ops .btn { height: 26px; padding: 0 9px; font-size: 12px; }
+.trash-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.diff-body {
+  max-height: 58vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--face-2);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+.diff-line {
+  display: flex;
+  gap: 8px;
+  padding: 1px 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-line .dn {
+  width: 44px;
+  flex: none;
+  color: var(--sub);
+  opacity: .7;
+  user-select: none;
+  text-align: right;
+}
+.diff-line .ds { width: 12px; flex: none; user-select: none; }
+.diff-line .dt { flex: 1; min-width: 0; }
+.diff-line.add { background: rgba(18, 161, 80, .14); color: var(--text); }
+.diff-line.add .ds { color: var(--ok); font-weight: 700; }
+.diff-line.del { background: rgba(196, 43, 28, .14); color: var(--text); }
+.diff-line.del .ds { color: var(--danger); font-weight: 700; }
+.diff-sep {
+  padding: 3px 10px;
+  font-size: 11px;
+  color: var(--sub);
+  background: var(--hover);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
 
 /* ============================ 右键菜单 ============================ */
 .ctxmenu {
@@ -227,7 +346,7 @@ body.dark .sidedrawer { background: rgba(22, 26, 33, .97); }
 }
 .ctxmenu[hidden] { display: none; }
 .ctxmenu.open { opacity: 1; transform: none; }
-body.dark .ctxmenu { background: rgba(24, 28, 35, .98); }
+body.dark .ctxmenu { background: var(--face-3); }
 .ctxmenu button {
   padding: 7px 10px;
   text-align: left;
@@ -263,7 +382,7 @@ body.focus .editorwrap { padding-top: 7vh; }
   background: var(--face-3);
 }
 body.focus .focus-exit { display: inline-flex; }
-body.dark .focus-exit { background: rgba(22, 26, 33, .96); }
+body.dark .focus-exit { background: var(--face-3); }
 .focus-exit:hover { color: var(--text); border-color: var(--accent); }
 
 /* ============================ 阅读音乐胶囊 ============================ */
@@ -280,7 +399,7 @@ body.dark .focus-exit { background: rgba(22, 26, 33, .96); }
   transition: border-color var(--t-fast),
               transform var(--t-mid) cubic-bezier(.16, 1, .3, 1);
 }
-body.dark .mpill { background: rgba(22, 26, 33, .96); }
+body.dark .mpill { background: var(--face-3); }
 .mpill:hover { border-color: var(--accent); transform: translateY(-1px); }
 .mpill-dot {
   width: 6px; height: 6px;
@@ -407,7 +526,8 @@ body[data-mode="serial"] #btnFocus { display: none; }
   background: var(--face-2);
 }
 /* 阅读模式不需要编辑工具条 */
-body[data-mode="read"] .bottomtools { display: none; }
+body[data-mode="read"] .bottomtools,
+body[data-mode="lore"] .bottomtools { display: none; }
 /* 连载模式：只有进了写作界面才出现底部工具条（项目库列表页不显示） */
 body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 
@@ -432,6 +552,10 @@ body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
   font-size: 12.5px;
 }
 .bt-sep { width: 1px; height: 20px; background: var(--line); margin: 0 12px; }
+
+/* 插入「」：只在对稿有用的连载写作界面出现，日常/阅读不显示 */
+#btnInsertQuote { display: none; font-size: 17px; line-height: 1; }
+body[data-mode="serial"] #btnInsertQuote { display: grid; }
 
 /* ============================ 桌面壳（pywebview）适配 ============================ */
 /* 打包/壳里运行时 body 会加 .app-mode：窗口已无系统边框，页面自己撑满圆角 */

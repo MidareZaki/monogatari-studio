@@ -1,0 +1,1311 @@
+/* ============================================================================
+   lore.js —— 设定集 · 动感关系星图 · 分类书架 · 糖刀时间线（第四视图）
+   完全自包含；对 app.js 只暴露 window.WSLore = { load, refresh }。
+   ============================================================================ */
+(function () {
+  "use strict";
+
+  var LORE_LS_KEY = "ws.lore.v1";
+  var COLORS = [
+    "#d99b52", "#7aa2f7", "#4fd1a5", "#b48ef7", "#ef7d6a", "#9fb0c7",
+    "#c3b49a", "#8fa893", "#c8a2a0", "#a7b8c8", "#c6b7d2", "#bfa57b"
+  ];
+  var ENTRY_CATS = ["力量体系", "地理区域", "势力组织", "关键物品", "历史年表", "名词解释"];
+  var REL_TYPES = {
+    bond: "羁绊 / CP",
+    mentor: "师徒 / 家族",
+    rival: "敌对 / 发刀",
+    secret: "暗线 / 执念"
+  };
+  var TONE_TYPES = {
+    setup: "铺垫",
+    sugar: "发糖",
+    hype: "高燃",
+    twist: "转折",
+    knife: "刀子"
+  };
+  var OUTLINE_STATUS = { idea: "构思中", writing: "写作中", done: "已完成" };
+
+  var data = { v: 1, updated: "", characters: [], entries: [], outlines: [], relations: [] };
+  var activeTab = "characters";   /* characters | entries | outlines */
+  var charView = "graph";         /* 默认星图为主，卡片为次 */
+  var activeFilter = "all";
+  var searchQuery = "";
+  var selectedId = "";
+  var hoverNodeId = "";
+  var saveTimer = 0;
+  var importMode = "merge";
+  var focusTarget = null;
+
+  /* 星图逻辑坐标系与视口平移缩放（节点与 SVG 共用 900x600 像素平面，永不错位） */
+  var STAGE_W = 900;
+  var STAGE_H = 600;
+  var gPanX = 0;
+  var gPanY = 0;
+  var gZoom = 1;
+
+  function uid(prefix) {
+    return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+  }
+
+  function nowStr() {
+    var d = new Date();
+    function p(n) { return n < 10 ? "0" + n : String(n); }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function parseTags(str) {
+    return String(str || "").split(/[,，、\s]+/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 12);
+  }
+
+  function setStatus(txt) {
+    var el = $("#loreSaveState");
+    if (el) el.textContent = txt;
+  }
+
+  function ensureArrays(obj) {
+    if (!obj || typeof obj !== "object") obj = {};
+    if (!Array.isArray(obj.characters)) obj.characters = [];
+    if (!Array.isArray(obj.entries)) obj.entries = [];
+    if (!Array.isArray(obj.outlines)) obj.outlines = [];
+    if (!Array.isArray(obj.relations)) obj.relations = [];
+    return obj;
+  }
+
+  function saveLocal() {
+    try { localStorage.setItem(LORE_LS_KEY, JSON.stringify(data)); } catch (e) { wsLog("lore.ls", e); }
+  }
+
+  function persistSoon() {
+    setStatus("保存中…");
+    saveLocal();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (window.WSAPI && window.WSAPI.available && window.WSAPI.saveLore) {
+        window.WSAPI.saveLore(data).then(function (r) {
+          if (r && r.ok) {
+            if (r.lore && r.lore.updated) data.updated = r.lore.updated;
+            setStatus("已自动保存 · " + (data.updated ? data.updated.slice(11, 16) : nowStr().slice(11)));
+          }
+        }).catch(function (e) {
+          wsLog("lore.save", e);
+          setStatus("仅暂存本地");
+        });
+      } else {
+        setStatus("已存本地 · " + nowStr().slice(11));
+      }
+    }, 450);
+  }
+
+  function currentList() { return data[activeTab] || []; }
+
+  function updateCounts() {
+    if ($("#loreCntChar")) $("#loreCntChar").textContent = String(data.characters.length);
+    if ($("#loreCntEntry")) $("#loreCntEntry").textContent = String(data.entries.length);
+    if ($("#loreCntOutline")) $("#loreCntOutline").textContent = String(data.outlines.length);
+  }
+
+  function renderFilters() {
+    var box = $("#loreFilterBar");
+    var shelf = $("#loreShelf");
+    if (!box) return;
+
+    if (activeTab === "entries" && shelf) {
+      shelf.hidden = false;
+      var pinnedCnt = data.entries.filter(function (e) { return !!e.pinned; }).length;
+      var canonCnt = data.entries.filter(function (e) { return e.sourceType !== "fanon"; }).length;
+      var fanonCnt = data.entries.filter(function (e) { return e.sourceType === "fanon"; }).length;
+      var catCounts = {};
+      data.entries.forEach(function (e) {
+        var c = e.category || ENTRY_CATS[0];
+        catCounts[c] = (catCounts[c] || 0) + 1;
+      });
+      var sHtml = '<div class="ls-group">快速视图</div>' +
+        '<button class="ls-item' + (activeFilter === "all" ? " on" : "") + '" data-lf="all"><span>全部词条</span><b>' + data.entries.length + "</b></button>" +
+        '<button class="ls-item' + (activeFilter === "__pinned" ? " on" : "") + '" data-lf="__pinned"><span>★ 置顶常用</span><b>' + pinnedCnt + "</b></button>" +
+        '<button class="ls-item' + (activeFilter === "__canon" ? " on" : "") + '" data-lf="__canon"><span>原作考据</span><b>' + canonCnt + "</b></button>" +
+        '<button class="ls-item' + (activeFilter === "__fanon" ? " on" : "") + '" data-lf="__fanon"><span>本篇私设</span><b>' + fanonCnt + "</b></button>" +
+        '<div class="ls-group">设定分类</div>';
+      ENTRY_CATS.forEach(function (cat) {
+        sHtml += '<button class="ls-item' + (activeFilter === cat ? " on" : "") + '" data-lf="' + esc(cat) + '"><span>' + esc(cat) + "</span><b>" + (catCounts[cat] || 0) + "</b></button>";
+      });
+      shelf.innerHTML = sHtml;
+      box.innerHTML = '<span class="lore-status">提示：拖拽词条卡片可直接排序，点「引用」一键复制到剪贴板</span>';
+      return;
+    }
+
+    if (shelf) shelf.hidden = true;
+    var chips = [];
+    if (activeTab === "characters") {
+      var factions = {};
+      data.characters.forEach(function (c) {
+        if (c.faction && c.faction.trim()) factions[c.faction.trim()] = true;
+      });
+      chips.push({ k: "all", label: "全部角色" });
+      Object.keys(factions).forEach(function (f) { chips.push({ k: f, label: f }); });
+    } else {
+      chips.push({ k: "all", label: "全部时间点" });
+      chips.push({ k: "unresolved", label: "未回收伏笔" });
+      chips.push({ k: "resolved", label: "已回收伏笔" });
+      chips.push({ k: "tone:sugar", label: "发糖" });
+      chips.push({ k: "tone:knife", label: "刀子" });
+      chips.push({ k: "tone:hype", label: "高燃" });
+    }
+    if (!chips.some(function (c) { return c.k === activeFilter; })) activeFilter = "all";
+    box.innerHTML = chips.map(function (c) {
+      return '<button class="lore-chip' + (activeFilter === c.k ? " on" : "") + '" data-lf="' + esc(c.k) + '">' + esc(c.label) + "</button>";
+    }).join("");
+  }
+
+  function matchesSearch(item) {
+    var kw = searchQuery.trim().toLowerCase();
+    if (!kw) return true;
+    var hay = Object.keys(item).map(function (k) {
+      if (k === "avatar") return "";
+      var v = item[k];
+      return Array.isArray(v) ? v.join(" ") : String(v || "");
+    }).join(" ").toLowerCase();
+    return hay.indexOf(kw) >= 0;
+  }
+
+  function filteredItems() {
+    var list = currentList().filter(function (it) {
+      if (!matchesSearch(it)) return false;
+      if (activeFilter === "all") return true;
+      if (activeTab === "characters") return (it.faction || "").trim() === activeFilter;
+      if (activeTab === "entries") {
+        if (activeFilter === "__pinned") return !!it.pinned;
+        if (activeFilter === "__canon") return it.sourceType !== "fanon";
+        if (activeFilter === "__fanon") return it.sourceType === "fanon";
+        return (it.category || "") === activeFilter;
+      }
+      if (activeTab === "outlines") {
+        if (activeFilter === "unresolved") return !!(it.foreshadow && it.foreshadow.trim()) && !it.resolved;
+        if (activeFilter === "resolved") return !!(it.foreshadow && it.foreshadow.trim()) && !!it.resolved;
+        if (activeFilter.indexOf("tone:") === 0) return (it.tone || "setup") === activeFilter.slice(5);
+      }
+      return true;
+    });
+    if (activeTab === "entries" && activeFilter === "all") {
+      list = list.slice().sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0); });
+    }
+    return list;
+  }
+
+  function syncModeContainers() {
+    var hud = $("#loreCharHud");
+    var seg = $("#loreCharViewSeg");
+    var hudZoom = $("#lgHudZoom");
+    var hudSep = $("#lgHudSep");
+    var graphWrap = $("#loreGraphWrap");
+    var listEl = $("#loreList");
+    var tlStrip = $("#loreTimelineStrip");
+    var edCol = $("#loreEditorCol");
+
+    var isChar = activeTab === "characters";
+    var showGraph = (isChar && charView === "graph");
+    if (hud) hud.hidden = !isChar;
+    if (seg) {
+      $$(".seg-btn", seg).forEach(function (b) {
+        b.classList.toggle("on", b.dataset.lview === charView);
+      });
+    }
+    if (hudZoom) hudZoom.hidden = !showGraph;
+    if (hudSep) hudSep.hidden = !showGraph;
+    if (graphWrap) graphWrap.hidden = !showGraph;
+    if (listEl) listEl.hidden = showGraph;
+    if (tlStrip) tlStrip.hidden = activeTab !== "outlines";
+    if (edCol) edCol.classList.toggle("kind-char", isChar);
+  }
+
+  function applyGraphTransform() {
+    var stage = $("#loreGraphStage");
+    var pct = $("#lgZoomVal");
+    var canvas = $("#loreGraphCanvas");
+    if (stage) {
+      stage.style.transform = "translate(" + gPanX.toFixed(1) + "px," + gPanY.toFixed(1) + "px) scale(" + gZoom.toFixed(3) + ")";
+    }
+    if (pct) pct.textContent = Math.round(gZoom * 100) + "%";
+    if (canvas) {
+      canvas.style.backgroundPosition = gPanX.toFixed(1) + "px " + gPanY.toFixed(1) + "px";
+      canvas.style.backgroundSize = (24 * gZoom).toFixed(1) + "px " + (24 * gZoom).toFixed(1) + "px";
+    }
+  }
+
+  function ensureCharCoords() {
+    var n = data.characters.length;
+    data.characters.forEach(function (c, i) {
+      if (typeof c.gx !== "number" || typeof c.gy !== "number") {
+        var ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+        var rx = n <= 1 ? 0 : 26;
+        var ry = n <= 1 ? 0 : 26;
+        c.gx = Math.round(50 + Math.cos(ang) * rx);
+        c.gy = Math.round(50 + Math.sin(ang) * ry);
+      }
+    });
+  }
+
+  function renderGraph() {
+    var svg = $("#loreGraphSvg");
+    var nodesBox = $("#loreGraphNodes");
+    var canvas = $("#loreGraphCanvas");
+    if (!svg || !nodesBox || !canvas) return;
+
+    applyGraphTransform();
+    ensureCharCoords();
+    var chars = filteredItems();
+    var byId = {};
+    chars.forEach(function (c) { byId[c.id] = c; });
+
+    var focusId = hoverNodeId || selectedId;
+    var connected = {};
+    if (focusId) connected[focusId] = true;
+
+    var defs = '<defs>' +
+      '<marker id="lgArr-bond" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#d99b52"/></marker>' +
+      '<marker id="lgArr-rival" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#ef7d6a"/></marker>' +
+      '<marker id="lgArr-mentor" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#4fd1a5"/></marker>' +
+      '<marker id="lgArr-secret" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#b48ef7"/></marker>' +
+      "</defs>";
+
+    var edgeHtml = [defs];
+    (data.relations || []).forEach(function (rel) {
+      var a = byId[rel.from];
+      var b = byId[rel.to];
+      if (!a || !b) return;
+      var x1 = (a.gx / 100) * STAGE_W;
+      var y1 = (a.gy / 100) * STAGE_H;
+      var x2 = (b.gx / 100) * STAGE_W;
+      var y2 = (b.gy / 100) * STAGE_H;
+      var dx = x2 - x1;
+      var dy = y2 - y1;
+      var dist = Math.hypot(dx, dy) || 1;
+      /* 端点缩进 30px，让箭头正好停在星球外缘 */
+      var pad = Math.min(30, dist * 0.35);
+      var sx = x1 + (dx / dist) * pad;
+      var sy = y1 + (dy / dist) * pad;
+      var ex = x2 - (dx / dist) * pad;
+      var ey = y2 - (dy / dist) * pad;
+
+      var rtype = REL_TYPES[rel.type] ? rel.type : "bond";
+      var dir = rel.dir === "both" ? "both" : "oneway";
+      var hi = focusId && (rel.from === focusId || rel.to === focusId);
+      if (hi) { connected[rel.from] = true; connected[rel.to] = true; }
+      var markerAttr = ' marker-end="url(#lgArr-' + rtype + ')"' + (dir === "both" ? (' marker-start="url(#lgArr-' + rtype + ')"') : "");
+
+      edgeHtml.push('<line class="lg-edge t-' + rtype + (hi ? " hi" : "") + '" x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"' + markerAttr + "/>");
+      if (rel.label) {
+        var mx = (sx + ex) / 2;
+        var my = (sy + ey) / 2 - 7;
+        edgeHtml.push('<text class="lg-edge-label' + (hi ? " hi" : "") + '" x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '">' + esc(rel.label) + "</text>");
+      }
+    });
+    svg.innerHTML = edgeHtml.join("");
+
+    canvas.classList.toggle("has-focus", !!(focusId && byId[focusId]));
+
+    if (!chars.length) {
+      nodesBox.innerHTML = '<div class="lore-empty-list" style="margin:36px">暂无角色节点，点右上角「＋ 新建」添加第一位角色</div>';
+      return;
+    }
+    nodesBox.innerHTML = chars.map(function (c) {
+      var initial = (c.name || "?").trim().slice(0, 1);
+      var isFocus = !focusId || !!connected[c.id];
+      var avaHtml = c.avatar ? ('<img src="' + esc(c.avatar) + '" alt="">') : esc(initial);
+      var nx = ((c.gx / 100) * STAGE_W).toFixed(1);
+      var ny = ((c.gy / 100) * STAGE_H).toFixed(1);
+      return '<div class="lg-node' + (c.id === selectedId ? " on" : "") + (isFocus ? " focus" : "") + '" data-lid="' + esc(c.id) + '" style="left:' + nx + 'px;top:' + ny + 'px;--node-color:' + esc(c.color || COLORS[0]) + '">' +
+        (c.role ? ('<span class="lg-role">' + esc(c.role) + "</span>") : "") +
+        '<div class="lg-planet">' + avaHtml + "</div>" +
+        '<div class="lg-name">' + esc(c.name || "未命名") + "</div>" +
+        (c.faction ? ('<div class="lg-sub">' + esc(c.faction) + "</div>") : "") +
+        "</div>";
+    }).join("");
+  }
+
+  function renderTimelineStrip(items) {
+    var strip = $("#loreTimelineStrip");
+    if (!strip || activeTab !== "outlines") return;
+    if (!items.length) {
+      strip.innerHTML = '<div class="lore-status" style="padding:6px 0">暂无时间点，点右上角「＋ 新建」添加剧情节点</div>';
+      return;
+    }
+    strip.innerHTML = items.map(function (o) {
+      var tone = o.tone || "setup";
+      var hasFore = !!(o.foreshadow && o.foreshadow.trim());
+      return '<button class="lt-node' + (o.id === selectedId ? " on" : "") + '" data-lid="' + esc(o.id) + '">' +
+        '<div class="lt-time"><span>' + esc(o.volume || "未分卷") + '</span><i class="lt-dot tone-' + esc(tone) + '"></i></div>' +
+        '<div class="lt-title">' + esc(o.title || "未命名节点") + "</div>" +
+        '<div class="lt-fore">' + (hasFore ? ((o.resolved ? "✓ " : "伏笔：") + esc(o.foreshadow)) : esc(TONE_TYPES[tone] || "铺垫")) + "</div>" +
+        "</button>";
+    }).join("");
+  }
+
+  function renderList(animate) {
+    updateCounts();
+    renderFilters();
+    syncModeContainers();
+
+    var items = filteredItems();
+    if (activeTab === "outlines") renderTimelineStrip(items);
+    if (activeTab === "characters" && charView === "graph") {
+      renderGraph();
+      return;
+    }
+
+    var box = $("#loreList");
+    if (!box) return;
+    box.classList.toggle("single-col", activeTab === "outlines");
+    if (!items.length) {
+      var emptyMsg = searchQuery
+        ? "没有找到匹配「" + esc(searchQuery) + "」的条目"
+        : (activeTab === "characters"
+          ? "还没有角色卡。点右上角「＋ 新建」创建第一个角色。"
+          : (activeTab === "entries"
+            ? "还没有世界观词条。点右上角「＋ 新建」记录体系、地理或势力。"
+            : "还没有大纲与伏笔节点。点右上角「＋ 新建」规划卷章与伏笔。"));
+      box.innerHTML = '<div class="lore-empty-list">' + emptyMsg + "</div>";
+      return;
+    }
+
+    if (activeTab === "characters") {
+      box.innerHTML = items.map(function (c) {
+        var tags = (c.tags || []).slice(0, 4).map(function (t) {
+          return '<span class="lc-tag">' + esc(t) + "</span>";
+        }).join("");
+        var ava = c.avatar ? ('<img src="' + esc(c.avatar) + '" alt="">') : esc((c.name || "?").trim().slice(0, 1));
+        return '<div class="lore-card' + (c.id === selectedId ? " on" : "") + '" data-lid="' + esc(c.id) + '" style="--card-accent:' + esc(c.color || COLORS[0]) + '">' +
+          '<div class="lc-top"><div class="lc-title-wrap"><span class="lc-mini-ava" style="background:' + esc(c.color || COLORS[0]) + '">' + ava + '</span><div class="lc-title">' + esc(c.name || "未命名角色") +
+          (c.alias ? ('<span class="lc-alias">' + esc(c.alias) + "</span>") : "") +
+          "</div></div>" + (c.role ? ('<span class="lc-badge">' + esc(c.role) + "</span>") : "") + "</div>" +
+          '<div class="lc-desc">' + esc(c.traits || c.summary || c.notes || "暂无简介") + "</div>" +
+          '<div class="lc-foot"><div class="lc-tags">' + (tags || '<span class="lc-tag">' + esc(c.faction || "未分阵营") + "</span>") +
+          "</div><span>" + esc((c.updated || "").slice(5, 16)) + "</span></div></div>";
+      }).join("");
+    } else if (activeTab === "entries") {
+      box.innerHTML = items.map(function (e) {
+        var tags = (e.tags || []).slice(0, 3).map(function (t) {
+          return '<span class="lc-tag">' + esc(t) + "</span>";
+        }).join("");
+        var isFanon = e.sourceType === "fanon";
+        return '<div class="lore-card kind-entry' + (e.id === selectedId ? " on" : "") + '" data-lid="' + esc(e.id) + '" style="--card-accent:' + (isFanon ? "#d99b52" : "#7aa2f7") + '">' +
+          '<div class="lc-top"><div class="lc-title">' + (e.pinned ? "★ " : "") + esc(e.title || "未命名设定") + "</div>" +
+          '<span class="lc-badge ' + (isFanon ? "fanon" : "canon") + '">' + (isFanon ? "私设" : "考据") + "</span></div>" +
+          '<div class="lc-desc">' + esc(e.content || "暂无正文") + "</div>" +
+          '<div class="lc-foot"><div class="lc-tags"><span class="lc-tag">' + esc(e.category || "名词解释") + "</span>" + tags +
+          '</div><div class="lc-ops">' +
+          '<button class="lc-op-btn pin' + (e.pinned ? " on" : "") + '" data-lop="pin" data-lid="' + esc(e.id) + '" title="置顶">★</button>' +
+          '<button class="lc-op-btn" data-lop="copy" data-lid="' + esc(e.id) + '" title="复制名称与正文">引用</button>' +
+          "</div></div></div>";
+      }).join("");
+    } else {
+      box.innerHTML = items.map(function (o, idx) {
+        var tone = o.tone || "setup";
+        var toneText = TONE_TYPES[tone] || "铺垫";
+        var hasFore = !!(o.foreshadow && o.foreshadow.trim());
+        var accent = tone === "knife" ? "#ef7d6a" : (tone === "sugar" ? "#ff8fa3" : (tone === "hype" ? "#d99b52" : (tone === "twist" ? "#b48ef7" : "var(--accent)")));
+        return '<div class="lore-card kind-outline' + (o.id === selectedId ? " on" : "") + '" data-lid="' + esc(o.id) + '" style="--card-accent:' + accent + '">' +
+          '<div class="lc-top"><div class="lc-title">' +
+          (o.volume ? ('<span class="lc-alias" style="margin:0 6px 0 0">[' + esc(o.volume) + "]</span>") : "") +
+          esc(o.title || "未命名节点") + '</div><div class="lc-ops">' +
+          '<span class="lc-badge tone-' + esc(tone) + '">' + esc(toneText) + "</span>" +
+          '<span class="lc-badge' + (o.status === "done" ? " ok" : "") + '">' + esc(OUTLINE_STATUS[o.status] || "构思中") + "</span></div></div>" +
+          '<div class="lc-desc">' + esc(o.notes || "暂无大纲备忘") + "</div>" +
+          '<div class="lc-foot"><div class="lc-tags">' +
+          (hasFore
+            ? ('<span class="lc-badge ' + (o.resolved ? "ok" : "warn") + '">' + (o.resolved ? "✓ 已回收：" : "伏笔：") + esc(o.foreshadow) + "</span>")
+            : '<span class="lc-tag">可拖拽卡片排序</span>') +
+          '</div><div class="lc-ops">' +
+          (hasFore ? ('<button class="lc-op-btn' + (o.resolved ? " done" : "") + '" data-lop="toggle" data-lid="' + esc(o.id) + '">' + (o.resolved ? "已回收" : "标记回收") + "</button>") : "") +
+          (idx > 0 ? ('<button class="lc-op-btn" data-lop="up" data-lid="' + esc(o.id) + '" title="上移">↑</button>') : "") +
+          (idx < items.length - 1 ? ('<button class="lc-op-btn" data-lop="down" data-lid="' + esc(o.id) + '" title="下移">↓</button>') : "") +
+          "</div></div></div>";
+      }).join("");
+    }
+
+    if (animate && typeof ANIM !== "undefined" && ANIM.listIn) {
+      ANIM.listIn(box, ".lore-card");
+    }
+  }
+
+  /* 专注编辑弹窗 */
+  function openFocusEditor(item, field, label, onSync) {
+    var modal = $("#loreFocusModal");
+    var ta = $("#loreFocusInput");
+    if (!modal || !ta) return;
+    focusTarget = { item: item, field: field, label: label, onSync: onSync };
+    if ($("#loreFocusTitle")) $("#loreFocusTitle").textContent = label || "专注编辑";
+    ta.value = String(item[field] || "");
+    if ($("#loreFocusChars")) $("#loreFocusChars").textContent = ta.value.replace(/\s+/g, "").length + " 字";
+    modal.hidden = false;
+    ta.focus();
+  }
+
+  function closeFocusEditor() {
+    var modal = $("#loreFocusModal");
+    if (modal) modal.hidden = true;
+    focusTarget = null;
+  }
+
+  if ($("#loreFocusInput")) {
+    $("#loreFocusInput").addEventListener("input", function () {
+      if ($("#loreFocusChars")) $("#loreFocusChars").textContent = this.value.replace(/\s+/g, "").length + " 字";
+      if (!focusTarget) return;
+      focusTarget.item[focusTarget.field] = this.value;
+      focusTarget.item.updated = nowStr();
+      if (typeof focusTarget.onSync === "function") focusTarget.onSync(this.value);
+      renderList(false);
+      persistSoon();
+    });
+  }
+  if ($("#loreFocusDone")) $("#loreFocusDone").addEventListener("click", closeFocusEditor);
+  if ($("#loreFocusModal")) {
+    $("#loreFocusModal").addEventListener("click", function (e) {
+      if (e.target === $("#loreFocusModal")) closeFocusEditor();
+    });
+  }
+
+  function resizeAvatarFile(file, cb) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement("canvas");
+        c.width = 160; c.height = 160;
+        var ctx = c.getContext("2d");
+        var side = Math.min(img.width, img.height);
+        var sx = (img.width - side) / 2;
+        var sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, 160, 160);
+        cb(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function renderEditor() {
+    var edCol = $("#loreEditorCol");
+    var form = $("#loreEditorForm");
+    if (!edCol || !form) return;
+    syncModeContainers();
+    var list = currentList();
+    var item = list.find(function (x) { return x.id === selectedId; });
+    if (!item) {
+      edCol.classList.remove("open");
+      form.hidden = true;
+      form.innerHTML = "";
+      return;
+    }
+    edCol.classList.add("open");
+    form.hidden = false;
+
+    if (activeTab === "characters") {
+      var swatches = COLORS.map(function (col) {
+        return '<button type="button" class="lf-swatch' + ((item.color || COLORS[0]) === col ? " on" : "") + '" data-lcol="' + col + '" style="background:' + col + '" aria-label="星球颜色"></button>';
+      }).join("");
+      var otherChars = data.characters.filter(function (c) { return c.id !== item.id; });
+      var targetOpts = otherChars.map(function (c) {
+        return '<option value="' + esc(c.id) + '">' + esc(c.name || "未命名") + "</option>";
+      }).join("");
+      var myRels = (data.relations || []).filter(function (r) {
+        return r.from === item.id || r.to === item.id;
+      });
+      var byId = {};
+      data.characters.forEach(function (c) { byId[c.id] = c; });
+      var relChips = myRels.map(function (r) {
+        var isOut = r.from === item.id;
+        var other = byId[isOut ? r.to : r.from];
+        var arrow = r.dir === "both" ? " ↔ " : (isOut ? " → " : " ← ");
+        var txt = (isOut ? "我" : (other ? other.name : "未知")) + arrow + (isOut ? (other ? other.name : "未知") : "我") + (r.label ? (" · " + r.label) : "");
+        return '<span class="lf-rel-chip">' + esc(txt) + '<button type="button" data-del-rel="' + esc(r.id) + '" title="移除关系">✕</button></span>';
+      }).join("");
+      var avaHtml = item.avatar ? ('<img src="' + esc(item.avatar) + '" alt="">') : esc((item.name || "?").trim().slice(0, 1));
+
+      form.innerHTML =
+        '<div class="lf-head"><div><div class="lore-kicker">CHARACTER INSPECTOR</div><h3>角色卡详情</h3></div><div class="lf-head-ops"><button type="button" class="lf-close" id="btnLoreCloseEditor" title="收起详情">✕</button></div></div>' +
+        '<div class="lf-ava-row">' +
+          '<div class="lf-ava-preview" id="lfAvaPreview" style="background:' + esc(item.color || COLORS[0]) + '">' + avaHtml + "</div>" +
+          '<div style="flex:1;display:flex;flex-direction:column;gap:6px">' +
+            '<div class="lf-colors">' + swatches + "</div>" +
+            '<div style="display:flex;gap:6px"><button type="button" class="btn ghost" id="btnLfPickAva" style="height:26px;padding:0 10px;font-size:12px">换头像</button>' +
+            (item.avatar ? '<button type="button" class="btn ghost" id="btnLfClearAva" style="height:26px;padding:0 8px;font-size:12px">清除</button>' : "") +
+            '<input type="file" id="lfAvaFile" accept="image/*" hidden></div>' +
+          "</div>" +
+        "</div>" +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>姓名</label><input id="lfName" value="' + esc(item.name || "") + '" placeholder="角色名"></div>' +
+          '<div class="lf-field"><label>别名 / 称号</label><input id="lfAlias" value="' + esc(item.alias || "") + '" placeholder="外号、昵称"></div>' +
+        "</div>" +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>定位 / 身份</label><input id="lfRole" value="' + esc(item.role || "") + '" placeholder="主角 / 配角 / 反派"></div>' +
+          '<div class="lf-field"><label>阵营 / 所属</label><input id="lfFaction" value="' + esc(item.faction || "") + '" placeholder="家族、学院、势力"></div>' +
+        "</div>" +
+        '<div class="lf-field"><label>外貌萌点 / 雷点</label><input id="lfTraits" value="' + esc(item.traits || "") + '" placeholder="银发红瞳、嘴硬心软、怕黑…"></div>' +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>口癖 / 名台词</label><input id="lfCatch" value="' + esc(item.catchphrase || "") + '" placeholder="常挂嘴边的话"></div>' +
+          '<div class="lf-field"><label>标签（空格分隔）</label><input id="lfTags" value="' + esc((item.tags || []).join(" ")) + '" placeholder="魔法 剑术"></div>' +
+        "</div>" +
+        '<div class="lf-field"><label>建立有向关系（同步到关系星图）</label><div class="lf-rel-box">' +
+          (otherChars.length
+            ? ('<div class="lf-rel-row"><select id="lfRelTarget">' + targetOpts + '</select><select id="lfRelDir" style="max-width:78px"><option value="oneway">单向 →</option><option value="both">双向 ↔</option></select></div>' +
+               '<div class="lf-rel-row"><select id="lfRelType" style="max-width:110px"><option value="bond">羁绊/CP</option><option value="mentor">师徒/家族</option><option value="rival">敌对/发刀</option><option value="secret">暗线/执念</option></select><input id="lfRelLabel" placeholder="关系词（如：单向暗恋）"><button type="button" class="btn ghost" id="btnRelAdd" style="height:30px;padding:0 10px">连线</button></div>')
+            : '<span class="lore-status">再新建一位角色后即可建立关系连线</span>') +
+          (relChips ? ('<div class="lf-rel-list">' + relChips + "</div>") : "") +
+        "</div></div>" +
+        '<div class="lf-field"><div class="lf-label-row"><label>背景故事与人物弧光</label><button type="button" class="lf-expand-btn" data-focus-field="notes">专注编辑</button></div><textarea id="lfNotes" placeholder="人物经历、性格反差、关键成长节点…">' + esc(item.notes || "") + "</textarea></div>" +
+        '<div class="lf-field"><div class="lf-label-row"><label>隐藏设定（暗线 / 未揭晓秘密）</label><button type="button" class="lf-expand-btn" data-focus-field="hiddenNotes">专注编辑</button></div><textarea id="lfHiddenNotes" style="min-height:80px" placeholder="读者暂不知晓的秘密、真实目的、后期反转…">' + esc(item.hiddenNotes || "") + "</textarea></div>" +
+        '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除角色</button></div>';
+
+      function bindChar(id, field, isTags) {
+        var el = $(id);
+        if (!el) return;
+        el.addEventListener("input", function () {
+          item[field] = isTags ? parseTags(this.value) : this.value;
+          item.updated = nowStr();
+          renderList(false);
+          persistSoon();
+        });
+      }
+      bindChar("#lfName", "name");
+      bindChar("#lfAlias", "alias");
+      bindChar("#lfRole", "role");
+      bindChar("#lfFaction", "faction");
+      bindChar("#lfTraits", "traits");
+      bindChar("#lfCatch", "catchphrase");
+      bindChar("#lfTags", "tags", true);
+      bindChar("#lfNotes", "notes");
+      bindChar("#lfHiddenNotes", "hiddenNotes");
+
+      if ($("#btnLfPickAva") && $("#lfAvaFile")) {
+        $("#btnLfPickAva").addEventListener("click", function () { $("#lfAvaFile").click(); });
+        $("#lfAvaFile").addEventListener("change", function () {
+          if (this.files && this.files[0]) {
+            resizeAvatarFile(this.files[0], function (url) {
+              item.avatar = url;
+              item.updated = nowStr();
+              renderList(false);
+              renderEditor();
+              persistSoon();
+            });
+          }
+        });
+      }
+      if ($("#btnLfClearAva")) {
+        $("#btnLfClearAva").addEventListener("click", function () {
+          item.avatar = "";
+          item.updated = nowStr();
+          renderList(false);
+          renderEditor();
+          persistSoon();
+        });
+      }
+
+      $$(".lf-swatch", form).forEach(function (sw) {
+        sw.addEventListener("click", function () {
+          item.color = sw.dataset.lcol;
+          item.updated = nowStr();
+          $$(".lf-swatch", form).forEach(function (x) { x.classList.toggle("on", x === sw); });
+          if ($("#lfAvaPreview")) $("#lfAvaPreview").style.background = item.color;
+          renderList(false);
+          persistSoon();
+        });
+      });
+
+      if ($("#btnRelAdd")) {
+        $("#btnRelAdd").addEventListener("click", function () {
+          var targetId = $("#lfRelTarget") && $("#lfRelTarget").value;
+          var dir = ($("#lfRelDir") && $("#lfRelDir").value) || "oneway";
+          var rtype = ($("#lfRelType") && $("#lfRelType").value) || "bond";
+          var label = ($("#lfRelLabel") && $("#lfRelLabel").value || "").trim();
+          if (!targetId) return;
+          data.relations.push({ id: uid("r"), from: item.id, to: targetId, dir: dir, type: rtype, label: label });
+          renderList(false);
+          renderEditor();
+          persistSoon();
+        });
+      }
+      $$("[data-del-rel]", form).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rid = btn.dataset.delRel;
+          data.relations = (data.relations || []).filter(function (r) { return r.id !== rid; });
+          renderList(false);
+          renderEditor();
+          persistSoon();
+        });
+      });
+      $$("[data-focus-field]", form).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var f = btn.dataset.focusField;
+          var ta = f === "hiddenNotes" ? $("#lfHiddenNotes") : $("#lfNotes");
+          openFocusEditor(item, f, (item.name || "角色") + " · " + (f === "hiddenNotes" ? "隐藏设定" : "背景故事"), function (val) {
+            if (ta) ta.value = val;
+          });
+        });
+      });
+    } else if (activeTab === "entries") {
+      var opts = ENTRY_CATS.map(function (c) {
+        return '<option value="' + esc(c) + '"' + ((item.category || ENTRY_CATS[0]) === c ? " selected" : "") + ">" + esc(c) + "</option>";
+      }).join("");
+      form.innerHTML =
+        '<div class="lf-head"><div><div class="lore-kicker">WORLDBUILDING INSPECTOR</div><h3>世界观词条</h3></div><div class="lf-head-ops"><button type="button" class="lf-close" id="btnLoreCloseEditor" title="收起详情">✕</button></div></div>' +
+        '<div class="lf-field"><label>词条名称</label><input id="lfTitle" value="' + esc(item.title || "") + '" placeholder="设定标题"></div>' +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>分类</label><select id="lfCat">' + opts + "</select></div>" +
+          '<div class="lf-field"><label>性质</label><select id="lfSource"><option value="canon"' + (item.sourceType !== "fanon" ? " selected" : "") + '>原作考据</option><option value="fanon"' + (item.sourceType === "fanon" ? " selected" : "") + ">本篇私设</option></select></div>" +
+        "</div>" +
+        '<div class="lf-field"><label>标签（空格分隔）</label><input id="lfTags" value="' + esc((item.tags || []).join(" ")) + '" placeholder="关键词"></div>' +
+        '<label class="lf-check"><input type="checkbox" id="lfPinned"' + (item.pinned ? " checked" : "") + "> ★ 置顶为常用设定</label>" +
+        '<div class="lf-field"><div class="lf-label-row"><label>设定正文</label><button type="button" class="lf-expand-btn" data-focus-field="content">专注编辑</button></div><textarea id="lfContent" style="min-height:220px" placeholder="记录规则、地理风貌、组织架构或专有名词…">' + esc(item.content || "") + "</textarea></div>" +
+        '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除词条</button></div>';
+
+      $("#lfTitle").addEventListener("input", function () { item.title = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfCat").addEventListener("change", function () { item.category = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfSource").addEventListener("change", function () { item.sourceType = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfTags").addEventListener("input", function () { item.tags = parseTags(this.value); item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfPinned").addEventListener("change", function () { item.pinned = this.checked; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfContent").addEventListener("input", function () { item.content = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $$("[data-focus-field]", form).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openFocusEditor(item, "content", (item.title || "设定词条") + " · 设定正文", function (val) {
+            if ($("#lfContent")) $("#lfContent").value = val;
+          });
+        });
+      });
+    } else {
+      var toneOpts = Object.keys(TONE_TYPES).map(function (tk) {
+        return '<option value="' + tk + '"' + ((item.tone || "setup") === tk ? " selected" : "") + ">" + esc(TONE_TYPES[tk]) + "</option>";
+      }).join("");
+      form.innerHTML =
+        '<div class="lf-head"><div><div class="lore-kicker">TIMELINE INSPECTOR</div><h3>大纲与伏笔节点</h3></div><div class="lf-head-ops"><button type="button" class="lf-close" id="btnLoreCloseEditor" title="收起详情">✕</button></div></div>' +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>所属卷 / 时间点</label><input id="lfVol" value="' + esc(item.volume || "") + '" placeholder="如：第一卷 · 幼年期"></div>' +
+          '<div class="lf-field"><label>糖刀情绪</label><select id="lfTone">' + toneOpts + "</select></div>" +
+        "</div>" +
+        '<div class="lf-grid">' +
+          '<div class="lf-field"><label>节点标题</label><input id="lfTitle" value="' + esc(item.title || "") + '" placeholder="核心事件"></div>' +
+          '<div class="lf-field"><label>进度状态</label><select id="lfStatus"><option value="idea"' + (item.status === "idea" ? " selected" : "") + '>构思中</option><option value="writing"' + (item.status === "writing" ? " selected" : "") + '>写作中</option><option value="done"' + (item.status === "done" ? " selected" : "") + ">已完成</option></select></div>" +
+        "</div>" +
+        '<div class="lf-field"><label>埋设伏笔（选填）</label><input id="lfFore" value="' + esc(item.foreshadow || "") + '" placeholder="要在这里埋下或呼应的伏笔"></div>' +
+        '<label class="lf-check"><input type="checkbox" id="lfResolved"' + (item.resolved ? " checked" : "") + "> 该伏笔已回收</label>" +
+        '<div class="lf-field"><div class="lf-label-row"><label>分场大纲与剧情备忘</label><button type="button" class="lf-expand-btn" data-focus-field="notes">专注编辑</button></div><textarea id="lfNotes" style="min-height:190px" placeholder="起承转合、出场人物、节奏提醒…">' + esc(item.notes || "") + "</textarea></div>" +
+        '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除节点</button></div>';
+
+      $("#lfVol").addEventListener("input", function () { item.volume = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfTone").addEventListener("change", function () { item.tone = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfStatus").addEventListener("change", function () { item.status = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfTitle").addEventListener("input", function () { item.title = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfFore").addEventListener("input", function () { item.foreshadow = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfResolved").addEventListener("change", function () { item.resolved = this.checked; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $("#lfNotes").addEventListener("input", function () { item.notes = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
+      $$("[data-focus-field]", form).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openFocusEditor(item, "notes", (item.title || "大纲节点") + " · 分场备忘", function (val) {
+            if ($("#lfNotes")) $("#lfNotes").value = val;
+          });
+        });
+      });
+    }
+
+    if ($("#btnLoreCloseEditor")) {
+      $("#btnLoreCloseEditor").addEventListener("click", function () {
+        selectedId = "";
+        renderList(false);
+        renderEditor();
+      });
+    }
+
+    var delBtn = $("#btnLoreDel");
+    if (delBtn) {
+      delBtn.addEventListener("click", function () {
+        askConfirm("删除这条记录？", "删除后会从当前设定库移除（可提前导出同步包备份）。").then(function (ok) {
+          if (!ok) return;
+          data[activeTab] = currentList().filter(function (x) { return x.id !== item.id; });
+          if (activeTab === "characters") {
+            data.relations = (data.relations || []).filter(function (r) { return r.from !== item.id && r.to !== item.id; });
+          }
+          selectedId = "";
+          renderList(false);
+          renderEditor();
+          persistSoon();
+          flashStatus("已删除", "ok");
+        });
+      });
+    }
+  }
+
+  function createItem() {
+    var item;
+    if (activeTab === "characters") {
+      item = {
+        id: uid("c"),
+        name: "新角色 " + (data.characters.length + 1),
+        alias: "", role: "重要角色", faction: "", traits: "", catchphrase: "",
+        tags: [], notes: "", hiddenNotes: "", avatar: "",
+        color: COLORS[data.characters.length % COLORS.length],
+        gx: 24 + ((data.characters.length * 19) % 54),
+        gy: 24 + ((data.characters.length * 23) % 50),
+        updated: nowStr()
+      };
+      data.characters.unshift(item);
+    } else if (activeTab === "entries") {
+      var cat = ENTRY_CATS.indexOf(activeFilter) >= 0 ? activeFilter : ENTRY_CATS[0];
+      item = {
+        id: uid("e"),
+        title: "新设定词条 " + (data.entries.length + 1),
+        category: cat, sourceType: activeFilter === "__fanon" ? "fanon" : "canon",
+        pinned: false, tags: [], content: "", updated: nowStr()
+      };
+      data.entries.unshift(item);
+    } else {
+      item = {
+        id: uid("o"),
+        volume: "第一卷",
+        title: "大纲节点 " + (data.outlines.length + 1),
+        status: "idea", tone: "setup", foreshadow: "", resolved: false, notes: "", updated: nowStr()
+      };
+      data.outlines.push(item);
+    }
+    selectedId = item.id;
+    renderList(false);
+    renderEditor();
+    persistSoon();
+    var firstInput = $("#loreEditorForm input:not([type=file])");
+    if (firstInput) { firstInput.focus(); firstInput.select(); }
+  }
+
+  function doExport(fmt) {
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.exportLore) {
+      window.WSAPI.saveLore(data).then(function () {
+        return window.WSAPI.exportLore(fmt);
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
+        flashStatus("已导出：" + r.path, "ok");
+      }).catch(function (e) {
+        flashStatus("导出失败：" + e.message, "err");
+      });
+    } else {
+      var blob = new Blob([JSON.stringify({ type: "writing-studio-lore-pack", v: 1, lore: data }, null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "设定同步包.json";
+      a.click();
+      flashStatus("已下载同步包", "ok");
+    }
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "");
+      if (window.WSAPI && window.WSAPI.available && window.WSAPI.importLore) {
+        window.WSAPI.importLore(text, importMode).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "导入失败");
+          data = ensureArrays(r.lore || data);
+          saveLocal();
+          selectedId = "";
+          renderList(true);
+          renderEditor();
+          flashStatus(importMode === "replace" ? "已覆盖导入同步包" : "已合并导入同步包", "ok");
+        }).catch(function (e) {
+          flashStatus("导入失败：" + e.message, "err");
+        });
+      } else {
+        try {
+          var parsed = JSON.parse(text);
+          var inc = parsed.lore || parsed;
+          data.characters = Array.isArray(inc.characters) ? inc.characters : data.characters;
+          data.entries = Array.isArray(inc.entries) ? inc.entries : data.entries;
+          data.outlines = Array.isArray(inc.outlines) ? inc.outlines : data.outlines;
+          data.relations = Array.isArray(inc.relations) ? inc.relations : data.relations;
+          saveLocal();
+          renderList(true);
+          renderEditor();
+          flashStatus("已导入同步包", "ok");
+        } catch (e) {
+          flashStatus("同步包格式不正确", "err");
+        }
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  /* 事件绑定 */
+  if ($("#loreTabs")) {
+    $("#loreTabs").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-ltab]");
+      if (!btn) return;
+      activeTab = btn.dataset.ltab;
+      activeFilter = "all";
+      selectedId = "";
+      $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x === btn); });
+      renderList(true);
+      renderEditor();
+    });
+  }
+
+  if ($("#loreCharViewSeg")) {
+    $("#loreCharViewSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-lview]");
+      if (!btn) return;
+      charView = btn.dataset.lview;
+      renderList(true);
+    });
+  }
+
+  function setGraphZoom(nextZ, cx, cy) {
+    var canvas = $("#loreGraphCanvas");
+    var z = Math.max(0.4, Math.min(2.4, nextZ));
+    if (canvas && cx !== undefined && cy !== undefined) {
+      var r = canvas.getBoundingClientRect();
+      var ox = cx - r.left;
+      var oy = cy - r.top;
+      var ratio = z / gZoom;
+      gPanX = ox - (ox - gPanX) * ratio;
+      gPanY = oy - (oy - gPanY) * ratio;
+    }
+    gZoom = z;
+    applyGraphTransform();
+  }
+
+  function centerGraph() {
+    var canvas = $("#loreGraphCanvas");
+    var cw = (canvas && canvas.clientWidth) || STAGE_W;
+    var ch = (canvas && canvas.clientHeight) || STAGE_H;
+    gZoom = 1;
+    gPanX = Math.round((cw - STAGE_W) / 2);
+    gPanY = Math.round((ch - STAGE_H) / 2);
+    applyGraphTransform();
+  }
+
+  if ($("#btnLgZoomIn")) $("#btnLgZoomIn").addEventListener("click", function () { setGraphZoom(gZoom + 0.2); });
+  if ($("#btnLgZoomOut")) $("#btnLgZoomOut").addEventListener("click", function () { setGraphZoom(gZoom - 0.2); });
+  if ($("#btnLgCenter")) $("#btnLgCenter").addEventListener("click", centerGraph);
+  if ($("#btnLgLayout")) {
+    $("#btnLgLayout").addEventListener("click", function () {
+      var n = data.characters.length;
+      data.characters.forEach(function (c, i) {
+        var ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+        c.gx = Math.round(50 + Math.cos(ang) * (n <= 1 ? 0 : 28));
+        c.gy = Math.round(50 + Math.sin(ang) * (n <= 1 ? 0 : 28));
+      });
+      centerGraph();
+      renderGraph();
+      persistSoon();
+    });
+  }
+
+  /* 星图滚轮缩放 + 画布局部拖拽平移 + 星球拖拽 + 悬停聚光灯 */
+  var graphDrag = null;
+  var panDrag = null;
+  if ($("#loreGraphCanvas")) {
+    $("#loreGraphCanvas").addEventListener("wheel", function (e) {
+      e.preventDefault();
+      var factor = e.deltaY < 0 ? 1.1 : 0.9;
+      setGraphZoom(gZoom * factor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    $("#loreGraphCanvas").addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      var node = e.target.closest(".lg-node");
+      var canvas = $("#loreGraphCanvas");
+      if (node) {
+        var cid = node.dataset.lid;
+        var ch = data.characters.find(function (x) { return x.id === cid; });
+        if (!ch) return;
+        var r = canvas.getBoundingClientRect();
+        graphDrag = { id: cid, ch: ch, rect: r, sx: e.clientX, sy: e.clientY, ogx: ch.gx, ogy: ch.gy, moved: false };
+        node.classList.add("dragging");
+        selectedId = cid;
+        renderGraph();
+        renderEditor();
+        return;
+      }
+      panDrag = { sx: e.clientX, sy: e.clientY, ox: gPanX, oy: gPanY, moved: false };
+      canvas.classList.add("panning");
+    });
+
+    $("#loreGraphNodes").addEventListener("pointerover", function (e) {
+      var n = e.target.closest(".lg-node");
+      var nid = n ? (n.dataset.lid || "") : "";
+      if (nid !== hoverNodeId) { hoverNodeId = nid; renderGraph(); }
+    });
+    $("#loreGraphNodes").addEventListener("pointerout", function (e) {
+      var to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".lg-node");
+      if (!to && hoverNodeId) { hoverNodeId = ""; renderGraph(); }
+    });
+
+    document.addEventListener("pointermove", function (e) {
+      if (graphDrag) {
+        if (!graphDrag.moved && Math.abs(e.clientX - graphDrag.sx) < 4 && Math.abs(e.clientY - graphDrag.sy) < 4) return;
+        graphDrag.moved = true;
+        var dxPct = ((e.clientX - graphDrag.sx) / gZoom / STAGE_W) * 100;
+        var dyPct = ((e.clientY - graphDrag.sy) / gZoom / STAGE_H) * 100;
+        graphDrag.ch.gx = Math.max(-40, Math.min(140, graphDrag.ogx + dxPct));
+        graphDrag.ch.gy = Math.max(-40, Math.min(140, graphDrag.ogy + dyPct));
+        renderGraph();
+        return;
+      }
+      if (panDrag) {
+        if (!panDrag.moved && Math.abs(e.clientX - panDrag.sx) < 4 && Math.abs(e.clientY - panDrag.sy) < 4) return;
+        panDrag.moved = true;
+        gPanX = panDrag.ox + (e.clientX - panDrag.sx);
+        gPanY = panDrag.oy + (e.clientY - panDrag.sy);
+        applyGraphTransform();
+      }
+    });
+
+    document.addEventListener("pointerup", function () {
+      if (graphDrag) {
+        var moved = graphDrag.moved;
+        graphDrag = null;
+        $$(".lg-node.dragging", $("#loreGraphNodes")).forEach(function (x) { x.classList.remove("dragging"); });
+        if (moved) persistSoon();
+      }
+      if (panDrag) {
+        var pMoved = panDrag.moved;
+        panDrag = null;
+        if ($("#loreGraphCanvas")) $("#loreGraphCanvas").classList.remove("panning");
+        if (!pMoved && selectedId) {
+          selectedId = "";
+          renderGraph();
+          renderEditor();
+        }
+      }
+    });
+  }
+
+  if ($("#loreTimelineStrip")) {
+    $("#loreTimelineStrip").addEventListener("click", function (e) {
+      var node = e.target.closest(".lt-node");
+      if (!node) return;
+      selectedId = node.dataset.lid || "";
+      renderList(false);
+      renderEditor();
+    });
+  }
+
+  function handleFilterClick(e) {
+    var btn = e.target.closest("[data-lf]");
+    if (!btn) return;
+    activeFilter = btn.dataset.lf;
+    renderList(true);
+  }
+  if ($("#loreFilterBar")) $("#loreFilterBar").addEventListener("click", handleFilterClick);
+  if ($("#loreShelf")) $("#loreShelf").addEventListener("click", handleFilterClick);
+
+  if ($("#loreSearch")) {
+    $("#loreSearch").addEventListener("input", function () {
+      searchQuery = this.value;
+      renderList(false);
+    });
+  }
+
+  if ($("#btnLoreAdd")) $("#btnLoreAdd").addEventListener("click", createItem);
+
+  if ($("#btnLoreSync")) {
+    $("#btnLoreSync").addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (typeof openMenu !== "function") return;
+      openMenu([
+        { id: "exp-json", label: "导出跨设备同步包 (.json)", act: function () { doExport("json"); } },
+        { id: "exp-md", label: "导出设定与大纲合集 (.md)", act: function () { doExport("md"); } },
+        { sep: true },
+        {
+          id: "imp-merge",
+          label: "导入并合并同步包 (.json)…",
+          act: function () {
+            importMode = "merge";
+            if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
+          }
+        },
+        {
+          id: "imp-replace",
+          label: "导入并覆盖本地设定 (.json)…",
+          danger: true,
+          act: function () {
+            askConfirm("覆盖本地设定？", "将用同步包完整替换当前所有角色卡、设定词条与大纲。").then(function (ok) {
+              if (!ok) return;
+              importMode = "replace";
+              if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
+            });
+          }
+        }
+      ], { anchor: e.currentTarget });
+    });
+  }
+
+  if ($("#loreFileInput")) {
+    $("#loreFileInput").addEventListener("change", function () {
+      if (this.files && this.files[0]) handleImportFile(this.files[0]);
+    });
+  }
+
+  /* 三栏卡片流：iOS 桌面图标式拖拽。
+     克隆体只用 translate / scale 独立属性 + 每帧指数平滑（lerp）跟手，
+     不走 CSS transition（旧版 .lore-card 的 transform transition 会让克隆体拖尾/突跳）；
+     松手后同一个循环把克隆体连续飞回虚线框，抵达后无缝交还给真实卡片。 */
+  var cardDrag = null;
+  var suppressCardClick = false;
+  var dragLoopId = 0;
+  var dragState = null;   /* { drag, cx, cy, dropping } 当前克隆体实际位移 */
+
+  function dragLoop() {
+    dragLoopId = 0;
+    var st = dragState;
+    if (!st) return;
+    var d = st.drag;
+    var ghost = d.ghost;
+    if (!ghost) return;
+
+    var tx, ty, k;
+    if (st.dropping) {
+      var pr = d.el.getBoundingClientRect();
+      tx = pr.left - d.startRect.left;
+      ty = pr.top - d.startRect.top;
+      k = 0.2;
+    } else {
+      tx = d.px - d.sx;
+      ty = d.py - d.sy;
+      k = 0.42;
+    }
+    st.cx += (tx - st.cx) * k;
+    st.cy += (ty - st.cy) * k;
+    ghost.style.translate = st.cx.toFixed(2) + "px " + st.cy.toFixed(2) + "px";
+
+    if (st.dropping) {
+      if (Math.abs(tx - st.cx) < 0.6 && Math.abs(ty - st.cy) < 0.6) {
+        /* 到位：先让真实卡片显形，再移除克隆体，肉眼无缝 */
+        d.el.classList.remove("drag-placeholder");
+        if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        dragState = null;
+        document.body.classList.remove("lore-dragging");
+        return;
+      }
+    } else {
+      trySwap(d);
+    }
+    dragLoopId = requestAnimationFrame(dragLoop);
+  }
+
+  function trySwap(d) {
+    var now = Date.now();
+    if (now < d.swapLockUntil) return;
+    var listEl = $("#loreList");
+    var listRect = listEl.getBoundingClientRect();
+    var cards = $$(".lore-card", listEl);
+    var over = null;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i] === d.el) continue;
+      /* 只用不含 transform 的布局坐标判定，FLIP 动画中不会反跳 */
+      var bl = listRect.left + cards[i].offsetLeft - listEl.scrollLeft;
+      var bt = listRect.top + cards[i].offsetTop - listEl.scrollTop;
+      var bw = cards[i].offsetWidth;
+      var bh = cards[i].offsetHeight;
+      var padX = bw * 0.18;
+      var padY = bh * 0.18;
+      if (d.px >= bl + padX && d.px <= bl + bw - padX && d.py >= bt + padY && d.py <= bt + bh - padY) {
+        over = cards[i];
+        break;
+      }
+    }
+    if (!over) return;
+
+    var arr = currentList();
+    var fromIdx = arr.findIndex(function (x) { return x.id === d.lid; });
+    var toIdx = arr.findIndex(function (x) { return x.id === over.dataset.lid; });
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+
+    /* FIRST：用真实视觉位置，兼容上一次 FLIP 动画尚未结束 */
+    var before = cards.map(function (c) {
+      var r = c.getBoundingClientRect();
+      return { el: c, x: r.left, y: r.top };
+    });
+    var moved = arr.splice(fromIdx, 1)[0];
+    arr.splice(toIdx, 0, moved);
+    if (fromIdx < toIdx) listEl.insertBefore(d.el, over.nextSibling);
+    else listEl.insertBefore(d.el, over);
+
+    /* INVERT：先清掉旧过渡再测量，避免把进行中的位移重复计入 */
+    before.forEach(function (it) {
+      it.el.style.transition = "none";
+      it.el.style.transform = "";
+    });
+    void listEl.offsetHeight;
+    var play = [];
+    before.forEach(function (it) {
+      var nr = it.el.getBoundingClientRect();
+      var ddx = it.x - nr.left;
+      var ddy = it.y - nr.top;
+      if (Math.abs(ddx) < 0.5 && Math.abs(ddy) < 0.5) return;
+      it.el.style.transform = "translate3d(" + ddx.toFixed(1) + "px," + ddy.toFixed(1) + "px,0)";
+      play.push(it.el);
+    });
+    void listEl.offsetHeight;
+    /* PLAY */
+    play.forEach(function (el) {
+      el.style.transition = "transform 320ms cubic-bezier(.22, 1, .36, 1)";
+      el.style.transform = "";
+    });
+    d.swapLockUntil = now + 120;
+  }
+
+  if ($("#loreList")) {
+    $("#loreList").addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 || e.target.closest("[data-lop]")) return;
+      if (activeFilter !== "all" || searchQuery.trim()) return;
+      if (dragState) return;
+      var card = e.target.closest(".lore-card");
+      if (!card) return;
+      cardDrag = {
+        el: card,
+        lid: card.dataset.lid,
+        sx: e.clientX,
+        sy: e.clientY,
+        px: e.clientX,
+        py: e.clientY,
+        startRect: null,
+        ghost: null,
+        swapLockUntil: 0,
+        active: false
+      };
+    });
+
+    document.addEventListener("pointermove", function (e) {
+      if (!cardDrag) return;
+      cardDrag.px = e.clientX;
+      cardDrag.py = e.clientY;
+      if (cardDrag.active) return;
+      if (Math.abs(e.clientX - cardDrag.sx) < 5 && Math.abs(e.clientY - cardDrag.sy) < 5) return;
+
+      /* 激活：以「按下点」为锚点创建克隆体，起始位移为 0，
+         随后由 lerp 平滑追上指针，不会在第一帧突跳 */
+      cardDrag.active = true;
+      var el = cardDrag.el;
+      /* 克隆体必须与原卡片「眼下看到的位置」严格重合（含悬停上浮），否则起手会跳 */
+      var sr = el.getBoundingClientRect();
+      cardDrag.startRect = sr;
+      var ghost = el.cloneNode(true);
+      ghost.className = el.className.replace(/\bon\b/, "") + " lore-drag-ghost";
+      ghost.style.left = sr.left + "px";
+      ghost.style.top = sr.top + "px";
+      ghost.style.width = sr.width + "px";
+      ghost.style.height = sr.height + "px";
+      ghost.style.translate = "0px 0px";
+      document.body.appendChild(ghost);
+      cardDrag.ghost = ghost;
+      el.classList.add("drag-placeholder");
+      document.body.classList.add("lore-dragging");
+      /* 下一帧再放大：scale 走 CSS transition，形成「被拎起」的弹性手感 */
+      requestAnimationFrame(function () { ghost.classList.add("lifted"); });
+
+      dragState = { drag: cardDrag, cx: 0, cy: 0, dropping: false };
+      if (!dragLoopId) dragLoopId = requestAnimationFrame(dragLoop);
+    });
+
+    function endDrag() {
+      if (!cardDrag) return;
+      var drag = cardDrag;
+      cardDrag = null;
+      if (!drag.active) return;
+
+      suppressCardClick = true;
+      setTimeout(function () { suppressCardClick = false; }, 60);
+
+      if (dragState && dragState.drag === drag) {
+        dragState.dropping = true;
+        if (drag.ghost) drag.ghost.classList.remove("lifted");   /* scale 平滑回到 1 */
+        if (!dragLoopId) dragLoopId = requestAnimationFrame(dragLoop);
+      } else {
+        drag.el.classList.remove("drag-placeholder");
+      }
+      if (activeTab === "outlines") renderTimelineStrip(filteredItems());
+      persistSoon();
+    }
+    document.addEventListener("pointerup", endDrag);
+    document.addEventListener("pointercancel", endDrag);
+
+    $("#loreList").addEventListener("click", function (e) {
+      if (suppressCardClick) return;
+      var op = e.target.closest("[data-lop]");
+      if (op) {
+        e.stopPropagation();
+        var lid = op.dataset.lid;
+        var lop = op.dataset.lop;
+        if (lop === "pin") {
+          var ent = data.entries.find(function (x) { return x.id === lid; });
+          if (ent) { ent.pinned = !ent.pinned; renderList(false); persistSoon(); }
+          return;
+        }
+        if (lop === "copy") {
+          var ent2 = data.entries.find(function (x) { return x.id === lid; });
+          if (ent2) {
+            var txt = "【" + (ent2.title || "") + "】" + (ent2.content ? ("\n" + ent2.content) : "");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).catch(wsCatch("lore.copy"));
+            }
+            flashStatus("已复制「" + (ent2.title || "词条") + "」到剪贴板", "ok");
+          }
+          return;
+        }
+        var list = data.outlines;
+        var idx = list.findIndex(function (x) { return x.id === lid; });
+        if (idx < 0) return;
+        if (lop === "toggle") {
+          list[idx].resolved = !list[idx].resolved;
+          list[idx].updated = nowStr();
+        } else if (lop === "up" && idx > 0) {
+          var tmp1 = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = tmp1;
+        } else if (lop === "down" && idx < list.length - 1) {
+          var tmp2 = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = tmp2;
+        }
+        renderList(false);
+        if (selectedId === lid) renderEditor();
+        persistSoon();
+        return;
+      }
+      var card = e.target.closest(".lore-card");
+      if (!card) return;
+      selectedId = card.dataset.lid || "";
+      $$(".lore-card", $("#loreList")).forEach(function (x) { x.classList.toggle("on", x === card); });
+      renderEditor();
+    });
+  }
+
+  function loadLore() {
+    try {
+      var raw = localStorage.getItem(LORE_LS_KEY);
+      if (raw) {
+        var ls = JSON.parse(raw);
+        if (ls && Array.isArray(ls.characters)) data = ensureArrays(ls);
+      }
+    } catch (e) { wsLog("lore.ls", e); }
+
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.lore) {
+      window.WSAPI.lore().then(function (r) {
+        if (r && r.ok && r.lore) {
+          data = ensureArrays(r.lore);
+          saveLocal();
+          selectedId = "";
+          renderList(false);
+          renderEditor();
+          setStatus(data.updated ? ("已同步 · " + data.updated.slice(5, 16)) : "本地就绪");
+        }
+      }).catch(wsCatch("lore"));
+    } else {
+      renderList(false);
+      renderEditor();
+    }
+  }
+
+  window.WSLore = {
+    load: loadLore,
+    refresh: function () { renderList(true); renderEditor(); }
+  };
+  window.addEventListener("resize", function () {
+    if (activeTab === "characters" && charView === "graph") renderGraph();
+  });
+
+  renderList(false);
+})();

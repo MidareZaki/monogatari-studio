@@ -167,6 +167,36 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 }
 
 /* ---------- 歌单 ---------- */
+/* 歌单搜索 */
+.mp-search { position: relative; padding: 6px 2px 2px; }
+.mp-search input {
+  width: 100%;
+  height: 26px;
+  padding: 0 26px 0 9px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  outline: none;
+}
+.mp-search input:focus { border-color: var(--accent); }
+.mp-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px; height: 18px;
+  display: grid; place-items: center;
+  color: var(--sub);
+  border-radius: 4px;
+  font-size: 10px;
+}
+.mp-search-clear:hover { color: var(--text); background: var(--hover); }
+/* display:grid 会盖掉 [hidden] 的 display:none，必须显式补一条 */
+.mp-search-clear[hidden] { display: none; }
+
 .mp-list-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 2px 6px;
@@ -197,7 +227,7 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 }
 .mp-item {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: center;
   padding: 6px 8px;
@@ -215,6 +245,33 @@ body.dark .musicpanel { background: rgba(20, 24, 31, .97); }
 }
 .mp-item .mp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-item .mp-dur { font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.mp-item .mp-fav {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--sub);
+  opacity: .55;
+  cursor: pointer;
+}
+.mp-item .mp-fav.on { color: var(--warn); opacity: 1; }
+.mp-item .mp-fav:hover { opacity: 1; }
+.mp-playlists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.mp-pl-tab {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--sub);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+}
+.mp-pl-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.mp-pl-tab.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 
 /* ============================================================================
    音乐球（对齐 Qt 版 BallPlayer / BallPanel）

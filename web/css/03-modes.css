@@ -140,14 +140,44 @@
   opacity: .85;
 }
 .rtext {
-  width: 100%; max-width: 800px;
+  width: 100%; max-width: var(--read-width, 912px);
   margin: 0 auto;
   padding: 0 26px 40px;
-  font-size: 20px;
-  line-height: 1.85;
+  font-size: var(--read-font-size, 20px);
+  line-height: var(--read-line-height, 1.9);
+  font-family: var(--read-font, inherit);
 }
+.rb-select {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  outline: none;
+  cursor: pointer;
+}
+.rb-select:hover { border-color: var(--line-strong); }
 .rtext p { margin: 0 0 1em; text-indent: 2em; }
 .rtext p.dim { color: var(--sub); font-size: 15px; }
+.rtitle {
+  font-family: "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 1.45em;
+  font-weight: 650;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  margin: 10px 0 8px;
+  color: var(--text);
+}
+.rmeta {
+  font-size: 12.5px;
+  color: var(--sub);
+  padding-bottom: 16px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
 
 /* 阅读仪表 */
 .gauge {
@@ -347,8 +377,8 @@ body.tab-dragging { cursor: grabbing; user-select: none; }
 .daily-empty .de-actions { display: flex; gap: 10px; pointer-events: auto; }
 .daily-empty .de-hint { font-size: 12px; color: var(--sub); }
 
-/* 阅读模式不需要替换那一行 */
-body[data-mode="read"] #findbar .fb-row:nth-child(2) { display: none; }
+/* 阅读模式不需要替换那一行：由 07-panels.css 的 .findbar.read-only .fb-replace-row 控制
+   （不能再按 :nth-child 隐藏，查找栏加了「本章/全库」切换行后行号会变） */
 
 /* 章节项被折叠时真正隐藏（display:grid 会覆盖 hidden 的 display:none） */
 .citem[hidden] { display: none; }

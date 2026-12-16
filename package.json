@@ -1,4 +1,14 @@
 {
+  "scripts": {
+    "check": "node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py",
+    "build:cm6": "esbuild src/cm6-entry.js --bundle --minify --format=iife --outfile=web/vendor/cm6.js",
+    "test:backend": "python -m unittest tests.smoke_test",
+    "test:ui": "node tests/ui.smoke.mjs",
+    "test:music": "node tests/music.memory.mjs",
+    "test:fast": "npm run check && npm run test:backend",
+    "test": "npm run test:fast && npm run test:ui && npm run test:music",
+    "build": "node scripts/build.mjs"
+  },
   "dependencies": {
     "codemirror": "^6.0.2",
     "esbuild": "^0.28.2"

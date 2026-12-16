@@ -52,27 +52,27 @@
 }
 
 body.dark {
-  --bg: #12161c;
-  --text: #eef1f6;
-  --sub: #9aa6b5;
-  --line: rgba(255, 255, 255, .13);
-  --line-strong: rgba(255, 255, 255, .22);
-  --hover: rgba(255, 255, 255, .08);
+  --bg: #111318;
+  --text: #eceff4;
+  --sub: #949fae;
+  --line: rgba(255, 255, 255, .09);
+  --line-strong: rgba(255, 255, 255, .17);
+  --hover: rgba(255, 255, 255, .06);
 
   --accent: #7aa2f7;
   --accent-h: #9bb7fa;
-  --accent-soft: rgba(122, 162, 247, .16);
+  --accent-soft: rgba(122, 162, 247, .14);
   --ok: #3ddc84;
   --warn: #e0af68;
   --danger: #f7768e;
 
-  --face: rgba(24, 28, 34, .60);
-  --face-2: rgba(24, 28, 34, .42);
-  --face-3: rgba(34, 40, 48, .88);
-  --glass-alpha: .34;
-  --glass-tint: 255, 255, 255;
-  --shadow: 0 8px 30px rgba(0, 0, 0, .45);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .3);
+  --face: rgba(22, 25, 32, .78);
+  --face-2: rgba(28, 32, 41, .62);
+  --face-3: rgba(26, 30, 38, .97);
+  --glass-alpha: .72;
+  --glass-tint: 19, 22, 29;
+  --shadow: 0 12px 36px rgba(0, 0, 0, .52);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
 }
 
 /* ============================ 配色主题 ============================
@@ -103,27 +103,28 @@ body.dark[data-theme="ink"] {
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
 }
 
-/* 暖褐：深棕底 + 琥珀强调，适合长时间夜间写作 */
+/* 暖褐：深棕炭底 + 陶土琥珀强调，参考 Slow Ember 编辑感暗色 */
 body.dark[data-theme="ember"] {
-  --bg: #17120e;
-  --text: #f3e9dc;
-  --sub: #b5a18b;
-  --line: rgba(243, 233, 220, .12);
-  --line-strong: rgba(243, 233, 220, .20);
-  --hover: rgba(243, 233, 220, .07);
+  --bg: #14110f;
+  --text: #efe6da;
+  --sub: #a99886;
+  --line: rgba(239, 230, 218, .09);
+  --line-strong: rgba(239, 230, 218, .18);
+  --hover: rgba(239, 230, 218, .06);
 
-  --accent: #e0a458;
-  --accent-h: #f0bd82;
-  --accent-soft: rgba(224, 164, 88, .16);
+  --accent: #d99b52;
+  --accent-h: #eab574;
+  --accent-soft: rgba(217, 155, 82, .15);
   --ok: #7fd18a;
   --warn: #e0a458;
   --danger: #ef7d6a;
 
-  --face: rgba(32, 26, 20, .62);
-  --face-2: rgba(32, 26, 20, .44);
-  --face-3: rgba(44, 36, 28, .90);
-  --shadow: 0 8px 30px rgba(0, 0, 0, .50);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .32);
+  --face: rgba(26, 22, 19, .80);
+  --face-2: rgba(33, 28, 24, .64);
+  --face-3: rgba(32, 27, 23, .97);
+  --glass-tint: 24, 20, 17;
+  --shadow: 0 12px 36px rgba(0, 0, 0, .56);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
 }
 
 /* 米黄：暖纸色底，接近实体书的阅读体验 */

@@ -8,6 +8,7 @@
 重要：pywebview 的 edgechromium 后端依赖 pythonnet / .NET Framework，
       程序目录必须是纯 ASCII 路径（含中文会导致 CLR 加载失败）。
 """
+import base64
 import ctypes
 import datetime
 import functools
@@ -20,8 +21,37 @@ import shutil
 import sys
 import threading
 import time
+import uuid
+import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+import store
+from store import (
+    app_dir,
+    backup_dir,
+    book_chapters,
+    book_id,
+    book_registered,
+    book_tags,
+    compute_stats,
+    count_chars,
+    covers_dir,
+    detect_newline,
+    load_book_cached,
+    load_library,
+    load_stats,
+    make_backup,
+    project_cover_name,
+    read_text,
+    save_library,
+    save_stats,
+    split_chapters,
+    split_title_vol,
+    split_volumes,
+    stats_add,
+    atomic_write,
+)
 
 # --windowed 打包后 sys.stdout / sys.stderr 是 None：任何 print 或未捕获异常的
 # 回显都会直接让进程静默退出。这里兜底到 data/startup.log，既保命也方便排查。
@@ -60,6 +90,9 @@ def _boot_log(msg):
     except Exception:
         pass
 
+# 数据层把升级/迁移之类的事件也写进同一份 startup.log
+store.set_logger(_boot_log)
+
 APP_ID = "Luanqi.WritingStudio"
 MUTEX_NAME = "Local\\LuanqiWritingStudio"
 
@@ -79,8 +112,6 @@ EXTRA_ALLOWED = set()
 if os.environ.get("WS_MAIN_DOC"):
     EXTRA_ALLOWED.add(os.path.normcase(os.path.abspath(MAIN_DOC)))
 
-ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
-
 # 项目根（连载）：可用环境变量 WS_PROJECTS 覆盖
 PROJECTS_ROOT = os.environ.get("WS_PROJECTS") or r"D:\aiwriting\_projects"
 
@@ -96,38 +127,9 @@ BROWSER_AUDIO_EXTS = (".flac", ".ogg")
 # 书卡自定义封面支持的图片格式
 COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 
-# 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
-CHAPTER_RE = re.compile(
-    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
-    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40})[ \t]*$",
-    re.M,
-)
-
-# 卷标题（项目导入时先按卷切，再在卷内按章切）
-VOLUME_RE = re.compile(
-    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]{0,40})[ \t]*$",
-    re.M,
-)
-
-# 卷内分章：不含「卷」，避免把卷标题又当成一章
-CHAPTER_RE_NOVOL = re.compile(
-    r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
-    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}"
-    r"|间章[^\n]{0,40})[ \t]*$",
-    re.M,
-)
-
-
 # --------------------------------------------------------------------------- #
 # 文件工具
 # --------------------------------------------------------------------------- #
-def app_dir():
-    """程序目录（打包后是 exe 所在目录，源码运行时是脚本目录）。"""
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
-
-
 def web_root():
     """web 目录：打包前在 ./web，PyInstaller 后在 _MEIPASS/web。"""
     if getattr(sys, "frozen", False):
@@ -137,31 +139,6 @@ def web_root():
     return os.path.join(base, "web")
 
 
-def backup_dir():
-    d = os.path.join(app_dir(), "data", "backups")
-    os.makedirs(d, exist_ok=True)
-    return d
-
-
-def lib_file():
-    """书库登记文件（导入过的 txt 列表 + 阅读进度 + 书签）。"""
-    return os.path.join(app_dir(), "data", "library.json")
-
-
-def covers_dir():
-    """书卡自定义封面：按书目 id 命名，一张书一个文件。"""
-    d = os.path.join(app_dir(), "data", "covers")
-    os.makedirs(d, exist_ok=True)
-    return d
-
-
-def project_cover_name(d):
-    """连载项目封面的文件名前缀（按项目目录路径取短哈希）。"""
-    h = hashlib.sha1(os.path.normcase(os.path.abspath(d)).encode("utf-8")).hexdigest()[:12]
-    return "proj-" + h
-
-
-# --------------------------------------------------------------------------- #
 # 「用写作工作台打开 txt」：启动参数接收文件；已有实例时落盘转交
 # --------------------------------------------------------------------------- #
 PENDING_OPEN = ""          # 本次启动带进来的文件，前端第一次轮询时取走
@@ -212,229 +189,9 @@ def take_open_request():
     return ""
 
 
-LIB_VERSION = 2          # library.json 的结构版本；改动结构时加 1 并写迁移
-
-
-def book_registered(path):
-    """该路径是否是书库里登记过的书。
-
-    导入允许任意位置的 txt（不在写入白名单内），所以读章节时不能只认白名单，
-    否则导入到别处的书就读不出来；但也不能完全不校验，否则等于开放任意文件读取。
-    """
-    try:
-        target = os.path.normcase(os.path.abspath(path))
-        lib = load_library()
-    except Exception:
-        return False
-    for b in lib.get("books") or []:
-        p = b.get("path") or ""
-        if p and os.path.normcase(os.path.abspath(p)) == target:
-            return True
-    return False
-
-
-def migrate_library(data):
-    """把 library.json 升级到当前版本，需要时原地写回。
-
-    v1：只有 books；「喜欢」用 favorite 布尔字段
-    v2：加顶层 v 字段；喜欢同步进 tags（favorite 保留兼容，读取时由 book_tags 合并）
-    """
-    if not isinstance(data, dict):
-        return {"v": LIB_VERSION, "books": []}
-    if not isinstance(data.get("books"), list):
-        data["books"] = []
-
-    raw = data.get("v")
-    try:
-        v = int(raw) if raw is not None else 1
-    except (TypeError, ValueError):
-        v = 1
-
-    changed = False
-    if v < 2:
-        # v1 → v2：把 favorite 迁移成「喜欢」标签
-        for b in data["books"]:
-            if not isinstance(b, dict):
-                continue
-            if b.get("favorite") and "喜欢" not in (b.get("tags") or []):
-                tags = list(b.get("tags") or [])
-                tags.insert(0, "喜欢")
-                b["tags"] = tags
-                changed = True
-        v = 2
-        changed = True
-
-    data["v"] = v
-    if changed:
-        try:
-            save_library(data)
-            _boot_log("library.json 已升级到 v%d" % v)
-        except Exception as exc:
-            _boot_log("library.json 升级写回失败: %s" % exc)
-    return {"v": v, "books": data["books"]}
-
-
-def load_library():
-    try:
-        with open(lib_file(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict) and isinstance(data.get("books"), list):
-            return migrate_library(data)
-    except Exception:
-        pass
-    return {"v": LIB_VERSION, "books": []}
-
-
-def book_tags(b):
-    """一本书的标签列表；旧数据里的 favorite 视为「喜欢」标签。"""
-    tags = b.get("tags")
-    out = []
-    if isinstance(tags, list):
-        for t in tags:
-            s = str(t).strip()
-            if s and s not in out:
-                out.append(s)
-    if b.get("favorite") and "喜欢" not in out:
-        out.insert(0, "喜欢")
-    return out
-
-
-def save_library(lib):
-    p = lib_file()
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(lib, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, p)
-
-
-def split_chapters(text, rx=None):
-    """按章节标题切分；没有标题就当成一整章。"""
-    marks = list((rx or CHAPTER_RE).finditer(text))
-    if not marks:
-        return [{"title": "全文", "start": 0, "end": len(text)}]
-    out = []
-    if marks[0].start() > 0 and text[:marks[0].start()].strip():
-        out.append({"title": "（开头）", "start": 0, "end": marks[0].start()})
-    for i, m in enumerate(marks):
-        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
-        out.append({"title": m.group(1).strip(), "start": m.start(), "end": end})
-    return out
-
-
-def book_chapters(text):
-    """阅读模式：沿用原来的分章规则，不再自己拆卷。"""
-    return split_chapters(text)
-
-
-def split_volumes(text):
-    """按「第X卷」切分；没有卷标题就整篇算一个无卷区。"""
-    marks = list(VOLUME_RE.finditer(text))
-    if not marks:
-        return [{"volume": "", "start": 0, "end": len(text)}]
-    out = []
-    if marks[0].start() > 0 and text[:marks[0].start()].strip():
-        out.append({"volume": "", "start": 0, "end": marks[0].start()})
-    for i, m in enumerate(marks):
-        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
-        out.append({"volume": m.group(1).strip(), "start": m.start(), "end": end})
-    return out
-
-
-CHAPTER_IN_LINE = re.compile(
-    r"(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回][^\n]{0,40}"
-    r"|序章[^\n]{0,40}|楔子[^\n]{0,40}|尾声[^\n]{0,40}|后记[^\n]{0,40}|间章[^\n]{0,40})"
-)
-
-
-def split_title_vol(title):
-    """把「第一卷 幼年期 序章 在那之后」拆成 (卷名, 章名)。
-
-    原稿常常把卷名和章名写在同一行，这里按章标记切一刀：
-    前半是卷名，后半是章名；只有卷名时章名为空（表示卷首）。
-    """
-    t = (title or "").strip()
-    if not t:
-        return "", ""
-    m = re.match(
-        r"^(第[0-9零一二三四五六七八九十百千万两]{1,9}卷[^\n]*?)"
-        r"(?=[ \t]*(?:第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回]|序章|楔子|尾声|后记|间章))",
-        t,
-    )
-    if m:
-        return m.group(1).strip(), t[m.end():].strip()
-    if re.match(r"^第[0-9零一二三四五六七八九十百千万两]{1,9}卷", t):
-        return t, ""
-    return "", t
-
-
-def book_id(path):
-    return hashlib.sha1(os.path.abspath(path).lower().encode("utf-8")).hexdigest()[:10]
-
-
-def count_chars(text):
-    """与编辑器一致的口径：去掉空白后的字符数。"""
-    return len(re.sub(r"\s", "", text))
-
-
 # --------------------------------------------------------------------------- #
 # 每日字数统计：按文档记基线，只累加净增
 # --------------------------------------------------------------------------- #
-def stats_file():
-    return os.path.join(app_dir(), "data", "stats.json")
-
-
-def load_stats():
-    try:
-        with open(stats_file(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            data.setdefault("days", {})
-            data.setdefault("baseline", {})
-            return data
-    except Exception:
-        pass
-    return {"days": {}, "baseline": {}}
-
-
-def save_stats(st):
-    p = stats_file()
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, p)
-
-
-def stats_add(key, chars):
-    """按文档累计当日净增字数（只记增加，删字不倒扣）。"""
-    st = load_stats()
-    base = st["baseline"].get(key)
-    today = time.strftime("%Y-%m-%d")
-    if base is not None and chars > base:
-        day = st["days"].setdefault(today, {"chars": 0})
-        day["chars"] = int(day.get("chars") or 0) + (chars - base)
-    st["baseline"][key] = chars
-    save_stats(st)
-
-
-def compute_stats():
-    st = load_stats()
-    days = st.get("days", {})
-    today = datetime.date.today()
-    today_chars = int((days.get(today.strftime("%Y-%m-%d")) or {}).get("chars", 0))
-    streak = 0
-    d = today
-    while int((days.get(d.strftime("%Y-%m-%d")) or {}).get("chars", 0)) > 0:
-        streak += 1
-        d -= datetime.timedelta(days=1)
-    last7 = []
-    for i in range(6, -1, -1):
-        k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
-        last7.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
-    return {"today": today_chars, "streak": streak, "last7": last7}
-
-
 # --------------------------------------------------------------------------- #
 # 剪贴板：WebView2 里 document.execCommand("paste") 基本被禁，右键菜单走这里
 # --------------------------------------------------------------------------- #
@@ -508,6 +265,65 @@ def music_dir():
     return os.environ.get("WS_MUSIC") or os.path.join(app_dir(), "data", "music")
 
 
+def music_cache_dir():
+    """MCI 兼容缓存：部分 mp3 的 ID3 标签会让 MCI 打不开，剥掉后存这里。"""
+    d = os.path.join(app_dir(), "data", "music_cache")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _strip_id3_to_cache(path):
+    """把 ID3v2 之后的音频帧复制到缓存文件；失败返回空串。
+
+    MCI 的 mpegvideo 解不开带大 ID3 标签（尤其 v2.4）的 mp3：
+    这类文件 open 返回 277，剥掉标签后同一文件能正常播放。
+    """
+    try:
+        st = os.stat(path)
+        key = hashlib.sha1(
+            ("%s|%d|%d" % (os.path.abspath(path), st.st_mtime_ns, st.st_size)).encode("utf-8")
+        ).hexdigest()[:16]
+        dst = os.path.join(music_cache_dir(), key + ".mp3")
+        if os.path.isfile(dst) and os.path.getsize(dst) > 0:
+            return dst
+        with open(path, "rb") as f:
+            head = f.read(10)
+            if head[:3] == b"ID3" and len(head) >= 10:
+                size = ((head[6] & 0x7F) << 21) | ((head[7] & 0x7F) << 14) | \
+                       ((head[8] & 0x7F) << 7) | (head[9] & 0x7F)
+                f.seek(10 + size)
+            else:
+                f.seek(0)
+            tmp = dst + ".tmp"
+            with open(tmp, "wb") as out:
+                shutil.copyfileobj(f, out, 1024 * 1024)
+            os.replace(tmp, dst)
+        prune_music_cache()
+        return dst
+    except Exception as exc:
+        _boot_log("剥离 ID3 失败：%s（%s）" % (path, exc))
+        return ""
+
+
+def prune_music_cache(keep=120):
+    """缓存最多保留最近 keep 个文件，避免长期占空间。"""
+    try:
+        d = music_cache_dir()
+        items = []
+        for fn in os.listdir(d):
+            p = os.path.join(d, fn)
+            if os.path.isfile(p):
+                items.append((os.path.getmtime(p), fn))
+        items.sort(reverse=True)
+        for _, fn in items[keep:]:
+            try:
+                os.remove(os.path.join(d, fn))
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
 def mci(cmd):
     try:
         buf = ctypes.create_unicode_buffer(512)
@@ -579,6 +395,11 @@ def music_play(path):
         code, _ = mci('open "%s" type mpegvideo alias ws_music' % path)
         if code != 0:
             code, _ = mci('open "%s" alias ws_music' % path)
+        if code != 0:
+            # 老式 MCI 对 ID3v2.4 / 大封面标签不友好：剥掉标签再试一次
+            alt = _strip_id3_to_cache(path)
+            if alt:
+                code, _ = mci('open "%s" type mpegvideo alias ws_music' % alt)
         if code != 0:
             return False, "打不开这个音频文件（可能损坏或格式不支持）"
         mci("set ws_music time format milliseconds")
@@ -678,59 +499,120 @@ def path_allowed(path):
     return False
 
 
-def detect_newline(raw):
-    """探测原文件换行风格，保存时原样还原（否则 CRLF 会被写成 LF）。"""
-    if b"\r\n" in raw:
-        return "\r\n"
-    if b"\r" in raw:
-        return "\r"
-    return "\n"
+def _xml_esc(s):
+    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def read_text(path):
-    """读文件：返回 (统一为 \\n 的文本, 编码, 原换行风格)。
+def _epub_body(text):
+    ps = []
+    for line in (text or "").splitlines():
+        t = line.strip()
+        if t:
+            ps.append("<p>%s</p>" % _xml_esc(t))
+    return "\n".join(ps) or "<p>（本章为空）</p>"
 
-    编码按 utf-8-sig → utf-8 → gb18030 依次尝试；
-    文本里的 CRLF/CR 统一换成 \\n 交给编辑器，保存时再换回去。
+
+EPUB_CSS = (
+    'body { font-family: "Microsoft YaHei", "Noto Sans CJK SC", serif;'
+    " line-height: 1.85; margin: 0 6%; }\n"
+    "h1 { font-size: 1.35em; margin: 1.6em 0 1.2em; }\n"
+    "p { margin: 0 0 .85em; text-indent: 2em; }\n"
+)
+
+
+def write_epub(out_path, title, author, chapters):
+    """[(章名, 正文)] → EPUB 3（同时带 toc.ncx 兼容旧阅读器）。
+
+    纯标准库实现，不引第三方依赖；mimetype 必须是压缩包里的第一个文件且不压缩。
     """
-    with open(path, "rb") as f:
-        raw = f.read()
-    newline = detect_newline(raw)
-    for enc in ENCODINGS:
-        try:
-            text = raw.decode(enc)
-            return text.replace("\r\n", "\n").replace("\r", "\n"), enc, newline
-        except UnicodeDecodeError:
-            continue
-    return (raw.decode("utf-8", "replace").replace("\r\n", "\n"),
-            "utf-8", newline)
+    if not chapters:
+        raise ValueError("没有可导出的章节")
+    book_id = "urn:uuid:" + str(uuid.uuid4())
+    modified = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    n = len(chapters)
+
+    def ch_file(i):
+        return "ch%03d.xhtml" % i
+
+    def ch_xhtml(name, body):
+        return ('<?xml version="1.0" encoding="utf-8"?>\n'
+                "<!DOCTYPE html>\n"
+                '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN">\n'
+                '<head><meta charset="utf-8"/><title>%s</title>'
+                '<link rel="stylesheet" type="text/css" href="style.css"/></head>\n'
+                "<body><h1>%s</h1>\n%s\n</body></html>\n"
+                % (_xml_esc(name), _xml_esc(name), _epub_body(body)))
+
+    container = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<container version="1.0" '
+                 'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
+                 '  <rootfiles><rootfile full-path="OEBPS/content.opf" '
+                 'media-type="application/oebps-package+xml"/></rootfiles>\n'
+                 "</container>\n")
+    manifest = "\n".join(
+        '    <item id="c%03d" href="%s" media-type="application/xhtml+xml"/>'
+        % (i, ch_file(i)) for i in range(n))
+    spine = "\n".join('    <itemref idref="c%03d"/>' % i for i in range(n))
+    opf = ('<?xml version="1.0" encoding="utf-8"?>\n'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
+           'unique-identifier="bookid">\n'
+           '  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
+           '    <dc:identifier id="bookid">%s</dc:identifier>\n'
+           "    <dc:title>%s</dc:title>\n"
+           "    <dc:language>zh-CN</dc:language>\n"
+           "    <dc:creator>%s</dc:creator>\n"
+           '    <meta property="dcterms:modified">%s</meta>\n'
+           "  </metadata>\n"
+           "  <manifest>\n"
+           '    <item id="nav" href="nav.xhtml" '
+           'media-type="application/xhtml+xml" properties="nav"/>\n'
+           '    <item id="ncx" href="toc.ncx" '
+           'media-type="application/x-dtbncx+xml"/>\n'
+           '    <item id="css" href="style.css" media-type="text/css"/>\n'
+           "%s\n  </manifest>\n"
+           '  <spine toc="ncx">\n%s\n  </spine>\n</package>\n'
+           % (book_id, _xml_esc(title), _xml_esc(author), modified, manifest, spine))
+    nav_items = "\n".join(
+        '      <li><a href="%s">%s</a></li>' % (ch_file(i), _xml_esc(chapters[i][0]))
+        for i in range(n))
+    nav = ('<?xml version="1.0" encoding="utf-8"?>\n'
+           "<!DOCTYPE html>\n"
+           '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN">\n'
+           '<head><meta charset="utf-8"/><title>目录</title></head>\n'
+           '<body><nav epub:type="toc" xmlns:epub="http://www.idpf.org/2007/ops">\n'
+           "  <h1>目录</h1>\n  <ol>\n%s\n  </ol>\n</nav></body></html>\n" % nav_items)
+    nav_points = "\n".join(
+        '    <navPoint id="p%03d" playOrder="%d"><navLabel><text>%s</text></navLabel>'
+        '<content src="%s"/></navPoint>'
+        % (i, i + 1, _xml_esc(chapters[i][0]), ch_file(i)) for i in range(n))
+    ncx = ('<?xml version="1.0" encoding="utf-8"?>\n'
+           '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n'
+           '  <head><meta name="dtb:uid" content="%s"/></head>\n'
+           "  <docTitle><text>%s</text></docTitle>\n"
+           "  <navMap>\n%s\n  </navMap>\n</ncx>\n"
+           % (book_id, _xml_esc(title), nav_points))
+
+    d = os.path.dirname(out_path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with zipfile.ZipFile(out_path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip",
+                   compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", container,
+                   compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/style.css", EPUB_CSS, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/nav.xhtml", nav, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/toc.ncx", ncx, compress_type=zipfile.ZIP_DEFLATED)
+        for i, (name, body) in enumerate(chapters):
+            z.writestr("OEBPS/" + ch_file(i), ch_xhtml(name, body),
+                       compress_type=zipfile.ZIP_DEFLATED)
+    return out_path
 
 
-def atomic_write(path, text, enc, newline="\r\n"):
-    """原子写：先写临时文件再替换，避免写一半断电把稿子弄坏。
-
-    text 是规范化过的（\\n）；这里按 newline 还原成原文件的换行风格。
-    """
-    if newline != "\n":
-        text = text.replace("\r\n", "\n").replace("\n", newline)
-    tmp = path + ".writing.tmp"
-    with open(tmp, "w", encoding=enc, newline="") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-
-
-def make_backup(path):
-    """保存前留一份带时间戳的副本（同目录 data/backups）。"""
-    try:
-        name = os.path.basename(path)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        dst = os.path.join(backup_dir(), "%s.%s.bak" % (name, stamp))
-        shutil.copy2(path, dst)
-        return dst
-    except Exception:
-        return None
+BACKUP_KEEP_PER_FILE = 20      # 同一个文件只留最近 20 份
+BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
 
 
 # --------------------------------------------------------------------------- #
@@ -751,12 +633,17 @@ class AppHandler(QuietHandler):
     # ---------- 工具 ----------
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            # 前端切页 / 关窗口时会主动断开，属于正常现象；
+            # 不吞掉的话 startup.log 每关一次窗口就多一段堆栈，真正的问题反而被埋掉。
+            pass
 
     def _body(self):
         """读请求体；解析失败返回 (None, 错误信息)。"""
@@ -766,6 +653,9 @@ class AppHandler(QuietHandler):
             length = 0
         if length <= 0:
             return None, "请求体为空"
+        if length > 96 * 1024 * 1024:
+            # 长图接口的 PNG base64 上限是 48 MB，留足余量；再大就直接拒绝
+            return None, "请求体太大"
         raw = self.rfile.read(length)
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
@@ -799,6 +689,9 @@ class AppHandler(QuietHandler):
         if route == "/api/library":
             self._api_library()
             return
+        if route == "/api/library/search":
+            self._api_library_search()
+            return
         if route == "/api/cover":
             self._api_cover()
             return
@@ -817,8 +710,14 @@ class AppHandler(QuietHandler):
         if route == "/api/project":
             self._api_project()
             return
+        if route == "/api/project/trash":
+            self._api_project_trash()
+            return
         if route == "/api/settings":
             self._api_settings_get()
+            return
+        if route == "/api/lore":
+            self._api_lore_get()
             return
         if route == "/api/stats":
             self._json({"ok": True, "stats": compute_stats()})
@@ -895,8 +794,20 @@ class AppHandler(QuietHandler):
         if route == "/api/project/cover":
             self._api_project_cover_set()
             return
+        if route == "/api/project/trash/restore":
+            self._api_project_trash_restore()
+            return
+        if route == "/api/project/trash/purge":
+            self._api_project_trash_purge()
+            return
         if route == "/api/export":
             self._api_export()
+            return
+        if route == "/api/export/epub":
+            self._api_export_epub()
+            return
+        if route == "/api/export/image":
+            self._api_export_image()
             return
         if route == "/api/openfolder":
             self._api_openfolder()
@@ -904,12 +815,22 @@ class AppHandler(QuietHandler):
         if route == "/api/settings":
             self._api_settings_set()
             return
+        if route == "/api/lore":
+            self._api_lore_set()
+            return
+        if route == "/api/lore/export":
+            self._api_lore_export()
+            return
+        if route == "/api/lore/import":
+            self._api_lore_import()
+            return
         if route == "/api/music/prefs":
             self._api_music_prefs_set()
             return
         if route == "/api/music":
             self._api_music()
-            return        self._json({"ok": False, "error": "未知接口"}, 404)
+            return
+        self._json({"ok": False, "error": "未知接口"}, 404)
 
     # ---------- 具体接口 ----------
     def _api_openfolder(self):
@@ -1115,6 +1036,108 @@ class AppHandler(QuietHandler):
             })
         self._json({"ok": True, "books": books})
 
+    def _api_library_search(self):
+        """书库正文搜索：返回上下文与所属章节。
+
+        只读 library.json 里登记过的书。书多时不可能一次扫完，所以：
+        - 当前正在读的书最先扫；
+        - 其余按文件修改时间从新到旧；
+        - 单次最多 2 秒 / 192 MB / 5000 条命中；
+        - 返回 scanned / books，前端据此告诉用户「还有多少本没扫」。
+        """
+        qs = parse_qs(urlparse(self.path).query)
+        q = (qs.get("q") or [""])[0].strip()
+        if not q:
+            self._json({"ok": True, "q": "", "total": 0, "truncated": False,
+                        "books": 0, "scanned": 0, "items": []})
+            return
+        try:
+            limit = max(1, min(200, int((qs.get("limit") or ["60"])[0])))
+        except ValueError:
+            limit = 60
+        raw_cur = (qs.get("current") or [""])[0].strip()
+        cur_key = os.path.normcase(os.path.abspath(raw_cur)) if raw_cur else ""
+
+        entries = []
+        for b in load_library()["books"]:
+            p = b.get("path") or ""
+            if not p or not os.path.isfile(p):
+                continue
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            key = os.path.normcase(os.path.abspath(p))
+            entries.append({
+                "book": b,
+                "path": p,
+                "size": st.st_size,
+                "mtime": st.st_mtime_ns,
+                "cur": bool(cur_key) and key == cur_key,
+            })
+        # 当前书优先；其余最近修改的优先，保证「刚读过的」一定被覆盖到
+        entries.sort(key=lambda e: (0 if e["cur"] else 1, -e["mtime"]))
+
+        needle = q.lower()
+        qlen = len(q)
+        items = []
+        total = 0
+        scanned = 0
+        truncated = False
+        scan_budget = 192 * 1024 * 1024
+        deadline = time.time() + 2.0
+        for e in entries:
+            if scan_budget <= 0 or total >= 5000 or time.time() > deadline:
+                truncated = True
+                break
+            p = e["path"]
+            try:
+                if e["cur"]:
+                    book = load_book_cached(p)      # 正在读的那本直接吃缓存
+                    text, chaps = book["text"], book["chaps"]
+                else:
+                    text, _, _ = read_text(p)
+                    chaps = book_chapters(text)
+            except Exception:
+                continue
+            scan_budget -= e["size"]
+            scanned += 1
+            low = text.lower()
+            starts = [c["start"] for c in chaps]
+            pos = low.find(needle)
+            while pos >= 0:
+                total += 1
+                if len(items) < limit:
+                    # 二分找命中所在章（chaps 按 start 升序）
+                    lo, hi = 0, len(starts) - 1
+                    ci = 0
+                    while lo <= hi:
+                        mid = (lo + hi) // 2
+                        if starts[mid] <= pos:
+                            ci = mid
+                            lo = mid + 1
+                        else:
+                            hi = mid - 1
+                    pre = re.sub(r"\s+", " ", text[max(0, pos - 34):pos]).strip()
+                    post = re.sub(r"\s+", " ", text[pos + qlen:pos + qlen + 34]).strip()
+                    b = e["book"]
+                    items.append({
+                        "id": b.get("id") or book_id(p),
+                        "path": p,
+                        "title": b.get("title") or os.path.basename(p),
+                        "index": ci,
+                        "chapter": chaps[ci]["title"] if chaps else "",
+                        "before": pre,
+                        "hit": text[pos:pos + qlen],
+                        "after": post,
+                    })
+                if total >= 5000:
+                    truncated = True
+                    break
+                pos = low.find(needle, pos + max(1, qlen))
+        self._json({"ok": True, "q": q, "total": total, "truncated": truncated,
+                    "books": len(entries), "scanned": scanned, "items": items})
+
     def _api_import(self):
         payload, err = self._body()
         if err:
@@ -1170,11 +1193,12 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
             return
         try:
-            text, enc, _ = read_text(path)
+            book = load_book_cached(path)
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        chaps = book_chapters(text)
+        text = book["text"]
+        chaps = book["chaps"]
         try:
             i = int((qs.get("i") or ["0"])[0])
         except ValueError:
@@ -1184,11 +1208,11 @@ class AppHandler(QuietHandler):
         self._json({
             "ok": True,
             "path": path,
-            "encoding": enc,
+            "encoding": book["enc"],
             "titles": [x["title"] for x in chaps],
             "index": i,
             "title": c["title"],
-            "chars": count_chars(text),
+            "chars": book["chars"],
             "text": text[c["start"]:c["end"]],
         })
 
@@ -1786,6 +1810,118 @@ class AppHandler(QuietHandler):
                     "chapters": [c["name"] for c in chaps],
                     "volumes": [c.get("volume") or "" for c in chaps]})
 
+    def _api_project_trash(self):
+        qs = parse_qs(urlparse(self.path).query)
+        d = (qs.get("dir") or [""])[0]
+        try:
+            meta, _pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            recycle = os.path.join(d, "回收")
+            items = []
+            if os.path.isdir(recycle):
+                for fn in sorted(os.listdir(recycle), reverse=True):
+                    fp = os.path.join(recycle, fn)
+                    if not os.path.isfile(fp):
+                        continue
+                    st = os.stat(fp)
+                    stem = re.sub(r"^\d{8}-\d{6}_", "", fn)
+                    stem = os.path.splitext(stem)[0]
+                    title = re.sub(r"^\d{3}\s+", "", stem).strip() or stem or fn
+                    items.append({
+                        "file": fn,
+                        "name": title,
+                        "size": st.st_size,
+                        "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)),
+                    })
+            self._json({"ok": True, "items": items})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_project_trash_restore(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        fn = payload.get("file") or ""
+        if not fn or os.path.basename(fn) != fn or fn in (".", ".."):
+            self._json({"ok": False, "error": "非法文件名"}, 400)
+            return
+        try:
+            meta, pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            src = os.path.join(d, "回收", fn)
+            if not os.path.isfile(src):
+                self._json({"ok": False, "error": "回收站里找不到该文件"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            volume = ""
+            for c in reversed(chaps):
+                v = (c.get("volume") or "").strip()
+                if v:
+                    volume = v
+                    break
+            stem = re.sub(r"^\d{8}-\d{6}_", "", fn)
+            stem = os.path.splitext(stem)[0]
+            title = re.sub(r"^\d{3}\s+", "", stem).strip() or stem or "恢复章节"
+            ch_dir = os.path.join(d, "章节")
+            os.makedirs(ch_dir, exist_ok=True)
+            n = len(chaps) + 1
+            safe_title = re.sub(r'[\\/:*?"<>|]+', "_", title)
+            new_fn = "%03d %s.txt" % (n, safe_title)
+            dst = os.path.join(ch_dir, new_fn)
+            dup = 2
+            while os.path.exists(dst):
+                new_fn = "%03d %s_%d.txt" % (n, safe_title, dup)
+                dst = os.path.join(ch_dir, new_fn)
+                dup += 1
+            text, _enc, _nl = read_text(src)
+            chars = len(re.sub(r"\s+", "", text))
+            shutil.move(src, dst)
+            chaps.append({"name": title, "volume": volume, "file": new_fn, "chars": chars})
+            meta["chapters"] = chaps
+            self._save_meta(meta, pj)
+            self._json({"ok": True, "index": len(chaps) - 1,
+                        "chapters": [c["name"] for c in chaps],
+                        "volumes": [c.get("volume") or "" for c in chaps]})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_project_trash_purge(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        fn = payload.get("file") or ""
+        clear_all = bool(payload.get("all"))
+        try:
+            meta, _pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            recycle = os.path.join(d, "回收")
+            if clear_all:
+                if os.path.isdir(recycle):
+                    for name in os.listdir(recycle):
+                        fp = os.path.join(recycle, name)
+                        if os.path.isfile(fp):
+                            os.remove(fp)
+            else:
+                if not fn or os.path.basename(fn) != fn or fn in (".", ".."):
+                    self._json({"ok": False, "error": "非法文件名"}, 400)
+                    return
+                fp = os.path.join(recycle, fn)
+                if os.path.isfile(fp):
+                    os.remove(fp)
+            self._json({"ok": True})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
     # ---------- 导出 ----------
     def _api_project_move(self):
         """章节排序：delta 是相邻上下移，to 是拖拽后的绝对位置（先取出再插入）。"""
@@ -1930,7 +2066,11 @@ class AppHandler(QuietHandler):
                 picked = list(enumerate(chaps))
                 suffix = "全书"
             else:
-                i = max(0, min(int(one), len(chaps) - 1))
+                i = int(one)
+                if i < 0:                       # -1 表示最后一章（与其他接口一致）
+                    i = len(chaps) - 1
+                else:
+                    i = max(0, min(i, len(chaps) - 1))
                 picked = [(i, chaps[i])]
                 suffix = chaps[i]["name"]
             parts = []
@@ -1969,6 +2109,98 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": True, "path": out, "chars": count_chars(body),
                     "overwritten": overwritten})
+
+    def _api_export_epub(self):
+        """把项目（整本或某章）导出成 EPUB，落在 EXPORTS_ROOT。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = payload.get("dir") or ""
+        one = payload.get("index")
+        try:
+            meta, _ = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            chaps = meta.get("chapters") or []
+            if not chaps:
+                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                return
+            if one is None:
+                picked = list(enumerate(chaps))
+                suffix = "全书"
+            else:
+                i = int(one)
+                if i < 0:                       # -1 表示最后一章（与其他接口一致）
+                    i = len(chaps) - 1
+                else:
+                    i = max(0, min(i, len(chaps) - 1))
+                picked = [(i, chaps[i])]
+                suffix = chaps[i]["name"]
+            chapters = []
+            for _, c in picked:
+                fp = os.path.join(d, "章节", c["file"])
+                text = ""
+                if os.path.isfile(fp):
+                    text, _, _ = read_text(fp)
+                if text.strip():
+                    chapters.append((c["name"], text))
+            if not chapters:
+                self._json({"ok": False, "error": "所选章节都是空的"}, 400)
+                return
+            title = meta.get("title") or os.path.basename(os.path.abspath(d)) or "导出"
+            author = meta.get("author") or "乱崎"
+            safe = re.sub(r'[\\/:*?"<>|]+', "_", "%s_%s_%s"
+                          % (title, suffix, time.strftime("%Y%m%d-%H%M%S")))[:110]
+            os.makedirs(EXPORTS_ROOT, exist_ok=True)
+            out = os.path.join(EXPORTS_ROOT, safe + ".epub")
+            write_epub(out, title, author, chapters)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "path": out, "chapters": len(chapters),
+                    "size": os.path.getsize(out)})
+
+    def _api_export_image(self):
+        """前端 canvas 画好的 PNG（dataURL）落盘，供「导出本章长图」。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        name = (payload.get("name") or "长图").strip() or "长图"
+        data = payload.get("data") or ""
+        head = "data:image/png;base64,"
+        if not isinstance(data, str) or not data.startswith(head):
+            self._json({"ok": False, "error": "只接受 PNG dataURL"}, 400)
+            return
+        try:
+            raw = base64.b64decode(data[len(head):], validate=True)
+        except Exception:
+            self._json({"ok": False, "error": "dataURL 解码失败"}, 400)
+            return
+        if len(raw) > 48 * 1024 * 1024:
+            self._json({"ok": False, "error": "图片太大（上限 48 MB）"}, 400)
+            return
+        if raw[:8] != b"\x89PNG\r\n\x1a\n":
+            self._json({"ok": False, "error": "内容不是 PNG"}, 400)
+            return
+        try:
+            os.makedirs(EXPORTS_ROOT, exist_ok=True)
+            safe = re.sub(r'[\\/:*?"<>|]+', "_", name)[:100]
+            out = os.path.join(EXPORTS_ROOT, "%s_%s.png"
+                               % (safe, time.strftime("%Y%m%d-%H%M%S")))
+            n = 1
+            while os.path.exists(out):
+                out = os.path.join(EXPORTS_ROOT, "%s_%s-%d.png"
+                                   % (safe, time.strftime("%Y%m%d-%H%M%S"), n))
+                n += 1
+            with open(out, "wb") as f:
+                f.write(raw)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True, "path": out, "bytes": len(raw)})
 
     # ---------- 设置 ----------
     def _api_settings_get(self):
@@ -2091,6 +2323,191 @@ class AppHandler(QuietHandler):
         except Exception:
             data = {}
         self._json({"ok": True, "prefs": data if isinstance(data, dict) else {}})
+
+    # ---------- 设定集 / 角色卡 / 大纲备忘与跨设备同步包 ----------
+    def _lore_path(self):
+        return os.path.join(app_dir(), "data", "lore.json")
+
+    def _lore_default(self):
+        return {"v": 1, "updated": "", "characters": [], "entries": [], "outlines": [], "relations": []}
+
+    def _lore_load(self):
+        p = self._lore_path()
+        if not os.path.isfile(p):
+            return self._lore_default()
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                return self._lore_default()
+            out = self._lore_default()
+            out["updated"] = str(data.get("updated") or "")
+            for k in ("characters", "entries", "outlines", "relations"):
+                v = data.get(k)
+                if isinstance(v, list):
+                    out[k] = v
+            return out
+        except Exception:
+            return self._lore_default()
+
+    def _lore_save(self, data):
+        p = self._lore_path()
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        out = {
+            "v": 1,
+            "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "characters": data.get("characters") if isinstance(data.get("characters"), list) else [],
+            "entries": data.get("entries") if isinstance(data.get("entries"), list) else [],
+            "outlines": data.get("outlines") if isinstance(data.get("outlines"), list) else [],
+            "relations": data.get("relations") if isinstance(data.get("relations"), list) else [],
+        }
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, p)
+        return out
+
+    def _api_lore_get(self):
+        self._json({"ok": True, "lore": self._lore_load()})
+
+    def _api_lore_set(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        try:
+            lore = payload.get("lore") if isinstance(payload.get("lore"), dict) else payload
+            saved = self._lore_save(lore)
+            self._json({"ok": True, "lore": saved})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_lore_export(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        fmt = (payload.get("format") or "json").lower()
+        lore = self._lore_load()
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        try:
+            os.makedirs(EXPORTS_ROOT, exist_ok=True)
+            if fmt == "md":
+                fn = "设定集大纲合集_%s.md" % stamp
+                dst = os.path.join(EXPORTS_ROOT, fn)
+                lines = ["# 设定集 · 角色卡 · 大纲合集", "", "> 导出时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S"), ""]
+                lines.append("## 一、角色卡（%d）" % len(lore["characters"]))
+                lines.append("")
+                for c in lore["characters"]:
+                    name = c.get("name") or "未命名角色"
+                    alias = ("（别名：%s）" % c.get("alias")) if c.get("alias") else ""
+                    lines.append("### %s%s" % (name, alias))
+                    meta = [x for x in [c.get("role"), c.get("faction")] if x]
+                    if meta:
+                        lines.append("- **身份 / 阵营**：%s" % " · ".join(meta))
+                    if c.get("tags"):
+                        tags = c["tags"] if isinstance(c["tags"], list) else [str(c["tags"])]
+                        lines.append("- **标签**：%s" % "、".join(tags))
+                    if c.get("traits"):
+                        lines.append("- **萌点 / 特征**：%s" % c["traits"])
+                    if c.get("catchphrase"):
+                        lines.append("- **口癖 / 台词**：%s" % c["catchphrase"])
+                    if c.get("summary"):
+                        lines.append("- **简介**：%s" % c["summary"])
+                    if c.get("relations"):
+                        lines.append("- **人际关系**：%s" % c["relations"])
+                    if c.get("notes"):
+                        lines.append("")
+                        lines.append(str(c["notes"]))
+                    if c.get("hiddenNotes"):
+                        lines.append("")
+                        lines.append("**隐藏设定**：%s" % str(c["hiddenNotes"]))
+                    lines.append("")
+                lines.append("## 二、世界观设定（%d）" % len(lore["entries"]))
+                lines.append("")
+                for e in lore["entries"]:
+                    cat = ("[%s] " % e.get("category")) if e.get("category") else ""
+                    src = "私设" if e.get("sourceType") == "fanon" else "原作考据"
+                    lines.append("### %s%s（%s）" % (cat, e.get("title") or "未命名设定", src))
+                    if e.get("tags"):
+                        tags = e["tags"] if isinstance(e["tags"], list) else [str(e["tags"])]
+                        lines.append("- **标签**：%s" % "、".join(tags))
+                    if e.get("content"):
+                        lines.append("")
+                        lines.append(str(e["content"]))
+                    lines.append("")
+                lines.append("## 三、大纲与伏笔备忘（%d）" % len(lore["outlines"]))
+                lines.append("")
+                for o in lore["outlines"]:
+                    vol = ("%s · " % o.get("volume")) if o.get("volume") else ""
+                    lines.append("### %s%s" % (vol, o.get("title") or "未命名节点"))
+                    if o.get("foreshadow"):
+                        mark = "已回收" if o.get("resolved") else "未回收"
+                        lines.append("- **伏笔（%s）**：%s" % (mark, o["foreshadow"]))
+                    if o.get("notes"):
+                        lines.append("")
+                        lines.append(str(o["notes"]))
+                    lines.append("")
+                atomic_write(dst, "\n".join(lines), "utf-8-sig", "\r\n")
+            else:
+                fn = "设定同步包_%s.json" % stamp
+                dst = os.path.join(EXPORTS_ROOT, fn)
+                bundle = {
+                    "type": "writing-studio-lore-pack",
+                    "v": 1,
+                    "exportedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "lore": lore,
+                }
+                atomic_write(dst, json.dumps(bundle, ensure_ascii=False, indent=2), "utf-8", "\n")
+            self._json({"ok": True, "path": dst, "name": fn})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+
+    def _api_lore_import(self):
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        mode = (payload.get("mode") or "merge").lower()
+        raw = payload.get("data")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except Exception:
+                self._json({"ok": False, "error": "同步包不是合法 JSON"}, 400)
+                return
+        if not isinstance(raw, dict):
+            self._json({"ok": False, "error": "同步包格式不正确"}, 400)
+            return
+        incoming = raw.get("lore") if isinstance(raw.get("lore"), dict) else raw
+        try:
+            if mode == "replace":
+                saved = self._lore_save(incoming)
+            else:
+                cur = self._lore_load()
+                for k in ("characters", "entries", "outlines", "relations"):
+                    inc_list = incoming.get(k)
+                    if not isinstance(inc_list, list):
+                        continue
+                    by_id = {}
+                    order = []
+                    for item in cur[k]:
+                        if isinstance(item, dict) and item.get("id"):
+                            by_id[item["id"]] = item
+                            order.append(item["id"])
+                    for item in inc_list:
+                        if not isinstance(item, dict):
+                            continue
+                        iid = item.get("id") or ("%s_%d" % (k[0], int(time.time() * 1000)))
+                        item["id"] = iid
+                        if iid not in by_id:
+                            order.append(iid)
+                        by_id[iid] = item
+                    cur[k] = [by_id[i] for i in order]
+                saved = self._lore_save(cur)
+            self._json({"ok": True, "lore": saved})
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
 
     def _api_music_prefs_set(self):
         payload, err = self._body()

@@ -12,8 +12,9 @@
 <link rel="stylesheet" href="css/06-music.css">
 <link rel="stylesheet" href="css/07-panels.css">
 <link rel="stylesheet" href="css/08-editor.css">
+<link rel="stylesheet" href="css/09-lore.css">
 </head>
-<body class="dark" data-mode="daily">
+<body class="dark notebook-lines" data-mode="daily">
 
 <!-- 内联图标 sprite（Lucide 风格，stroke 1.6 —— 与 MangaNest 的图标语言一致） -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -34,6 +35,8 @@
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-lore" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -62,6 +65,9 @@
       <button class="navitem modeitem" data-mode="serial">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-bolt"/></svg><span class="lbl">连载</span>
       </button>
+      <button class="navitem modeitem" data-mode="lore">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span>
+      </button>
 
       <div class="navgroup workonly"><span>参考</span></div>
       <div class="files workonly" id="files">
@@ -77,9 +83,9 @@
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span class="lbl">专注</span>
       </button>
 
-      <div class="navgroup workonly"><span>偏好</span></div>
-      <button class="navitem workonly" id="btnTheme">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-moon"/></svg><span class="lbl">主题</span>
+      <div class="navgroup"><span>偏好</span></div>
+      <button class="navitem" id="btnTheme" title="设置">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-gear"/></svg><span class="lbl">设置</span>
       </button>
       <button class="navitem workonly" id="btnHelp">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">帮助</span>
@@ -88,7 +94,7 @@
 
     <div class="railfoot">
       <div class="todaycard">
-        <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim">/ 12,000 字</span></div>
+        <div class="tcrow"><span>今日</span><b id="todayChars">1,234</b><span class="dim" id="todayGoalLabel">/ 12,000 字</span></div>
         <div class="tcbar"><i id="todayBar" style="width:10.3%"></i></div>
       </div>
       <div class="musicwrap">
@@ -141,7 +147,7 @@
           <div class="libhead">
             <div class="libtitle">书库 <span class="libcount" id="libCount">4 本</span></div>
             <div class="libtools">
-              <input class="libsearch" id="libSearch" placeholder="搜索书名 / 章节…" aria-label="搜索书库">
+              <input class="libsearch" id="libSearch" placeholder="搜索书名 / 正文…" aria-label="搜索书库">
               <select class="libsort" id="libSort" aria-label="书库排序" title="排序方式">
                 <option value="time-desc">最近修改</option>
                 <option value="time-asc">最早修改</option>
@@ -167,6 +173,7 @@
             <i class="spin"></i><span id="chapText">正在识别章节…</span>
           </div>
 
+          <div class="libhits" id="libHits" hidden></div>
           <div class="thumbgrid" id="thumbgrid"></div>
         </div>
 
@@ -188,17 +195,48 @@
             <span class="rb-name" id="rbName">无职转生</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
             <span class="rb-tools">
-              <label class="rb-range" title="每行字数">
-                <span class="rb-lab">字数</span>
-                <input type="range" id="readLineWidth" min="30" max="60" step="1" value="43" aria-label="每行字数">
-              </label>
-              <label class="rb-range" title="行距">
-                <span class="rb-lab">行距</span>
-                <input type="range" id="readLineHeight" min="1.5" max="2.4" step="0.05" value="1.9" aria-label="行距">
-              </label>
-              <button class="tbtn" data-bg="paper" title="纸色">纸</button>
-              <button class="tbtn" data-bg="sepia" title="米黄">米</button>
-              <button class="tbtn on" data-bg="night" title="夜间">夜</button>
+              <button class="btn ghost iconbtn" id="btnReadTypo" title="排版与纸页">排版 Aa</button>
+              <div class="read-typo-pop" id="readTypoPop" hidden>
+                <div class="rtp-row">
+                  <span class="rtp-lab">字号</span>
+                  <input type="range" id="readFontSize" min="14" max="28" step="1" value="20" aria-label="正文字号">
+                  <b class="rtp-val" id="readFontSizeVal">20</b>
+                </div>
+                <div class="rtp-row">
+                  <span class="rtp-lab">字数</span>
+                  <input type="range" id="readLineWidth" min="24" max="56" step="1" value="43" aria-label="每行字数">
+                  <b class="rtp-val" id="readLineWidthVal">43</b>
+                </div>
+                <div class="rtp-row">
+                  <span class="rtp-lab">行距</span>
+                  <input type="range" id="readLineHeight" min="1.5" max="2.4" step="0.05" value="1.9" aria-label="行距">
+                  <b class="rtp-val" id="readLineHeightVal">1.9</b>
+                </div>
+                <div class="rtp-row">
+                  <span class="rtp-lab">字体</span>
+                  <select id="readFontSelect" class="rb-select" title="阅读字体" aria-label="阅读字体">
+                    <option value="default">默认</option>
+                    <option value="serif">宋体</option>
+                    <option value="sans">黑体</option>
+                    <option value="kai">楷体</option>
+                  </select>
+                </div>
+                <div class="rtp-row">
+                  <span class="rtp-lab">纸页</span>
+                  <div class="rtp-bgs">
+                    <button class="tbtn" data-bg="paper" title="纸色">纸</button>
+                    <button class="tbtn" data-bg="sepia" title="米黄">米</button>
+                    <button class="tbtn" data-bg="ember" title="暖褐（深色）">褐</button>
+                    <button class="tbtn on" data-bg="night" title="夜间">夜</button>
+                  </div>
+                </div>
+                <div class="rtp-row">
+                  <span class="rtp-lab">横线</span>
+                  <label class="lf-check" style="font-size:12px">
+                    <input type="checkbox" id="readNotebookLines" checked> 笔记本横线
+                  </label>
+                </div>
+              </div>
             </span>
           </div>
 
@@ -310,6 +348,7 @@
             <div class="sidefoot">
               <button class="btn ghost" id="btnNewChapter">＋ 新建</button>
               <button class="btn ghost" id="btnExportChapter">导出</button>
+              <button class="btn ghost" id="btnSerialTrash" title="回收站">回收站</button>
             </div>
           </aside>
 
@@ -339,6 +378,65 @@
         </div>
       </section>
 
+      <!-- ======== 设定（设定集 / 角色卡 / 大纲与伏笔 / 跨设备同步包） ======== -->
+      <section class="view" id="view-lore">
+        <div class="lore-shell">
+          <header class="lore-head">
+            <div class="lore-tabs" id="loreTabs">
+              <button class="lore-tab on" data-ltab="characters">角色卡 <em id="loreCntChar">0</em></button>
+              <button class="lore-tab" data-ltab="entries">世界观设定 <em id="loreCntEntry">0</em></button>
+              <button class="lore-tab" data-ltab="outlines">大纲与伏笔 <em id="loreCntOutline">0</em></button>
+            </div>
+            <div class="lore-tools">
+              <input class="libsearch" id="loreSearch" placeholder="搜索角色、设定、伏笔…" aria-label="搜索设定">
+              <button class="btn accent" id="btnLoreAdd">＋ 新建</button>
+              <button class="btn ghost" id="btnLoreSync" title="导出合集或跨设备同步包">同步 / 导出</button>
+              <input type="file" id="loreFileInput" accept=".json,application/json" hidden>
+            </div>
+          </header>
+
+          <div class="lore-subbar">
+            <div class="lore-filters" id="loreFilterBar"></div>
+            <div class="lore-sub-right">
+              <span class="lore-status" id="loreSaveState">本地已同步</span>
+            </div>
+          </div>
+
+          <div class="lore-body">
+            <aside class="lore-shelf" id="loreShelf" hidden></aside>
+            <div class="lore-left-col" id="loreLeftCol">
+              <div class="lore-timeline-strip" id="loreTimelineStrip" hidden></div>
+              <div class="lore-graph-wrap" id="loreGraphWrap">
+                <div class="lg-canvas" id="loreGraphCanvas">
+                  <div class="lg-stage" id="loreGraphStage">
+                    <svg class="lg-svg" id="loreGraphSvg"></svg>
+                    <div class="lg-nodes" id="loreGraphNodes"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="lore-list-col" id="loreList" hidden></div>
+              <div class="lore-hud" id="loreCharHud">
+                <div class="seg" id="loreCharViewSeg">
+                  <button class="seg-btn on" data-lview="graph">★ 星图</button>
+                  <button class="seg-btn" data-lview="cards">卡片</button>
+                </div>
+                <span class="lh-sep" id="lgHudSep"></span>
+                <div class="lg-hud-zoom" id="lgHudZoom">
+                  <button class="lh-btn" id="btnLgZoomOut" title="缩小">－</button>
+                  <span class="lh-pct" id="lgZoomVal">100%</span>
+                  <button class="lh-btn" id="btnLgZoomIn" title="放大">＋</button>
+                  <button class="lh-btn" id="btnLgCenter" title="居中重置视角">居中</button>
+                  <button class="lh-btn" id="btnLgLayout" title="环形排布">环形</button>
+                </div>
+              </div>
+            </div>
+            <aside class="lore-editor-col" id="loreEditorCol">
+              <div class="lore-form-wrap" id="loreEditorForm" hidden></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
     </div>
 
     <!-- 底部工具条（照番茄作家助手的下方布局：撤销 / 重做 / 字号 / 保存 / 文件） -->
@@ -349,6 +447,9 @@
       <button class="bt-btn js-redo" title="重做 (Ctrl+Y)">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
       </button>
+      <span class="bt-sep"></span>
+      <button class="bt-btn" id="btnInsertQuote" title="插入「」（Ctrl+Shift+[）">「」</button>
+      <button class="bt-btn" id="btnTypoCheck" title="错别字与标点检查">校对</button>
       <span class="bt-sep"></span>
       <button class="bt-btn bt-a" id="btnFontCycle" title="正文字号">A</button>
       <span class="bt-sep"></span>
@@ -447,6 +548,12 @@
     <span class="mp-vol-num" id="mpVolNum">75</span>
   </div>
 
+  <div class="mp-search">
+    <input id="mpSearch" placeholder="搜索歌曲…" aria-label="搜索歌曲">
+    <button class="mp-search-clear" id="mpSearchClear" aria-label="清除搜索" hidden>✕</button>
+  </div>
+
+  <div class="mp-playlists" id="mpPlaylists"></div>
   <div class="mp-list-head">
     <span>歌单 <b id="mpCount">3</b></span>
     <span class="mp-links">
@@ -466,6 +573,10 @@
 
 <!-- ============ 查找 / 替换栏 ============ -->
 <div class="findbar" id="findbar" hidden>
+  <div class="fb-row fb-scope-row">
+    <button class="fb-tab on" id="fbScopeChapter" data-scope="chapter">本章</button>
+    <button class="fb-tab" id="fbScopeLibrary" data-scope="library">全库</button>
+  </div>
   <div class="fb-row">
     <input id="fbFind" placeholder="查找…（Enter 下一个，Shift+Enter 上一个）">
     <span class="fb-count" id="fbCount">0 处</span>
@@ -473,11 +584,12 @@
     <button class="fb-btn" id="fbNext" title="下一个">↓</button>
     <button class="fb-close" id="fbClose" title="关闭">✕</button>
   </div>
-  <div class="fb-row">
+  <div class="fb-row fb-replace-row">
     <input id="fbReplace" placeholder="替换为…">
     <button class="fb-btn wide" id="fbReplaceOne">替换</button>
     <button class="fb-btn wide" id="fbReplaceAll">全部替换</button>
   </div>
+  <div class="fb-results" id="fbResults" hidden></div>
 </div>
 
 <!-- ============ 设置抽屉 ============ -->
@@ -538,7 +650,16 @@
       <div class="seg" id="segReadBg">
         <button class="seg-btn" data-readbg="paper">纸</button>
         <button class="seg-btn" data-readbg="sepia">米</button>
+        <button class="seg-btn" data-readbg="ember">褐</button>
         <button class="seg-btn on" data-readbg="night">夜</button>
+      </div>
+    </div>
+    <div class="sd-row">
+      <span>笔记本横线</span>
+      <div class="sd-val">
+        <label class="lf-check" style="font-size:12.5px">
+          <input type="checkbox" id="setNotebookLines" checked> 开启
+        </label>
       </div>
     </div>
     <div class="sd-row">
@@ -560,7 +681,7 @@
     <div class="sd-row">
       <span>今日目标</span>
       <div class="sd-val">
-        <input type="number" id="setGoal" value="3000" class="sd-num">
+        <input type="number" id="setGoal" value="12000" min="100" max="200000" step="500" class="sd-num">
         <b>字</b>
       </div>
     </div>
@@ -587,69 +708,16 @@
     <button class="sd-close" data-close="historyDrawer" aria-label="关闭">✕</button>
   </div>
   <div class="sd-body">
-    <div class="hist-hint">每 30 秒自动存一份，内容相同则跳过；保留最近 50 份。</div>
+    <div class="hist-hint">每 30 秒自动存一份，内容相同则跳过；每个文件保留最近 20 份。</div>
     <div class="hist-list" id="histList">
       <div class="hist-empty">正在读取…</div>
     </div>
     <div class="hist-foot">
+      <button class="btn ghost" id="histDiffBtn">对比当前</button>
       <button class="btn accent" id="histRestore">恢复这个版本</button>
     </div>
   </div>
 </aside>
-
-<!-- ============ 章节右键菜单 ============ -->
-<div class="ctxmenu" id="chapMenu" hidden>
-  <button data-act="rename">重命名…</button>
-  <button data-act="insert">在此后插入新章</button>
-  <button data-act="export">导出此章</button>
-  <div class="ctxsep"></div>
-  <button data-act="delete" class="danger">删除（进回收）</button>
-</div>
-
-<!-- ============ 书库右键菜单（改名 / 移出书库） ============ -->
-<div class="ctxmenu" id="libCtx" hidden>
-  <button data-act="favorite" id="libCtxFav">喜欢</button>
-  <button data-act="tags">标签…</button>
-  <button data-act="note">批注…</button>
-  <div class="ctxsep"></div>
-  <button data-act="rename">重命名…</button>
-  <button data-act="cover">更换封面…</button>
-  <button data-act="cover-reset">恢复默认封面</button>
-  <div class="ctxsep"></div>
-  <button data-act="delete" class="danger">移出书库</button>
-</div>
-
-<!-- ============ 文件菜单（编辑器工具栏的「文件」） ============ -->
-<div class="ctxmenu" id="exportMenu" hidden>
-  <button data-act="book">导出整本</button>
-  <button data-act="chapter">导出当前章</button>
-  <div class="ctxsep"></div>
-  <button data-act="overwrite" id="expOverwrite">覆盖上次导出</button>
-</div>
-
-<div class="ctxmenu" id="readCtx" hidden>
-  <button data-act="copy">复制选中</button>
-  <button data-act="all">全选本章</button>
-</div>
-
-<!-- ============ 编辑区右键菜单（日常 / 连载共用） ============ -->
-<div class="ctxmenu" id="editCtx" hidden>
-  <button data-act="cut">剪切<span class="kbd">Ctrl+X</span></button>
-  <button data-act="copy">复制<span class="kbd">Ctrl+C</span></button>
-  <button data-act="paste">粘贴<span class="kbd">Ctrl+V</span></button>
-  <div class="ctxsep"></div>
-  <button data-act="selectall">全选<span class="kbd">Ctrl+A</span></button>
-</div>
-
-<div class="ctxmenu" id="fileMenu" hidden>
-  <button data-act="new">新建文件<span class="kbd">Ctrl+N</span></button>
-  <button data-act="open">打开…<span class="kbd">Ctrl+O</span></button>
-  <button data-act="save">保存<span class="kbd">Ctrl+S</span></button>
-  <button data-act="saveas">另存为…<span class="kbd">Ctrl+Shift+S</span></button>
-  <div class="ctxsep"></div>
-  <button data-act="export">导出为 txt</button>
-  <button data-act="recent">最近打开</button>
-</div>
 
 <!-- ============ 新建项目（连载） ============ -->
 <div class="modal" id="projectDialog" hidden>
@@ -681,6 +749,69 @@
     <div class="modalfoot">
       <button class="btn ghost" id="tpCancel">取消</button>
       <button class="btn accent" id="tpOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 历史版本对比弹层 ============ -->
+<div class="modal" id="diffModal" hidden>
+  <div class="modalbox" style="width:min(760px,94vw)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
+      <h3 id="diffTitle" style="margin:0">版本对比</h3>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);cursor:pointer">
+        <input type="checkbox" id="diffOnlyChanges" checked> 只看差异
+      </label>
+    </div>
+    <p class="modalnote" id="diffStats" style="margin-bottom:10px">—</p>
+    <div class="diff-body" id="diffBody"></div>
+    <div class="modalfoot">
+      <button class="btn accent" id="diffApply">恢复此版本</button>
+      <button class="btn ghost" id="diffClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 设定专注编辑弹层（参考 Author Hub Focus Editor） ============ -->
+<div class="modal" id="loreFocusModal" hidden>
+  <div class="modalbox lore-focus-box">
+    <div class="lf-focus-head">
+      <div>
+        <div class="lore-kicker" id="loreFocusKicker">FOCUS EDITOR</div>
+        <h3 id="loreFocusTitle" style="margin:2px 0 0">专注编辑</h3>
+      </div>
+      <div class="lf-focus-meta">
+        <span class="lore-status" id="loreFocusChars">0 字</span>
+        <button class="btn accent" id="loreFocusDone">完成</button>
+      </div>
+    </div>
+    <textarea class="lf-focus-ta" id="loreFocusInput" placeholder="在这里专注撰写详细设定、背景故事或剧情大纲…"></textarea>
+  </div>
+</div>
+
+<!-- ============ 错别字 / 标点检查弹层 ============ -->
+<div class="modal" id="typoModal" hidden>
+  <div class="modalbox" style="width:min(560px,92vw)">
+    <h3>错别字与标点检查</h3>
+    <p class="modalnote" id="typoSummary">扫描当前文档中的常见错别字、误叠词、引号未闭合与中英文标点混用。</p>
+    <div class="trash-list" id="typoList"></div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="typoRescan">重新扫描</button>
+      <button class="btn ghost" id="typoClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 连载回收站弹层 ============ -->
+<div class="modal" id="trashModal" hidden>
+  <div class="modalbox" style="width:min(520px,92vw)">
+    <h3>回收站</h3>
+    <p class="modalnote">已删除的章节保留在项目「回收」目录中，可还原到目录末尾或彻底删除。</p>
+    <div class="trash-list" id="trashList">
+      <div class="trash-empty">正在读取…</div>
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost danger" id="trashClearAll">清空回收站</button>
+      <button class="btn ghost" id="trashClose">关闭</button>
     </div>
   </div>
 </div>
@@ -725,27 +856,6 @@
   </div>
 </div>
 
-<!-- ============ 章节右键菜单 ============ -->
-<div class="ctxmenu" id="serialCtx" hidden>
-  <button data-act="up">上移</button>
-  <button data-act="down">下移</button>
-  <button data-act="rename">重命名</button>
-  <button data-act="delete">删除到回收</button>
-  <button data-act="export">导出本章</button>
-</div>
-
-<!-- ============ 项目卡右键菜单（封面） ============ -->
-<div class="ctxmenu" id="projCtx" hidden>
-  <button data-act="cover">更换封面…</button>
-  <button data-act="cover-reset">恢复默认封面</button>
-</div>
-
-<!-- ============ 新建：章节 / 卷 ============ -->
-<div class="ctxmenu" id="serialNewMenu" hidden>
-  <button data-act="chapter">新建章节</button>
-  <button data-act="volume">新建卷</button>
-</div>
-
 <!-- ============ 帮助 / 快捷键 ============ -->
 <div class="modal" id="helpModal" hidden>
   <div class="modalbox wide">
@@ -758,6 +868,7 @@
       <div><kbd>Ctrl</kbd><kbd>F</kbd><span>查找</span></div>
       <div><kbd>Ctrl</kbd><kbd>B</kbd><span>收起侧栏</span></div>
       <div><kbd>Ctrl</kbd><kbd>[</kbd><span>收起目录</span></div>
+      <div><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>[</kbd><span>插入「」</span></div>
       <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收起仪表</span></div>
       <div><kbd>F9</kbd><span>专注模式</span></div>
       <div><kbd>←</kbd><kbd>→</kbd><span>阅读翻章</span></div>
@@ -805,6 +916,7 @@
 <script src="anim.js"></script>
 <script src="util.js"></script>
 <script src="music.js"></script>
+<script src="lore.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

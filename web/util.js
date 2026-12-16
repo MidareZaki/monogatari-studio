@@ -53,6 +53,123 @@
     try { localStorage.setItem(key, String(val)); } catch (e) { /* 忽略 */ }
   };
 
+  /* ---------------- 日志 ----------------
+     以前大量 catch(function(){}) 把错误吞得无声无息，出问题时只能靠猜。
+     这里统一留痕：console 里能看到，最近 300 条也留在 window.__wsLogs 里。
+     同一句话 3 秒内只记一次，避免隐私模式下的 localStorage 失败刷屏。 */
+  var logSeen = {};
+  window.wsLog = function (tag, err) {
+    try {
+      var detail = (err && (err.stack || err.message)) ? (err.stack || err.message) : String(err || "");
+      var line = "[" + (tag || "app") + "] " + detail;
+      var now = Date.now();
+      if (logSeen[line] && now - logSeen[line] < 3000) return;
+      logSeen[line] = now;
+      if (window.console && console.warn) console.warn(line);
+      var buf = window.__wsLogs = window.__wsLogs || [];
+      buf.push({ t: new Date().toISOString(), msg: line });
+      if (buf.length > 300) buf.shift();
+    } catch (e) { /* 日志本身不能抛 */ }
+  };
+
+  /* Promise 的静默 catch 统一用这个：行为仍是降级，但至少留一行记录 */
+  window.wsCatch = function (tag) {
+    return function (e) { window.wsLog(tag, e); };
+  };
+
+  /* ---------------- 通用右键 / 下拉菜单 ----------------
+     以前 9 个菜单各写一遍定位、开合、点外面关闭；这里收敛成一份。
+       openMenu(items, { x, y })        按鼠标位置弹
+       openMenu(items, { anchor: el })  贴着按钮弹（优先上方，放不下改下方）
+     items: [{ label, act, disabled, hint, danger, title }, { sep: true }] */
+  var menuEl = null;
+  var menuItems = [];
+  var menuOpen = false;
+  var menuTimer = 0;
+
+  function menuNode() {
+    if (menuEl) return menuEl;
+    menuEl = document.createElement("div");
+    menuEl.className = "ctxmenu";
+    menuEl.id = "menu";
+    menuEl.hidden = true;
+    document.body.appendChild(menuEl);
+
+    menuEl.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-i]");
+      if (!b || b.disabled) return;
+      e.stopPropagation();
+      var item = menuItems[Number(b.dataset.i)];
+      window.closeMenu();
+      if (item && item.act) item.act();
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!menuOpen) return;
+      if (e.target.closest && e.target.closest("#menu")) return;
+      window.closeMenu();
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (menuOpen && e.key === "Escape") window.closeMenu();
+    });
+    return menuEl;
+  }
+
+  window.openMenu = function (items, opts) {
+    var el = menuNode();
+    opts = opts || {};
+    menuItems = items || [];
+    el.innerHTML = menuItems.map(function (it, i) {
+      if (it.sep) return '<div class="ctxsep"></div>';
+      var cls = it.danger ? ' class="danger"' : "";
+      var dis = it.disabled ? " disabled" : "";
+      var idAttr = it.id ? ' data-act="' + window.esc(it.id) + '"' : "";
+      var hint = it.hint ? '<span class="kbd">' + window.esc(it.hint) + "</span>" : "";
+      var title = it.title ? ' title="' + window.esc(it.title) + '"' : "";
+      return '<button data-i="' + i + '"' + cls + dis + idAttr + title + ">" +
+        window.esc(it.label || "") + hint + "</button>";
+    }).join("");
+
+    el.hidden = false;
+    el.classList.remove("open");
+    el.style.left = "0px";
+    el.style.top = "0px";
+    var w = el.offsetWidth || 180;
+    var h = el.offsetHeight || 120;
+    var x, y;
+    if (opts.anchor && opts.anchor.getBoundingClientRect) {
+      var r = opts.anchor.getBoundingClientRect();
+      x = r.left;
+      y = r.top - h - 6;
+      if (y < 8) y = r.bottom + 6;
+    } else {
+      x = opts.x || 0;
+      y = opts.y || 0;
+    }
+    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+    y = Math.max(8, Math.min(y, window.innerHeight - h - 8));
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    void el.offsetHeight;
+    el.classList.add("open");
+    menuOpen = true;
+    return window.closeMenu;
+  };
+
+  window.closeMenu = function () {
+    var el = menuNode();
+    if (!menuOpen) { el.hidden = true; return; }
+    menuOpen = false;
+    el.classList.remove("open");
+    clearTimeout(menuTimer);
+    menuTimer = setTimeout(function () {
+      if (!menuOpen) el.hidden = true;
+    }, 150);
+  };
+
+  window.menuIsOpen = function () { return menuOpen; };
+
   /* ---------------- 状态条 ---------------- */
 
   /* 底部状态栏：文字 + 圆点颜色（ok / warn / err） */

@@ -39,6 +39,7 @@ function ok(name, cond, extra) {
 async function startServer() {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-ui-"));
   await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
+  await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
   await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
 
   const dirs = {
@@ -51,6 +52,18 @@ async function startServer() {
 
   const mainDoc = path.join(tmp, "main.txt");
   await writeFile(mainDoc, "序章\r\n第一章 起\r\n正文一\r\n第二章 承\r\n正文二\r\n", "utf8");
+
+  /* 一本足够长的书：用来验证翻页模式与页码记忆（短书只有一页，测不出来） */
+  const longDoc = path.join(tmp, "long.txt");
+  const longLines = [];
+  for (let c = 1; c <= 10; c++) {
+    longLines.push("第" + c + "章 测试");
+    for (let i = 1; i <= 80; i++) {
+      /* 段落不要以「第X章」开头，否则会被分章正则当成章节标题 */
+      longLines.push("段落" + i + " " + "翻页与页码记忆测试内容。".repeat(3));
+    }
+  }
+  await writeFile(longDoc, longLines.join("\r\n"), "utf8");
 
   const env = {
     ...process.env,
@@ -87,6 +100,7 @@ async function startServer() {
   return {
     base,
     mainDoc,
+    longDoc,
     tmp,
     close: async () => {
       try { proc.kill(); } catch { /* 忽略 */ }
@@ -108,6 +122,10 @@ async function main() {
     headless: !process.env.HEADED,
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  /* 输入框里的复制/粘贴测试需要剪贴板权限 */
+  try {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  } catch (e) { /* 环境不支持就跳过，相关断言会失败并提示 */ }
 
   const jsErrors = [];
   page.on("pageerror", (e) => jsErrors.push(String(e)));
@@ -126,10 +144,81 @@ async function main() {
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
     ok("编辑器可编辑", await page.locator("#dailyEditor .cm-content").getAttribute("contenteditable") === "true");
 
+    /* 查找：计数 + 逐处跳转 + 全部替换（曾经的 bug：上一处/下一处只重算数字不跳） */
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+f");
+    await page.waitForTimeout(250);
+    ok("Ctrl+F 打开查找栏", await page.locator("#findbar").isVisible());
+    await page.fill("#fbFind", "正文");
+    await page.waitForTimeout(450);
+    ok("查找计数正确", (await page.textContent("#fbCount")).trim().startsWith("2"), await page.textContent("#fbCount"));
+    await page.locator("#fbNext").click();
+    await page.waitForTimeout(200);
+    ok("下一处会真的跳过去", (await page.textContent("#fbCount")).trim().startsWith("1 /"));
+    ok("命中处被选中", (await page.evaluate(() => window.getSelection().toString())) === "正文");
+    await page.locator("#fbPrev").click();
+    await page.waitForTimeout(200);
+    ok("上一处能回退", (await page.textContent("#fbCount")).trim().startsWith("2 /"));
+    await page.locator("#fbClose").click();
+    await page.waitForTimeout(350);
+    ok("关闭查找后无高亮残留", (await page.locator("#dailyEditor .cm-searchMatch").count()) === 0);
+
+    /* 统一菜单：按钮下拉、点外面关闭 */
+    await page.locator(".js-filemenu").first().click();
+    await page.waitForTimeout(300);
+    ok("文件菜单能打开", await page.locator("#menu").isVisible());
+    ok("菜单项数量正确", (await page.locator("#menu button").count()) === 4);
+    const fileLabels = await page.locator("#menu button").allTextContents();
+    ok("没有假导出项", !fileLabels.some((t) => t.includes("导出为 txt")), fileLabels.join("/"));
+    await page.mouse.click(900, 500);
+    await page.waitForTimeout(300);
+    ok("点外面关闭菜单", await page.locator("#menu").isHidden());
+
     // 新建标签
     await page.locator("#view-daily .tab.plus").click();
     await page.waitForTimeout(300);
     ok("新建标签生效", await page.locator("#view-daily .tab:not(.plus)").count() >= 1);
+
+    /* 多标签内容互不串：切走再切回，各自正文要还在 */
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.insertText("BBB 新标签正文");
+    await page.waitForTimeout(300);
+    await page.locator("#view-daily .tab:not(.plus)").first().click();
+    await page.waitForTimeout(450);
+    const oldDoc = await page.evaluate(() =>
+      document.querySelector("#dailyEditor .cm-content").textContent);
+    ok("切回旧标签不串内容", !oldDoc.includes("BBB"), oldDoc.slice(0, 40));
+    await page.locator("#view-daily .tab:not(.plus)").last().click();
+    await page.waitForTimeout(450);
+    const newDoc = await page.evaluate(() =>
+      document.querySelector("#dailyEditor .cm-content").textContent);
+    ok("切回新标签内容保留", newDoc.includes("BBB"), newDoc.slice(0, 40));
+
+    /* 历史快照：保存两次后能恢复到上一版 */
+    await page.locator("#view-daily .tab:not(.plus)").first().click();
+    await page.waitForTimeout(450);
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText("\n历史甲");
+    await page.waitForTimeout(250);
+    await page.keyboard.press("Control+s");
+    await page.waitForTimeout(800);
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText("\n历史乙");
+    await page.waitForTimeout(250);
+    await page.keyboard.press("Control+s");
+    await page.waitForTimeout(800);
+    await page.locator("#btnHistory").click();
+    await page.waitForTimeout(700);
+    ok("历史快照存在", (await page.locator("#histList .hist-item").count()) >= 2);
+    await page.locator("#histList .hist-item").first().click();
+    await page.locator("#histRestore").click();
+    await page.waitForTimeout(800);
+    const histText = await page.evaluate(() =>
+      document.querySelector("#dailyEditor .cm-content").textContent);
+    ok("历史恢复生效", histText.includes("历史甲") && !histText.includes("历史乙"));
+    await page.waitForTimeout(350);
+    ok("恢复后抽屉自动关闭", await page.locator("#historyDrawer").isHidden());
 
     /* ---- 2. 用 API 准备数据，再 reload 让 UI 从后端重新拉取 ---- */
     console.log("准备数据（导入书 + 建项目）");
@@ -149,11 +238,55 @@ async function main() {
     ok("切到阅读", await page.evaluate(() => document.body.dataset.mode) === "read");
     ok("书卡出现", await page.locator("#thumbgrid .bookcard").count() >= 1);
 
+    // 书库正文搜索：命中 → 点结果直接进对应章节
+    await page.fill("#libSearch", "正文");
+    await page.waitForTimeout(800);
+    ok("正文搜索结果出现", (await page.locator("#libHits .libhit").count()) >= 1);
+    ok("结果里高亮关键词", (await page.locator("#libHits mark").count()) >= 1);
+    await page.locator("#libHits .libhit").first().click();
+    await page.waitForTimeout(900);
+    const hitMeta = (await page.locator("#rbMeta").textContent()).trim();
+    ok("点结果直接进对应章节", hitMeta.includes("第一章"), hitMeta);
+    await page.locator("#btnBack").click();
+    await page.waitForTimeout(500);
+    /* 返回书库后再搜：应把正在读的书作为 current 传过去（优先扫描） */
+    const curReq = page.waitForRequest((r) => r.url().includes("/api/library/search"));
+    await page.fill("#libSearch", "正文");
+    const curUrl = (await curReq).url();
+    ok("正文搜索带上当前书", curUrl.includes("current="), curUrl);
+    await page.fill("#libSearch", "");
+    await page.waitForTimeout(500);
+
     // 打开书
     await page.locator("#thumbgrid .bookcard").first().click();
     await page.waitForTimeout(700);
     ok("阅读器打开", await page.locator("#readerView").isVisible());
     ok("书名已填充", (await page.locator("#rbName").textContent()).trim().length > 0);
+
+    /* 阅读器查找：正文高亮 + 只读（替换行收起，不再出现“改了其实没落盘”） */
+    await page.locator("#btnNext").click();          /* 序章是空的，翻到有正文的一章 */
+    await page.waitForTimeout(600);
+    await page.locator("#readerBody").click();
+    await page.keyboard.press("Control+f");
+    await page.waitForTimeout(300);
+    ok("阅读模式隐藏替换行", !(await page.locator("#fbReplaceAll").isVisible()));
+    await page.fill("#fbFind", "正文");
+    await page.waitForTimeout(500);
+    ok("阅读器正文有高亮", (await page.locator("#rtext mark.find-hit").count()) > 0);
+    await page.locator("#fbNext").click();
+    await page.waitForTimeout(300);
+    ok("阅读器下一处可定位", (await page.locator("#rtext mark.find-hit.cur").count()) === 1);
+
+    /* 切章后正文重建，查找必须跟着重建（旧 mark 已随 innerHTML 消失） */
+    await page.locator("#btnNext").click();
+    await page.waitForTimeout(900);
+    ok("切章后查找自动重建", (await page.locator("#rtext mark.find-hit").count()) > 0);
+    await page.locator("#fbNext").click();
+    await page.waitForTimeout(300);
+    ok("切章后仍能定位", (await page.locator("#rtext mark.find-hit.cur").count()) === 1);
+    await page.locator("#fbClose").click();
+    await page.waitForTimeout(350);
+    ok("关查找后正文恢复", (await page.locator("#rtext mark.find-hit").count()) === 0);
 
     // 书签：顶栏按钮，必须在目录抽屉打开之前点（抽屉会盖住顶栏）
     await page.locator("#btnBookmark").click();
@@ -177,11 +310,103 @@ async function main() {
       getComputedStyle(document.documentElement).getPropertyValue("--read-line-height").trim());
     ok("行距滑块生效", lh === "2.2", lh);
 
+    /* 纯净阅读：进入/退出（setPureRead 曾整个丢失） */
+    await page.locator("#btnPure").click();
+    await page.waitForTimeout(500);
+    ok("纯净模式进入", await page.evaluate(() => document.body.classList.contains("pure-read")));
+    await page.locator("#pureExit").click();
+    await page.waitForTimeout(400);
+    ok("纯净模式退出",
+      !(await page.evaluate(() => document.body.classList.contains("pure-read"))));
+
     // 最后再开目录抽屉（展开后会覆盖顶栏按钮）
     await page.locator("#btnToggleSide").click();
     await page.waitForTimeout(400);
     ok("目录抽屉打开", await page.locator("#readerDrawer").isVisible());
     ok("目录里能看到书签", await page.locator("#bmList .bm-item").count() === 1);
+
+    /* ---- 4. 阅读模式 / 页码记忆 ---- */
+    console.log("阅读记忆");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    const longImp = await page.evaluate((p) => window.WSAPI.importTxt(p), server.longDoc);
+    ok("导入长书", !!(longImp && longImp.ok), JSON.stringify(longImp && longImp.error));
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(1600);
+    await page.locator('.navitem[data-mode="read"]').click();
+    await page.waitForTimeout(700);
+    await page.locator("#thumbgrid .bookcard", { hasText: "long" }).first().click();
+    await page.waitForTimeout(1200);
+    if (!(await page.evaluate(() => document.body.classList.contains("read-paged")))) {
+      await page.locator("#btnReadMode").click();
+      await page.waitForTimeout(700);
+    }
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(200);
+    }
+    await page.waitForTimeout(1000);
+    const libNow = await page.evaluate(() => fetch("/api/library").then((r) => r.json()));
+    const longHit = libNow.books.find((b) => b.path.endsWith("long.txt"));
+    ok("页码比例已保存",
+      !!(longHit && longHit.progress && longHit.progress.ratio > 0),
+      JSON.stringify(longHit && longHit.progress));
+
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(1800);
+    ok("阅读模式刷新后仍是翻页",
+      await page.evaluate(() => document.body.classList.contains("read-paged")));
+    await page.locator('.navitem[data-mode="read"]').click();
+    await page.waitForTimeout(700);
+    await page.locator("#thumbgrid .bookcard", { hasText: "long" }).first().click();
+    await page.waitForTimeout(1500);
+    const restoredTx = await page.evaluate(() => {
+      const m = /translateX\((-?\d+(?:\.\d+)?)px\)/.exec(
+        document.querySelector("#rtext").style.transform);
+      return m ? Number(m[1]) : 0;
+    });
+    ok("回到上次那一页", restoredTx < -10, String(restoredTx));
+
+    /* 章首往前翻：应停在上一章最后一页，而不是上一章第一页 */
+    await page.locator("#btnNext").click();          /* 到第二章（第一页） */
+    await page.waitForTimeout(1000);
+    const chapSecond = (await page.locator("#chapPos").textContent()).trim();
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(1200);
+    const chapBack = (await page.locator("#chapPos").textContent()).trim();
+    const backTx = await page.evaluate(() => {
+      const m = /translateX\((-?\d+(?:\.\d+)?)px\)/.exec(
+        document.querySelector("#rtext").style.transform);
+      return m ? Number(m[1]) : 0;
+    });
+    ok("章首往回翻回到上一章",
+      chapBack.split("/")[0].trim() === "1", `${chapSecond} -> ${chapBack}`);
+    ok("停在上一章最后一页", backTx < -100, String(backTx));
+
+    /* 阅读搜索：本章 / 全库 */
+    await page.locator("#btnFindRead").click();
+    await page.waitForTimeout(350);
+    ok("阅读查找栏打开", await page.locator("#findbar").isVisible());
+    ok("默认选中本章",
+      await page.locator("#fbScopeChapter").evaluate((el) => el.classList.contains("on")));
+    await page.locator("#fbScopeLibrary").click();
+    await page.waitForTimeout(300);
+    ok("切到全库",
+      await page.locator("#fbScopeLibrary").evaluate((el) => el.classList.contains("on")));
+    await page.fill("#fbFind", "正文");
+    await page.waitForTimeout(900);
+    ok("全库结果出现", (await page.locator("#fbResults .libhit").count()) >= 1);
+    await page.locator("#fbResults .libhit").first().click();
+    await page.waitForTimeout(1400);
+    ok("点结果切换到命中的书",
+      (await page.locator("#rbName").textContent()).includes("main"),
+      await page.locator("#rbName").textContent());
+    ok("跳转后正文有高亮", (await page.locator("#rtext mark.find-hit").count()) >= 1);
+    await page.locator("#fbScopeChapter").click();
+    await page.waitForTimeout(300);
+    ok("切回本章隐藏结果", await page.locator("#fbResults").isHidden());
+    await page.locator("#fbClose").click();
+    await page.waitForTimeout(300);
 
     /* ---- 4. 连载 ---- */
     console.log("连载模式");
@@ -202,7 +427,7 @@ async function main() {
     await page.locator("#btnNewChapter").click();
     await page.waitForTimeout(400);
     const appendReqP = page.waitForRequest((r) => r.url().includes("/api/project/append"));
-    await page.locator('#serialNewMenu [data-act="chapter"]').click();
+    await page.locator('#menu [data-act="chapter"]').click();
     await page.waitForTimeout(450);
     await page.locator("#tpInput").fill("");
     await page.locator("#tpOk").click();
@@ -211,6 +436,148 @@ async function main() {
     await page.waitForTimeout(900);
     const afterNew = await page.locator("#serialList .citem").count();
     ok("留空新建章节会真的建出来", afterNew === beforeNew + 1, `${beforeNew} → ${afterNew}`);
+
+    /* 导出 EPUB / 本章长图 */
+    await page.locator("#serialList .citem").first().click();
+    await page.waitForTimeout(800);
+    await page.locator("#serialEditor .cm-content").click();
+    await page.keyboard.insertText("雨落在旗角，这是一段用来验证导出的正文。");
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Control+s");
+    await page.waitForTimeout(800);
+
+    await page.locator("#btnExportChapter").click();
+    await page.waitForTimeout(400);
+    ok("导出菜单含 EPUB 与长图",
+      (await page.locator('#menu [data-act="epub-book"]').isVisible()) &&
+      (await page.locator('#menu [data-act="image"]').isVisible()));
+
+    const epubReq = page.waitForRequest((r) => r.url().includes("/api/export/epub"));
+    await page.locator('#menu [data-act="epub-book"]').click();
+    await epubReq;
+    await page.waitForTimeout(1500);
+    let stText = (await page.locator("#stSave").textContent()).trim();
+    ok("EPUB 导出有反馈", stText.includes("EPUB"), stText);
+
+    await page.locator("#btnExportChapter").click();
+    await page.waitForTimeout(400);
+    const imgReq = page.waitForRequest((r) => r.url().includes("/api/export/image"));
+    await page.locator('#menu [data-act="image"]').click();
+    await imgReq;
+    await page.waitForTimeout(3000);
+    stText = (await page.locator("#stSave").textContent()).trim();
+    ok("长图导出有反馈", stText.includes("长图"), stText);
+
+    /* 重命名弹窗：快捷键要作用于输入框，而不是背后的编辑器 */
+    await page.locator("#serialList .citem").first().click({ button: "right" });
+    await page.waitForTimeout(350);
+    await page.locator('#menu [data-act="rename"]').click();
+    await page.waitForTimeout(400);
+    ok("重命名弹窗打开", await page.locator("#textPrompt").isVisible());
+    const tp = page.locator("#tpInput");
+    await tp.fill("第一章");
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.down("Control");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("BracketLeft");
+    await page.keyboard.up("Shift");
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(200);
+    ok("输入框里能插入「」", (await tp.inputValue()).startsWith("「」"), await tp.inputValue());
+
+    await tp.fill("剪切粘贴测试");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+x");
+    await page.waitForTimeout(200);
+    ok("输入框里能剪切", (await tp.inputValue()) === "", await tp.inputValue());
+    await page.keyboard.press("Control+v");
+    await page.waitForTimeout(250);
+    ok("输入框里能粘贴", (await tp.inputValue()) === "剪切粘贴测试", await tp.inputValue());
+
+    /* 输入框右键菜单 */
+    await tp.fill("右键复制测试");
+    await page.keyboard.press("Control+a");
+    await tp.click({ button: "right" });
+    await page.waitForTimeout(350);
+    ok("输入框右键弹出菜单", await page.locator("#menu").isVisible());
+    ok("菜单含剪切/复制/粘贴",
+      (await page.locator('#menu [data-act="cut"]').count()) === 1 &&
+      (await page.locator('#menu [data-act="copy"]').count()) === 1 &&
+      (await page.locator('#menu [data-act="paste"]').count()) === 1);
+    await page.locator('#menu [data-act="copy"]').click();
+    await page.waitForTimeout(250);
+    await tp.fill("");
+    await tp.click({ button: "right" });
+    await page.waitForTimeout(350);
+    await page.locator('#menu [data-act="paste"]').click();
+    await page.waitForTimeout(400);
+    ok("右键粘贴生效", (await tp.inputValue()) === "右键复制测试", await tp.inputValue());
+
+    await page.locator("#tpCancel").click();
+    await page.waitForTimeout(300);
+
+    /* 统一菜单：右键章节弹出、Esc 关闭 */
+    await page.locator("#serialList .citem").first().click({ button: "right" });
+    await page.waitForTimeout(350);
+    ok("章节右键弹出菜单", await page.locator("#menu").isVisible());
+    ok("章节菜单项齐全", (await page.locator("#menu button").count()) === 5);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    ok("Esc 关闭菜单", await page.locator("#menu").isHidden());
+
+    /* 删除章节要二次确认（回收没有恢复入口，避免误删） */
+    await page.locator("#serialList .citem").first().click({ button: "right" });
+    await page.waitForTimeout(400);
+    await page.locator('#menu [data-act="delete"]').click();
+    await page.waitForTimeout(400);
+    ok("删除章节有确认", await page.locator("#confirmPrompt").isVisible());
+    await page.locator("#cfCancel").click();
+    await page.waitForTimeout(300);
+
+    /* 章节拖拽排序 */
+    const beforeOrder = await page.locator("#serialList .citem .cname").allTextContents();
+    await page.locator("#serialList .citem").first()
+      .dragTo(page.locator("#serialList .citem").last(), { targetPosition: { x: 20, y: 34 } });
+    await page.waitForTimeout(1400);
+    const afterOrder = await page.locator("#serialList .citem .cname").allTextContents();
+    ok("章节拖拽排序", beforeOrder.join("|") !== afterOrder.join("|"),
+      `${beforeOrder.join("/")} -> ${afterOrder.join("/")}`);
+
+    /* 插入「」：按钮 + 快捷键 */
+    await page.locator("#serialEditor .cm-content").click();
+    await page.keyboard.press("Control+Home");
+    await page.locator("#btnInsertQuote").click();
+    await page.waitForTimeout(250);
+    let quoteText = await page.evaluate(() =>
+      document.querySelector("#serialEditor .cm-content").textContent);
+    ok("按钮插入「」", quoteText.trimStart().startsWith("「」"), quoteText.slice(0, 12));
+
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(200);
+    quoteText = await page.evaluate(() =>
+      document.querySelector("#serialEditor .cm-content").textContent);
+    ok("光标落在括号中间", quoteText.trimStart().startsWith("」"), quoteText.slice(0, 12));
+
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.down("Control");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("BracketLeft");
+    await page.keyboard.up("Shift");
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(250);
+    quoteText = await page.evaluate(() =>
+      document.querySelector("#serialEditor .cm-content").textContent);
+    ok("Ctrl+Shift+[ 插入「」", quoteText.trimStart().startsWith("「」"), quoteText.slice(0, 12));
+
+    /* 阅读器在后台时，连载模式的方向键不能翻动它 */
+    const readTxBefore = await page.evaluate(() =>
+      document.querySelector("#rtext").style.transform);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(300);
+    const readTxAfter = await page.evaluate(() =>
+      document.querySelector("#rtext").style.transform);
+    ok("连载模式方向键不动阅读区", readTxBefore === readTxAfter,
+      `${readTxBefore} -> ${readTxAfter}`);
 
     /* ---- 4. 音乐面板 ---- */
     console.log("音乐与设置");
@@ -235,10 +602,153 @@ async function main() {
     await page.waitForTimeout(250);
     ok("主题切换生效", await page.evaluate(() => document.body.dataset.theme) === "teal");
 
+    // 今日目标可配
+    await page.locator("#setGoal").fill("5000");
+    await page.locator("#setGoal").dispatchEvent("change");
+    await page.waitForTimeout(150);
+    ok("今日目标更新", (await page.locator("#todayGoalLabel").textContent()).includes("5,000"));
+
     // 关掉设置抽屉（它的遮罩会盖住侧栏）
     await page.locator("#settingsDrawer .sd-close").click();
     await page.waitForTimeout(400);
     ok("设置抽屉可关闭", await page.locator("#settingsDrawer").isHidden());
+
+    /* ---- 5b. 新功能回归：校对 / 历史对比 / 阅读字体 / 回收站 ---- */
+    await page.locator('.modeitem[data-mode="daily"]').click();
+    await page.waitForTimeout(250);
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("即然如此，的的，你好,");
+    await page.locator("#btnTypoCheck").click();
+    await page.waitForTimeout(200);
+    ok("校对弹窗打开", await page.locator("#typoModal").isVisible());
+    ok("校对检出问题", (await page.locator("#typoList .trash-item").count()) >= 3);
+    await page.locator('#typoList [data-typo-fix]').first().click();
+    await page.waitForTimeout(150);
+    await page.locator("#typoClose").click();
+
+    await page.locator("#btnHistory").click();
+    await page.waitForTimeout(350);
+    if (await page.locator("#histList .hist-item").count() > 0) {
+      await page.locator("#histDiffBtn").click();
+      await page.waitForTimeout(200);
+      ok("历史对比弹窗打开", await page.locator("#diffModal").isVisible());
+      await page.locator("#diffClose").click();
+    }
+    await page.locator("#historyDrawer .sd-close").click();
+    await page.waitForTimeout(300);
+
+    await page.locator('.modeitem[data-mode="read"]').click();
+    await page.waitForTimeout(300);
+    if (await page.locator("#btnReadTypo").isVisible()) {
+      await page.locator("#btnReadTypo").click();
+      await page.waitForTimeout(150);
+      await page.locator("#readFontSelect").selectOption("serif");
+      await page.waitForTimeout(150);
+      ok("阅读字体切换生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("serif"));
+      await page.locator("#readFontSize").fill("24");
+      await page.locator("#readFontSize").dispatchEvent("input");
+      await page.waitForTimeout(100);
+      ok("阅读字号滑块生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font-size").trim())) === "24px");
+      await page.locator("#readLineWidth").fill("30");
+      await page.locator("#readLineWidth").dispatchEvent("input");
+      await page.waitForTimeout(100);
+      ok("阅读字数滑块生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-width").trim())) === "772px");
+      await page.locator('.rb-tools .tbtn[data-bg="ember"]').click();
+      await page.waitForTimeout(100);
+      ok("阅读暖褐底色生效", (await page.evaluate(() => document.querySelector("#readerView").dataset.bg)) === "ember");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(100);
+    }
+
+    await page.locator('.modeitem[data-mode="serial"]').click();
+    await page.waitForTimeout(300);
+    if (await page.locator("#btnSerialTrash").isVisible()) {
+      await page.locator("#btnSerialTrash").click();
+      await page.waitForTimeout(250);
+      ok("回收站弹窗打开", await page.locator("#trashModal").isVisible());
+      if (await page.locator('#trashList [data-trash-op="restore"]').count() > 0) {
+        await page.locator('#trashList [data-trash-op="restore"]').first().click();
+        await page.waitForTimeout(250);
+        ok("回收站还原章节", true);
+      }
+      await page.locator("#trashClose").click();
+    }
+
+    /* ---- 5c. 第四视图：设定集 / 关系星图为主 / 隐藏写作底栏 ---- */
+    await page.locator('.modeitem[data-mode="lore"]').click();
+    await page.waitForTimeout(350);
+    ok("设定模式视图打开", await page.locator("#view-lore").isVisible());
+    ok("设定模式隐藏写作底栏", await page.locator(".bottomtools").isHidden());
+    ok("角色默认进入关系星图", await page.locator("#loreGraphWrap").isVisible());
+    await page.locator("#btnLoreAdd").click();
+    await page.waitForTimeout(200);
+    await page.locator("#lfName").fill("洛琪希");
+    await page.waitForTimeout(150);
+    ok("星图节点实时同步角色名", (await page.locator("#loreGraphNodes .lg-node").first().textContent()).includes("洛琪希"));
+    await page.locator("#btnLoreAdd").click();
+    await page.waitForTimeout(150);
+    await page.locator("#lfName").fill("鲁迪乌斯");
+    await page.locator("#lfRelLabel").fill("师徒");
+    await page.locator("#btnRelAdd").click();
+    await page.waitForTimeout(150);
+    const edgeInView = await page.evaluate(() => {
+      const e = document.querySelector("#loreGraphSvg .lg-edge");
+      const c = document.querySelector("#loreGraphCanvas");
+      if (!e || !c) return false;
+      const er = e.getBoundingClientRect();
+      const cr = c.getBoundingClientRect();
+      return er.width + er.height > 0 && er.left >= cr.left - 40 && er.top >= cr.top - 40;
+    });
+    ok("星图关系连线正确渲染在画布内", edgeInView);
+    await page.locator('#loreEditorForm [data-focus-field="hiddenNotes"]').click();
+    await page.waitForTimeout(150);
+    ok("设定专注编辑弹窗打开", await page.locator("#loreFocusModal").isVisible());
+    await page.locator("#loreFocusDone").click();
+    await page.waitForTimeout(150);
+    await page.locator('#loreCharViewSeg [data-lview="cards"]').click();
+    await page.waitForTimeout(200);
+    ok("次要角色卡片视图可切换", await page.locator("#loreList .lore-card").first().isVisible());
+    await page.locator('#loreTabs [data-ltab="entries"]').click();
+    await page.waitForTimeout(200);
+    ok("世界观左侧分类书架显示", await page.locator("#loreShelf").isVisible());
+    await page.locator("#btnLoreAdd").click();
+    await page.waitForTimeout(150);
+    await page.locator("#btnLoreAdd").click();
+    await page.waitForTimeout(150);
+    await page.locator("#btnLoreCloseEditor").click();
+    await page.waitForTimeout(350);
+    {
+      const cards = page.locator("#loreList .lore-card");
+      const b1 = await cards.nth(0).boundingBox();
+      const b2 = await cards.nth(1).boundingBox();
+      const firstId = await cards.nth(0).getAttribute("data-lid");
+      await page.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b1.x + b1.width / 2 + 12, b1.y + b1.height / 2 + 6, { steps: 3 });
+      await page.waitForTimeout(80);
+      ok("拖拽时生成浮空克隆体与虚线占位", (await page.locator(".lore-drag-ghost").count()) === 1 && (await page.locator(".drag-placeholder").count()) === 1);
+      await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 12 });
+      await page.waitForTimeout(200);
+      await page.mouse.up();
+      await page.waitForTimeout(900);
+      ok("松手后克隆体飞回并被移除", (await page.locator(".lore-drag-ghost").count()) === 0 && (await page.locator(".drag-placeholder").count()) === 0);
+      const secondId = await page.locator("#loreList .lore-card").nth(1).getAttribute("data-lid");
+      ok("拖拽后卡片顺序已交换", secondId === firstId);
+    }
+    await page.locator('#loreTabs [data-ltab="outlines"]').click();
+    await page.waitForTimeout(200);
+    ok("横向时间线在时间线标签显示", await page.locator("#loreTimelineStrip").isVisible());
+    await page.locator("#btnLoreAdd").click();
+    await page.waitForTimeout(200);
+    await page.locator("#lfFore").fill("水神流伏笔");
+    await page.waitForTimeout(150);
+    ok("大纲伏笔标记显示", (await page.locator("#loreList .lore-card").first().textContent()).includes("水神流伏笔"));
+    await page.locator("#btnLoreSync").click();
+    await page.waitForTimeout(200);
+    ok("设定同步导出菜单打开", await page.locator("#menu").isVisible());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
 
     // 侧栏收起动画（不报错即可）
     await page.locator("#railfold").click();

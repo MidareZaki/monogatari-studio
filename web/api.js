@@ -69,6 +69,12 @@
       });
     },
 
+    /* 书库正文搜索（只读登记过的书）；current 传当前正在读的书，会被优先扫描 */
+    searchLibrary: function (q, current) {
+      return req("/api/library/search?q=" + encodeURIComponent(q) +
+        (current ? "&current=" + encodeURIComponent(current) : ""));
+    },
+
     /* 「打开方式」转交的文件：前端轮询这个接口 */
     openFile: function () {
       return req("/api/openfile");
@@ -194,6 +200,26 @@
       });
     },
 
+    projectTrash: function (dir) {
+      return req("/api/project/trash?dir=" + encodeURIComponent(dir));
+    },
+
+    projectTrashRestore: function (dir, file) {
+      return req("/api/project/trash/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, file: file })
+      });
+    },
+
+    projectTrashPurge: function (dir, file, all) {
+      return req("/api/project/trash/purge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir, file: file || "", all: !!all })
+      });
+    },
+
     projectMove: function (dir, index, delta) {
       return req("/api/project/move", {
         method: "POST",
@@ -232,6 +258,26 @@
       });
     },
 
+    /* 导出 EPUB：index 省略为整本 */
+    exportEpub: function (dir, index) {
+      var body = { dir: dir };
+      if (index !== undefined && index !== null) body.index = index;
+      return req("/api/export/epub", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify(body)
+      });
+    },
+
+    /* 导出长图：前端 canvas 生成 PNG dataURL，后端落盘 */
+    exportImage: function (name, dataUrl) {
+      return req("/api/export/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ name: name, data: dataUrl })
+      });
+    },
+
     settings: function () {
       return req("/api/settings");
     },
@@ -245,6 +291,34 @@
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ settings: settings })
+      });
+    },
+
+    lore: function () {
+      return req("/api/lore");
+    },
+
+    saveLore: function (lore) {
+      return req("/api/lore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ lore: lore })
+      });
+    },
+
+    exportLore: function (format) {
+      return req("/api/lore/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ format: format || "json" })
+      });
+    },
+
+    importLore: function (data, mode) {
+      return req("/api/lore/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ data: data, mode: mode || "merge" })
       });
     },
 

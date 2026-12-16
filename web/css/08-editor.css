@@ -28,6 +28,16 @@
   /* 撑满编辑区空白，点行下方也能落光标 */
   min-height: 58vh;
 }
+body.notebook-lines .editor .cm-content {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.85em - 1px),
+    var(--line-strong) calc(1.85em - 1px),
+    var(--line-strong) 1.85em
+  );
+  background-attachment: local;
+}
 .editor .cm-line { padding: 0; }
 
 .editor .cm-cursor { border-left-color: var(--accent); }

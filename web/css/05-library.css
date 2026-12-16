@@ -39,6 +39,40 @@
 .libsearch::placeholder { color: var(--sub); }
 .libsearch:focus { border-color: var(--accent); background: var(--face-3); }
 
+/* 正文搜索结果：书卡上方一排命中条目，点一条直接进对应章节 */
+.libhits {
+  margin: 4px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--face-2);
+  overflow: hidden;
+}
+.libhits[hidden] { display: none; }
+.lh-head {
+  padding: 8px 12px;
+  font-size: 11.5px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.libhit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+}
+.libhit:hover { background: var(--hover); }
+.lh-top { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text); }
+.lh-top span { color: var(--sub); font-size: 11px; }
+.lh-ctx { font-size: 11.5px; color: var(--sub); line-height: 1.75; }
+.lh-ctx mark {
+  background: rgba(255, 196, 0, .3);
+  color: var(--text);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 /* 书库排序下拉 */
 .libsort {
   height: 30px;
@@ -456,12 +490,57 @@ body.no-anim .chapterizing .spin { animation: none; }
    - 目录是覆盖式抽屉（280px），正文宽度不重排
    - 三档阅读底色：纸 / 米黄 / 夜间
    ============================================================================ */
-.reader-view[data-bg="paper"] { --read-bg: #f7f5f0; --read-fg: #26261f; --read-dim: #8a8676; --read-line: rgba(0, 0, 0, .10); }
-.reader-view[data-bg="sepia"] { --read-bg: #f3e9d2; --read-fg: #3b3226; --read-dim: #8d7f63; --read-line: rgba(80, 60, 30, .16); }
-.reader-view[data-bg="night"] { --read-bg: #12161c; --read-fg: #cfd6e4; --read-dim: #6c7688; --read-line: rgba(255, 255, 255, .10); }
+.reader-view[data-bg="paper"] { --read-bg: #f7f5f0; --read-fg: #26261f; --read-dim: #8a8676; --read-line: rgba(0, 0, 0, .11); }
+.reader-view[data-bg="sepia"] { --read-bg: #f3e9d2; --read-fg: #3b3226; --read-dim: #8d7f63; --read-line: rgba(80, 60, 30, .17); }
+.reader-view[data-bg="ember"] { --read-bg: #1c1612; --read-fg: #e8dccb; --read-dim: #9e8d79; --read-line: rgba(232, 220, 203, .14); }
+.reader-view[data-bg="night"] { --read-bg: #12161c; --read-fg: #cfd6e4; --read-dim: #6c7688; --read-line: rgba(255, 255, 255, .11); }
 
-/* 顶部栏右侧的阅读底色切换 */
-.rb-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+/* 顶部栏右侧：排版 Aa 弹出浮层 */
+.rb-tools { position: relative; margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.read-typo-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 272px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--face-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.read-typo-pop[hidden] { display: none; }
+.rtp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rtp-lab {
+  width: 30px;
+  flex: none;
+  font-size: 12px;
+  color: var(--sub);
+}
+.rtp-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.rtp-row .rb-select { flex: 1; height: 28px; }
+.rtp-val {
+  width: 30px;
+  flex: none;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rtp-bgs { display: flex; gap: 6px; flex: 1; }
+.rtp-bgs .tbtn { flex: 1; height: 28px; font-size: 12px; }
 .tbtn {
   min-width: 26px; height: 24px;
   padding: 0 6px;
@@ -503,7 +582,7 @@ body.no-anim .chapterizing .spin { animation: none; }
   max-width: var(--read-width, 912px);   /* 每行字数滑块控制（默认 43 字） */
   margin: 0 auto;
   padding: 44px 26px 28px;
-  font-size: 20px;
+  font-size: var(--read-font-size, 20px);
   line-height: var(--read-line-height, 1.9);
   color: var(--read-fg);
   /* 阅读时允许选中复制 */
@@ -524,7 +603,15 @@ body.no-anim .chapterizing .spin { animation: none; }
   margin-bottom: 28px;
   font-variant-numeric: tabular-nums;
 }
-.rtext p { margin: 0 0 1em; text-indent: 2em; }
+.rtext p {
+  margin: 0 0 1em;
+  text-indent: 2em;
+}
+body.notebook-lines .rtext p {
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--read-line) calc(100% - 1px));
+  background-size: 100% calc(var(--read-line-height, 1.9) * 1em);
+  background-repeat: repeat-y;
+}
 .rtext p.dim { color: var(--read-dim); font-size: 15px; }
 
 /* 章末导航：贴在正文区底部 */
@@ -701,7 +788,7 @@ body.pure-read .titlebar,
 body.pure-read .statusbar,
 body.pure-read .bottomtools,
 body.pure-read .readerbar { display: none; }
-body.pure-read .reader-body { height: 100vh; }
+body.pure-read .reader-body { height: calc(100vh / var(--ui-zoom, 1)); }
 body.pure-read .rtext { max-width: 820px; padding-top: 56px; }
 
 .pure-exit {

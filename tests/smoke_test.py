@@ -53,6 +53,7 @@ class SmokeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="ws-smoke-")
         shutil.copy(os.path.join(ROOT, "app.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
 
         cls.dir_data = os.path.join(cls.tmp, "data")
@@ -321,6 +322,313 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(j["ok"])
         self.assertIn("items", j)
+
+    def test_15_backup_rotation(self):
+        """备份不能无限膨胀：同名文件留最近 20 份，总数兜底 300 份。"""
+        backups = os.path.join(self.dir_data, "backups")
+        # 每次先改文件再保存，保证内容确实变了（否则 /api/save 返回 skipped）
+        for i in range(25):
+            with open(self.main, "w", encoding="utf-8") as f:
+                f.write("旧内容 %d\r\n" % i)
+            code, j = call(self.url("/api/save"),
+                           {"path": self.main, "text": "新内容 %d\r\n" % i})
+            self.assertEqual(code, 200, j)
+            self.assertFalse(j.get("skipped"), j)
+        names = [fn for fn in os.listdir(backups) if fn.startswith("main.txt.")]
+        self.assertLessEqual(len(names), 20, "同名备份没有轮转：%d 份" % len(names))
+        self.assertGreaterEqual(len(names), 10, names)
+
+        # 同一个文件在同一秒内连存两次也不能互相覆盖
+        before = len([fn for fn in os.listdir(backups) if fn.startswith("main.txt.")])
+        with open(self.main, "w", encoding="utf-8") as f:
+            f.write("同一秒 A\r\n")
+        call(self.url("/api/save"), {"path": self.main, "text": "同一秒 B\r\n"})
+        with open(self.main, "w", encoding="utf-8") as f:
+            f.write("同一秒 C\r\n")
+        call(self.url("/api/save"), {"path": self.main, "text": "同一秒 D\r\n"})
+        after = len([fn for fn in os.listdir(backups) if fn.startswith("main.txt.")])
+        self.assertEqual(after, min(20, before + 2), (before, after))
+
+        # 总量上限：造 320 份别的备份，再保存一次应被压回 300 以内
+        for i in range(320):
+            p = os.path.join(backups, "other-%03d.txt.20260101-000000-%06d.bak" % (i, i))
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("x")
+        with open(self.main, "w", encoding="utf-8") as f:
+            f.write("触发清理\r\n")
+        call(self.url("/api/save"), {"path": self.main, "text": "触发清理后\r\n"})
+        total = len([fn for fn in os.listdir(backups) if fn.endswith(".bak")])
+        self.assertLessEqual(total, 300, "总备份数没有上限：%d" % total)
+
+    def test_16_library_search(self):
+        """书库正文搜索：命中总数、章节归属、大小写、空词。"""
+        p = os.path.join(self.tmp, "searchbook.txt")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("第一章 起\r\n风穿过树林，剑光一闪。\r\n"
+                    "第二章 承\r\n又是一把剑，剑柄上刻着字。\r\n")
+        code, j = call(self.url("/api/import"), {"path": p})
+        self.assertTrue(j["ok"], j)
+
+        code, j = call(self.url("/api/library/search", q="剑"))
+        self.assertEqual(code, 200)
+        self.assertTrue(j["ok"])
+        self.assertEqual(j["total"], 3, j)
+        self.assertEqual(len(j["items"]), 3)
+        self.assertEqual(j["items"][0]["chapter"], "第一章 起")
+        self.assertEqual(j["items"][0]["hit"], "剑")
+        self.assertTrue(j["items"][0]["before"] or j["items"][0]["after"])
+        self.assertIn("第二章 承", [it["chapter"] for it in j["items"]])
+
+        # limit 生效
+        code, j = call(self.url("/api/library/search", q="剑", limit=1))
+        self.assertEqual(len(j["items"]), 1)
+        self.assertEqual(j["total"], 3)
+
+        # 空词不扫、不报错
+        code, j = call(self.url("/api/library/search", q=""))
+        self.assertEqual(j["total"], 0)
+        self.assertEqual(j["items"], [])
+
+        # 英文大小写无关
+        p2 = os.path.join(self.tmp, "searchbook2.txt")
+        with open(p2, "w", encoding="utf-8") as f:
+            f.write("alpha Beta gamma\r\n")
+        call(self.url("/api/import"), {"path": p2})
+        code, j = call(self.url("/api/library/search", q="beta"))
+        self.assertTrue(j["ok"])
+        self.assertGreaterEqual(j["total"], 1)
+        self.assertEqual(j["items"][0]["hit"], "Beta")
+
+    def test_17_export_epub_and_image(self):
+        """EPUB 结构与长图落盘：zip 头必须是 mimetype、特殊字符要转义。"""
+        import zipfile as _zip
+        code, j = call(self.url("/api/projects"), {"title": "导出测试项目"})
+        self.assertTrue(j["ok"], j)
+        pdir = j["dir"]
+        call(self.url("/api/project/append"), {"dir": pdir, "name": "第一章 甲"})
+        call(self.url("/api/project/append"), {"dir": pdir, "name": "第二章 乙"})
+        code, j = call(self.url("/api/project", dir=pdir))
+        chaps = j["chapters"]
+        for i, name in enumerate(chaps):
+            call(self.url("/api/project/chapter"),
+                 {"dir": pdir, "index": i,
+                  "text": "%s 的正文 & <测试>\r\n第二段。" % name})
+
+        code, j = call(self.url("/api/export/epub"), {"dir": pdir})
+        self.assertTrue(j["ok"], j)
+        out = j["path"]
+        self.assertTrue(os.path.isfile(out))
+        self.assertTrue(out.lower().endswith(".epub"))
+        self.assertGreater(j["chapters"], 0)
+        with _zip.ZipFile(out) as z:
+            names = z.namelist()
+            self.assertEqual(names[0], "mimetype")
+            self.assertEqual(z.getinfo("mimetype").compress_type, _zip.ZIP_STORED)
+            self.assertEqual(z.read("mimetype"), b"application/epub+zip")
+            for must in ("META-INF/container.xml", "OEBPS/content.opf",
+                         "OEBPS/nav.xhtml", "OEBPS/toc.ncx", "OEBPS/style.css"):
+                self.assertIn(must, names)
+            opf = z.read("OEBPS/content.opf").decode("utf-8")
+            self.assertIn("导出测试项目", opf)
+            first = [n for n in names if n.startswith("OEBPS/ch")][0]
+            body = z.read(first).decode("utf-8")
+            self.assertIn("&amp;", body)
+            self.assertIn("&lt;测试&gt;", body)
+
+        code, j = call(self.url("/api/export/epub"), {"dir": pdir, "index": 0})
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j["chapters"], 1)
+
+        code, j = call(self.url("/api/export/epub"),
+                       {"dir": os.path.join(self.tmp, "nope")})
+        self.assertEqual(code, 404)
+
+        png = ("data:image/png;base64,"
+               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+        code, j = call(self.url("/api/export/image"), {"name": "测试长图", "data": png})
+        self.assertTrue(j["ok"], j)
+        self.assertTrue(os.path.isfile(j["path"]))
+        with open(j["path"], "rb") as f:
+            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
+
+        code, j = call(self.url("/api/export/image"),
+                       {"name": "x", "data": "data:text/plain;base64,aGk="})
+        self.assertEqual(code, 400)
+        code, j = call(self.url("/api/export/image"),
+                       {"name": "x", "data": "data:image/png;base64,aGk="})
+        self.assertEqual(code, 400)
+
+    def test_18_unknown_post_route(self):
+        """未知 POST 路由必须 404；/api/music 也只能写一次响应。
+
+        曾经的 bug：`return` 和兜底 404 挤在同一行，导致 /api/music 在正常
+        响应之后又写一个 404，前端拿到两个 JSON；同时未知路由反而不返回 404。
+        """
+        code, j = call(self.url("/api/nope"), {})
+        self.assertEqual(code, 404)
+        self.assertFalse(j["ok"])
+
+        code, j = call(self.url("/api/music"), {})
+        self.assertIn(code, (200, 400))
+        self.assertIsInstance(j, dict)
+
+    def test_19_book_cache(self):
+        """同一本书连读走缓存；文件一改必须立刻读到新内容。"""
+        p = os.path.join(self.tmp, "cachebook.txt")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("第一章 甲\r\n旧内容 A\r\n")
+        call(self.url("/api/import"), {"path": p})
+
+        code, a = call(self.url("/api/book", path=p, i=0))
+        self.assertTrue(a["ok"], a)
+        self.assertIn("旧内容 A", a["text"])
+        code, b = call(self.url("/api/book", path=p, i=0))
+        self.assertEqual(a["text"], b["text"])
+        self.assertEqual(a["chars"], b["chars"])
+        self.assertEqual(a["titles"], b["titles"])
+
+        time.sleep(0.05)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("第一章 甲\r\n新内容 B\r\n")
+        os.utime(p, None)
+        code, c = call(self.url("/api/book", path=p, i=0))
+        self.assertIn("新内容 B", c["text"])
+        self.assertNotIn("旧内容 A", c["text"])
+
+    def test_20_backup_snapshot_independent(self):
+        """备份快照不能被后续保存改掉（硬链接与拷贝两种实现都必须满足）。"""
+        backups = os.path.join(self.dir_data, "backups")
+        with open(self.main, "w", encoding="utf-8") as f:
+            f.write("第一版内容\r\n")
+        before = set(os.listdir(backups))
+        code, j = call(self.url("/api/save"),
+                       {"path": self.main, "text": "第一版内容改\r\n"})
+        self.assertTrue(j["ok"], j)
+        # 用「保存后新增的那一份」定位快照：前面测试留下的同名文件很多，
+        # 按文件名排序取最后一份并不可靠（prune 会删旧文件、同一微秒还可能加后缀）
+        fresh = [fn for fn in os.listdir(backups)
+                 if fn not in before and fn.startswith("main.txt.")]
+        self.assertEqual(len(fresh), 1, fresh)
+        snap = os.path.join(backups, fresh[0])
+        with open(snap, "r", encoding="utf-8-sig") as f:
+            self.assertIn("第一版内容", f.read())
+
+        with open(self.main, "w", encoding="utf-8") as f:
+            f.write("第二版\r\n")
+        call(self.url("/api/save"), {"path": self.main, "text": "第二版改\r\n"})
+        with open(snap, "r", encoding="utf-8-sig") as f:
+            self.assertIn("第一版内容", f.read(), "旧快照被后续保存改掉了")
+
+    def test_21_library_search_scope(self):
+        """搜索回报扫描范围；传入 current 时那本书必须排第一。"""
+        paths = []
+        for k in range(4):
+            p = os.path.join(self.tmp, "scope%d.txt" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("第一章 起\r\nscope关键字 %d\r\n" % k)
+            call(self.url("/api/import"), {"path": p})
+            paths.append(p)
+            time.sleep(0.02)
+
+        code, j = call(self.url("/api/library/search", q="scope关键字", limit=10))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j["total"], 4)
+        self.assertGreaterEqual(j["books"], 4)
+        self.assertEqual(j["scanned"], j["books"], j)
+        self.assertFalse(j["truncated"])
+
+        code, j = call(self.url("/api/library/search", q="scope关键字",
+                                current=paths[0], limit=10))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j["items"][0]["path"], paths[0],
+                         "current 书没有优先扫描")
+
+    def test_22_music_strip_id3(self):
+        """带 ID3v2 标签的 mp3：MCI 回退会剥掉标签、只保留音频帧。"""
+        import sys as _sys
+        _sys.path.insert(0, self.tmp)
+        try:
+            import app as appmod
+        finally:
+            _sys.path.pop(0)
+
+        p = os.path.join(self.dir_music, "tagged.mp3")
+        frame = b"\xff\xfb\x90\x64" + b"\x00" * 400
+        body = b"\x00" * 20
+        id3 = b"ID3\x04\x00\x00" + bytes([0, 0, 0, len(body)]) + body
+        with open(p, "wb") as f:
+            f.write(id3 + frame)
+
+        out = appmod._strip_id3_to_cache(p)
+        self.assertTrue(out and os.path.isfile(out), out)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), frame)
+
+        # 第二次应直接命中缓存（同一路径）
+        self.assertEqual(appmod._strip_id3_to_cache(p), out)
+
+        # 没有 ID3 的文件：内容原样复制
+        plain = os.path.join(self.dir_music, "plain.mp3")
+        with open(plain, "wb") as f:
+            f.write(frame)
+        out2 = appmod._strip_id3_to_cache(plain)
+        with open(out2, "rb") as f:
+            self.assertEqual(f.read(), frame)
+
+    def test_23_project_trash_restore_purge(self):
+        """连载回收站：删除进回收、列表可读、还原回目录末尾、彻底删除清理。"""
+        code, j = call(self.url("/api/projects"), {"name": "回收站测试书", "goal": 3000})
+        self.assertTrue(j["ok"], j)
+        pdir = j["dir"]
+
+        code, j = call(self.url("/api/project/append"), {"dir": pdir, "name": "临时章"})
+        self.assertTrue(j["ok"], j)
+        idx = j["index"]
+
+        code, j = call(self.url("/api/project/delete"), {"dir": pdir, "index": idx})
+        self.assertTrue(j["ok"], j)
+
+        code, j = call(self.url("/api/project/trash", dir=pdir))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(len(j["items"]), 1)
+        fn = j["items"][0]["file"]
+
+        code, j = call(self.url("/api/project/trash/restore"), {"dir": pdir, "file": fn})
+        self.assertTrue(j["ok"], j)
+        self.assertIn("临时章", j["chapters"])
+
+        # 再删一次并彻底清空
+        code, j = call(self.url("/api/project/delete"), {"dir": pdir, "index": j["index"]})
+        self.assertTrue(j["ok"], j)
+        code, j = call(self.url("/api/project/trash/purge"), {"dir": pdir, "all": True})
+        self.assertTrue(j["ok"], j)
+        code, j = call(self.url("/api/project/trash", dir=pdir))
+        self.assertEqual(j["items"], [])
+
+    def test_24_lore_crud_export_import(self):
+        """设定集 / 角色卡 / 大纲：保存读取、导出 json/md 合集、跨设备同步包合并导入。"""
+        lore = {
+            "characters": [{"id": "c1", "name": "鲁迪乌斯", "alias": "卢迪", "role": "主角", "faction": "格雷拉特家", "tags": ["魔法"], "summary": "转生者"}],
+            "entries": [{"id": "e1", "title": "无咏唱魔术", "category": "力量体系", "content": "幼年习得"}],
+            "outlines": [{"id": "o1", "volume": "第一卷", "title": "启程", "status": "writing", "foreshadow": "魔眼", "resolved": False}],
+        }
+        code, j = call(self.url("/api/lore"), {"lore": lore})
+        self.assertTrue(j["ok"], j)
+
+        code, j = call(self.url("/api/lore"))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(len(j["lore"]["characters"]), 1)
+
+        code, j_exp = call(self.url("/api/lore/export"), {"format": "json"})
+        self.assertTrue(j_exp["ok"] and os.path.isfile(j_exp["path"]), j_exp)
+        code, md_exp = call(self.url("/api/lore/export"), {"format": "md"})
+        self.assertTrue(md_exp["ok"] and os.path.isfile(md_exp["path"]), md_exp)
+
+        # 合并导入第二位角色
+        inc = {"lore": {"characters": [{"id": "c2", "name": "洛琪希", "role": "导师"}]}}
+        code, j_imp = call(self.url("/api/lore/import"), {"data": inc, "mode": "merge"})
+        self.assertTrue(j_imp["ok"], j_imp)
+        self.assertEqual(len(j_imp["lore"]["characters"]), 2)
 
 
 if __name__ == "__main__":
