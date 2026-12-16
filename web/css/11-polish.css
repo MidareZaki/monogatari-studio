@@ -488,3 +488,6 @@ body.no-anim .pub-ball::after { opacity: 0; }
 .pub-link-tip.ok { color: var(--ok); }
 .pub-modal-foot { flex-wrap: wrap; gap: 8px; }
 .pub-modal-foot #pubSiteDelete { margin-right: auto; }
+
+/* 给连载页右下角发布球留出空间，避免遮挡仪表柱状图 */
+#view-serial .gauge { padding-bottom: 104px; }

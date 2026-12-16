@@ -32,6 +32,7 @@ async function main() {
   await mkdir(OUT, { recursive: true });
   const server = await startTestServer({
     prefix: "ws-flow-",
+    settings: { onboarded: true, workshopName: "物语工坊", penName: "", uiZoom: 120 },
     mainText: "第一章 起\r\n沈知微 站在门口。\r\n第二章 承\r\n正文二\r\n",
     setup: async (ctx) => {
       const book = path.join(ctx.tmp, "书库测试书.txt");
@@ -45,12 +46,25 @@ async function main() {
   console.log("服务就绪：" + server.base);
   const browser = await chromium.launch({ channel: "msedge", headless: !process.env.HEADED });
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 } });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => jsErrors.push(String(e)));
     await page.goto(server.base + "/index.html", { waitUntil: "load" });
     await page.waitForFunction(() => { const v = document.querySelector("#bootVeil"); return !v || v.hidden; }, null, { timeout: 8000 });
     await page.waitForTimeout(700);
+
+    const zoomState = await page.evaluate(() => {
+      const inp = document.querySelector("#setUiZoom");
+      const lab = document.querySelector("#setUiZoomVal");
+      return {
+        value: inp ? inp.value : "",
+        label: lab ? lab.textContent : "",
+        zoom: parseFloat(document.body.style.zoom) || 1
+      };
+    });
+    ok("旧版 120% 界面缩放迁移为新版 100% 基准",
+      zoomState.value === "100" && zoomState.label === "100%" && Math.abs(zoomState.zoom - 1.2) < 0.001,
+      JSON.stringify(zoomState));
 
     console.log("1. 日常写作 / 自动保存 / 文件菜单");
     await shot(page, "01-daily-initial");
@@ -264,6 +278,13 @@ async function main() {
     await page.locator("#btnSerialGauge").click();
     await page.waitForTimeout(450);
     ok("连载仪表盘可展开", await page.locator("#serialEditor .gauge").isVisible());
+    const ballOverlap = await page.evaluate(() => {
+      const b = document.getElementById("serialPubBall").getBoundingClientRect();
+      const s = document.getElementById("sparkBars").getBoundingClientRect();
+      const hit = !(b.right <= s.left || b.left >= s.right || b.bottom <= s.top || b.top >= s.bottom);
+      return { hit, ball: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)], spark: [Math.round(s.left), Math.round(s.top), Math.round(s.right), Math.round(s.bottom)] };
+    });
+    ok("发布球不遮挡仪表柱状图", !ballOverlap.hit, JSON.stringify(ballOverlap));
     const cname = ((await page.locator("#serialList .cname").first().textContent()) || "").trim();
     ok("连载章节列表不重复显示序号", cname === "第一章", cname);
     await page.locator("#serialEditorBody .cm-content").click();

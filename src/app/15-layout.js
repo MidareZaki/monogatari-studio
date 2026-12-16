@@ -18,14 +18,16 @@
     });
   }
 
-  /* 界面缩放 */
+  /* 界面缩放：100% 基准已按旧版 120% 的舒适字号放大（UI_ZOOM_BASE） */
+  function applyUiZoomValue(v) {
+    v = Math.max(80, Math.min(140, Number(v) || 100));
+    var z = (v / 100) * UI_ZOOM_BASE;
+    document.body.style.zoom = String(z);
+    document.documentElement.style.setProperty("--ui-zoom", String(z));
+    requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
+  }
   bindRange("#setUiZoom", "#setUiZoomVal", function (v) { return v + "%"; },
-    function (v) {
-      var z = v / 100;
-      document.body.style.zoom = String(z);
-      document.documentElement.style.setProperty("--ui-zoom", String(z));
-      requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
-    }, "ws.uiZoom", 100);
+    applyUiZoomValue, "ws.uiZoom", 100);
 
   /* 翻页动画时长 */
   bindRange("#setPageAnim", "#setPageAnimVal", function (v) { return v + "ms"; },

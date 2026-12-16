@@ -2969,6 +2969,9 @@ def work_area():
         return 1280, 800
 
 
+WINDOW_STATE_VERSION = 2
+
+
 def window_state_file():
     return os.path.join(app_dir(), "data", "window.json")
 
@@ -2988,6 +2991,7 @@ def save_window_state(w):
         p = window_state_file()
         os.makedirs(os.path.dirname(p), exist_ok=True)
         data = {
+            "v": WINDOW_STATE_VERSION,
             "x": int(w.x), "y": int(w.y),
             "width": int(w.width), "height": int(w.height),
         }
@@ -3403,14 +3407,25 @@ def main():
     framed = "--framed" in sys.argv          # 调试时用系统边框，便于移动窗口
     sw, sh = work_area()
     st = load_window_state()
-    width = int(st.get("width") or min(1560, int(sw * 0.72)))
-    height = int(st.get("height") or min(1040, int(sh * 0.80)))
+    # 旧版 window.json（无 v 字段）的默认窗口偏小，首次升级时忽略旧几何，
+    # 按新的较大默认尺寸居中打开；之后用户自己的窗口大小仍照常记住。
+    try:
+        if int(st.get("v") or 0) < WINDOW_STATE_VERSION:
+            st = {}
+    except Exception:
+        st = {}
+    default_w = min(1680, max(960, int(sw * 0.94)))
+    default_h = min(1060, max(640, int(sh * 0.94)))
+    width = int(st.get("width") or default_w)
+    height = int(st.get("height") or default_h)
+    width = max(1, min(width, sw))
+    height = max(1, min(height, sh))
     x = int(st.get("x", max(0, (sw - width) // 2)))
     y = int(st.get("y", max(0, (sh - height) // 2)))
-    # 上次的位置可能来自别的显示器：落到屏幕外就回到居中
-    if x < -width + 240 or x > sw - 240:
+    # 上次的位置可能来自别的显示器或旧尺寸：越界就回到居中
+    if x < 0 or x + width > sw:
         x = max(0, (sw - width) // 2)
-    if y < 0 or y > sh - 160:
+    if y < 0 or y + height > sh:
         y = max(0, (sh - height) // 2)
 
     window = webview.create_window(
@@ -3420,7 +3435,7 @@ def main():
         height=height,
         x=x,
         y=y,
-        min_size=(980, 640),
+        min_size=(1120, 680),
         frameless=not framed,
         easy_drag=False,                      # 自己实现标题栏拖动，避免干扰正文选择
         background_color="#12161c",

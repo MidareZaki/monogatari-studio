@@ -84,6 +84,7 @@
   };
   var readFont = "default";
   var readFontSize = 20;
+  var UI_ZOOM_BASE = 1.2;         /* 界面缩放基准：100% = 旧版 120% 的观感 */
   var readLineWidthChars = 43;
   var notebookLines = true;
   var readBottomAt = 0;
@@ -5423,6 +5424,7 @@
       lastBook: (currentBook && currentBook.path) || "",
       lastProject: (serialProject && serialProject.dir) || "",
       uiZoom: Number(($("#setUiZoom") || {}).value) || 100,
+      uiScaleVersion: 2,
       pageAnim: Number(($("#setPageAnim") || {}).value) || 480,
       lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
       readFont: readFont,
@@ -5493,11 +5495,24 @@
 
     /* 滑块类设置：退出后按上次的值恢复 */
     if (s.uiZoom) {
-      document.body.style.zoom = String(s.uiZoom / 100);
-      document.documentElement.style.setProperty("--ui-zoom", String(s.uiZoom / 100));
+      var zv = Number(s.uiZoom) || 100;
+      /* 旧版 uiZoom 语义迁移：旧版 120% 的观感变成新版 100%。
+         旧值大于 100 时按基准折算一次，避免老用户升级后瞬间放大到 144%。 */
+      if (s.uiScaleVersion !== 2 && zv > 100) {
+        zv = Math.round((zv / UI_ZOOM_BASE) / 5) * 5;
+      }
+      zv = Math.max(80, Math.min(140, zv));
+      if (typeof applyUiZoomValue === "function") {
+        applyUiZoomValue(zv);
+      } else {
+        var uz = (zv / 100) * UI_ZOOM_BASE;
+        document.body.style.zoom = String(uz);
+        document.documentElement.style.setProperty("--ui-zoom", String(uz));
+      }
+      try { lsSet("ws.uiZoom", zv); } catch (e) { wsLog("app", e); }
       if ($("#setUiZoom")) {
-        $("#setUiZoom").value = s.uiZoom;
-        $("#setUiZoomVal").textContent = s.uiZoom + "%";
+        $("#setUiZoom").value = zv;
+        $("#setUiZoomVal").textContent = zv + "%";
       }
     }
     if (s.pageAnim) {
@@ -6288,14 +6303,16 @@
     });
   }
 
-  /* 界面缩放 */
+  /* 界面缩放：100% 基准已按旧版 120% 的舒适字号放大（UI_ZOOM_BASE） */
+  function applyUiZoomValue(v) {
+    v = Math.max(80, Math.min(140, Number(v) || 100));
+    var z = (v / 100) * UI_ZOOM_BASE;
+    document.body.style.zoom = String(z);
+    document.documentElement.style.setProperty("--ui-zoom", String(z));
+    requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
+  }
   bindRange("#setUiZoom", "#setUiZoomVal", function (v) { return v + "%"; },
-    function (v) {
-      var z = v / 100;
-      document.body.style.zoom = String(z);
-      document.documentElement.style.setProperty("--ui-zoom", String(z));
-      requestAnimationFrame(function () { if (typeof paginate === "function") paginate(); });
-    }, "ws.uiZoom", 100);
+    applyUiZoomValue, "ws.uiZoom", 100);
 
   /* 翻页动画时长 */
   bindRange("#setPageAnim", "#setPageAnimVal", function (v) { return v + "ms"; },

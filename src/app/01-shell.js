@@ -59,6 +59,7 @@
   };
   var readFont = "default";
   var readFontSize = 20;
+  var UI_ZOOM_BASE = 1.2;         /* 界面缩放基准：100% = 旧版 120% 的观感 */
   var readLineWidthChars = 43;
   var notebookLines = true;
   var readBottomAt = 0;

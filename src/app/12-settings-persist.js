@@ -161,6 +161,7 @@
       lastBook: (currentBook && currentBook.path) || "",
       lastProject: (serialProject && serialProject.dir) || "",
       uiZoom: Number(($("#setUiZoom") || {}).value) || 100,
+      uiScaleVersion: 2,
       pageAnim: Number(($("#setPageAnim") || {}).value) || 480,
       lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
       readFont: readFont,
@@ -231,11 +232,24 @@
 
     /* 滑块类设置：退出后按上次的值恢复 */
     if (s.uiZoom) {
-      document.body.style.zoom = String(s.uiZoom / 100);
-      document.documentElement.style.setProperty("--ui-zoom", String(s.uiZoom / 100));
+      var zv = Number(s.uiZoom) || 100;
+      /* 旧版 uiZoom 语义迁移：旧版 120% 的观感变成新版 100%。
+         旧值大于 100 时按基准折算一次，避免老用户升级后瞬间放大到 144%。 */
+      if (s.uiScaleVersion !== 2 && zv > 100) {
+        zv = Math.round((zv / UI_ZOOM_BASE) / 5) * 5;
+      }
+      zv = Math.max(80, Math.min(140, zv));
+      if (typeof applyUiZoomValue === "function") {
+        applyUiZoomValue(zv);
+      } else {
+        var uz = (zv / 100) * UI_ZOOM_BASE;
+        document.body.style.zoom = String(uz);
+        document.documentElement.style.setProperty("--ui-zoom", String(uz));
+      }
+      try { lsSet("ws.uiZoom", zv); } catch (e) { wsLog("app", e); }
       if ($("#setUiZoom")) {
-        $("#setUiZoom").value = s.uiZoom;
-        $("#setUiZoomVal").textContent = s.uiZoom + "%";
+        $("#setUiZoom").value = zv;
+        $("#setUiZoomVal").textContent = zv + "%";
       }
     }
     if (s.pageAnim) {
