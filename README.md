@@ -71,7 +71,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 ```bash
 npm run check          # 拼接分片 + 语法检查 + ESLint + ruff
 npm run test:fast      # check + 后端 33 组
-npm test               # 后端 36 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 + 星图手势 40 + 功能联动 12 + 用户流程 50 = 400 项
+npm test               # 后端 36 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50 = 402 项
 npm run test:onboard   # 只跑首次命名与指引
 npm run test:save      # 只跑保存流程 / 默认保存文件夹
 npm run test:epub      # 只跑书库 EPUB 阅读

@@ -95,7 +95,37 @@ async function main() {
     await page.waitForSelector("#loreGraphWrap", { state: "visible", timeout: 5000 });
     await page.waitForTimeout(500);
 
+    const gridBefore = await page.evaluate(() => {
+      const c = document.querySelector("#loreGraphCanvas");
+      const w = document.querySelector("#loreGraphWrap");
+      const cs = getComputedStyle(c), ws = getComputedStyle(w);
+      return {
+        canvasImg: cs.backgroundImage,
+        canvasSize: parseFloat(cs.backgroundSize) || 0,
+        wrapImg: ws.backgroundImage
+      };
+    });
+    ok("星图底图网格挂在可缩放画布上",
+      gridBefore.canvasImg !== "none" && gridBefore.canvasImg.includes("gradient") && gridBefore.wrapImg === "none",
+      JSON.stringify(gridBefore));
+
     const box = await page.locator("#loreGraphCanvas").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(250);
+    const gridAfter = await page.evaluate(() => {
+      const c = document.querySelector("#loreGraphCanvas");
+      const cs = getComputedStyle(c);
+      return {
+        size: parseFloat(cs.backgroundSize) || 0,
+        zoom: (parseFloat((document.querySelector("#lgZoomVal") || {}).textContent) || 100) / 100
+      };
+    });
+    ok("星图缩放时底图网格与节点一起缩放",
+      gridAfter.zoom > 1 && gridAfter.size > gridBefore.canvasSize * 1.05,
+      JSON.stringify({ before: gridBefore.canvasSize, after: gridAfter }));
+    await page.locator("#btnLgCenter").click();
+    await page.waitForTimeout(300);
     const p1 = { x: box.x + box.width * 0.20, y: box.y + box.height * 0.32 };
     const blankPoint = async (fx, fy) => {
       const b = await page.locator("#loreGraphCanvas").boundingBox();

@@ -173,8 +173,6 @@ body.dark .lore-shell {
   display: flex;
   flex-direction: column;
   background-color: var(--lore-graph-bg);
-  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
-  background-size: 24px 24px;
   overflow: hidden;
 }
 .lore-graph-wrap[hidden] { display: none; }
@@ -186,6 +184,10 @@ body.dark .lore-shell {
   overflow: hidden;
   cursor: grab;
   user-select: none;
+  /* 网格底图挂在画布上：JS 缩放/平移时会同步更新 backgroundSize / backgroundPosition */
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-repeat: repeat;
 }
 .lg-canvas.panning { cursor: grabbing; }
 
