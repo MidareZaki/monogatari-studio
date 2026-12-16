@@ -380,7 +380,8 @@
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
-    bgImage: "", bgDim: 40, bgBlur: 0
+    bgImage: "", bgDim: 40, bgBlur: 0,
+    defaultSaveDir: "", noDefaultDirTip: false
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -525,6 +526,16 @@
       }
       case "bgDim": setRangeValue("#setBgDim", SETTING_DEFAULTS.bgDim); break;
       case "bgBlur": setRangeValue("#setBgBlur", SETTING_DEFAULTS.bgBlur); break;
+      case "defaultSaveDir": {
+        defaultSaveDir = "";
+        if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+        break;
+      }
+      case "noDefaultDirTip": {
+        noDefaultDirTip = false;
+        if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+        break;
+      }
     }
     scheduleSaveSettings();
   }
@@ -671,6 +682,37 @@
       if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
       applyBackground(true);
       scheduleSaveSettings();
+    });
+
+    function applyDefaultDirPick(dir) {
+      defaultSaveDir = String(dir || "").trim();
+      if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+      scheduleSaveSettings();
+      flashStatus(defaultSaveDir ? ("默认保存文件夹：" + defaultSaveDir) : "已清除默认保存文件夹", "ok");
+    }
+    function pickDefaultDirByInput() {
+      askText("默认保存文件夹（完整路径）", defaultSaveDir || "", true).then(function (v) {
+        if (v === null) return;
+        applyDefaultDirPick(v);
+      });
+    }
+    var pickDefDir = $("#btnPickDefaultDir");
+    if (pickDefDir) pickDefDir.addEventListener("click", function () {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder) {
+        window.pywebview.api.pick_folder().then(function (d) {
+          if (d) applyDefaultDirPick(d);
+        }).catch(function () { pickDefaultDirByInput(); });
+      } else {
+        pickDefaultDirByInput();
+      }
+    });
+    var clearDefDir = $("#btnClearDefaultDir");
+    if (clearDefDir) clearDefDir.addEventListener("click", function () { applyDefaultDirPick(""); });
+    var tipCb = $("#setNoDefaultDirTip");
+    if (tipCb) tipCb.addEventListener("change", function () {
+      noDefaultDirTip = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(noDefaultDirTip ? "已关闭默认文件夹询问" : "会继续询问默认文件夹", "ok");
     });
 
     var sc = $("#btnSelfcheck");

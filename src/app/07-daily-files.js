@@ -53,10 +53,19 @@
 
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
 
-    /* 新建的空白标签还没有对应文件：直接提示另存为，别把内容写进别的稿子 */
+    /* 新建的空白标签还没有对应文件：别把内容写进别的稿子 */
     if (window.WSAPI && window.WSAPI.available && !currentDoc) {
       setSaveState("未保存");
-      if (!auto) flashStatus("这个标签还没有文件，请用「文件 → 另存为」", "warn");
+      if (defaultSaveDir) {
+        /* 已设置默认保存文件夹：直接保存到默认目录（重名自动加序号，不覆盖已有文件） */
+        saveToDefaultDir(text);
+        return;
+      }
+      if (!auto) {
+        flashStatus("这个文件还没保存到本地，请先另存为…", "warn");
+        if (window.osd) window.osd("请选择保存位置");
+        openFileDialog("saveas");
+      }
       return;
     }
 
@@ -129,6 +138,129 @@
     return cur ? cur.textContent.replace("×", "").trim() : "";
   }
 
+  /* ---------- 默认保存文件夹：提示弹窗 + 保存到默认目录 ---------- */
+  var ddCloseTimer = 0;
+
+  function showDefaultDirPrompt(dir) {
+    var m = $("#defaultDirModal");
+    if (!m || !dir) return;
+    m.dataset.dir = dir;
+    var pth = $("#ddPath");
+    if (pth) pth.textContent = dir;
+    var cb = $("#ddNever");
+    if (cb) cb.checked = false;
+    clearTimeout(ddCloseTimer);
+    m.classList.remove("out");
+    m.hidden = false;
+  }
+
+  function hideDefaultDirPrompt(instant) {
+    var m = $("#defaultDirModal");
+    if (!m || m.hidden) return;
+    if (instant || (window.ANIM && ANIM.reduced && ANIM.reduced())) {
+      m.hidden = true;
+      m.classList.remove("out");
+      return;
+    }
+    m.classList.add("out");
+    clearTimeout(ddCloseTimer);
+    ddCloseTimer = setTimeout(function () {
+      if (m.classList.contains("out")) { m.hidden = true; m.classList.remove("out"); }
+    }, 180);
+  }
+
+  function dismissDefaultDir() {
+    var cb = $("#ddNever");
+    if (cb && cb.checked) {
+      noDefaultDirTip = true;
+      if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+      if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+    }
+    hideDefaultDirPrompt();
+  }
+
+  function acceptDefaultDir() {
+    var m = $("#defaultDirModal");
+    var dir = m && m.dataset.dir ? m.dataset.dir : "";
+    var cb = $("#ddNever");
+    if (dir) defaultSaveDir = dir;
+    if (cb && cb.checked) noDefaultDirTip = true;
+    if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+    hideDefaultDirPrompt();
+    if (typeof saveSettings === "function") saveSettings();
+    else if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+    flashStatus(dir ? ("已把「" + dir + "」设为默认保存文件夹") : "已关闭", "ok");
+  }
+
+  if ($("#ddOk")) $("#ddOk").addEventListener("click", acceptDefaultDir);
+  if ($("#ddLater")) $("#ddLater").addEventListener("click", dismissDefaultDir);
+  if ($("#defaultDirModal")) $("#defaultDirModal").addEventListener("click", function (e) {
+    if (e.target === this) dismissDefaultDir();
+  });
+
+  function parentDirOf(path) {
+    var s = String(path || "").replace(/[\\/]+$/, "");
+    var i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+    return i > 0 ? s.slice(0, i) : "";
+  }
+
+  function maybePromptDefaultDir(savedPath) {
+    if (defaultSaveDir || noDefaultDirTip) return;
+    var dir = parentDirOf(savedPath);
+    if (dir) showDefaultDirPrompt(dir);
+  }
+
+  function uniqueSavePath(dir, name) {
+    var clean = String(name || "未命名.txt").replace(/[\\/:*?"<>|]+/g, "_").trim() || "未命名.txt";
+    if (!/\.[a-z0-9]+$/i.test(clean)) clean += ".txt";
+    var dot = clean.lastIndexOf(".");
+    var base = dot > 0 ? clean.slice(0, dot) : clean;
+    var ext = dot > 0 ? clean.slice(dot) : "";
+    var sep = /[\\/]$/.test(dir) ? "" : "/";
+    function tryN(n) {
+      var fname = n === 1 ? clean : base + " (" + n + ")" + ext;
+      var path = dir + sep + fname;
+      return fetch("/api/doc?path=" + encodeURIComponent(path)).then(function (r) {
+        if (r.status === 404) return path;
+        if (r.status === 200) {
+          if (n >= 100) throw new Error("同名文件太多，请清理默认文件夹");
+          return tryN(n + 1);
+        }
+        return path;
+      }).catch(function (err) {
+        if (err && /同名文件太多/.test(err.message || "")) throw err;
+        return path;
+      });
+    }
+    return tryN(1);
+  }
+
+  function saveToDefaultDir(text) {
+    if (!defaultSaveDir) return;
+    if (!window.WSAPI || !window.WSAPI.available) { setSaveState("未保存"); return; }
+    flashStatus("正在保存到默认文件夹…", "warn");
+    uniqueSavePath(defaultSaveDir, (currentTabName() || "未命名.txt")).then(function (path) {
+      return window.WSAPI.saveas(path, text);
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
+      currentDoc = r.path;
+      var curTab = $("#view-daily .tab.on");
+      if (curTab) { curTab.__path = r.path; curTab.__doc = text; }
+      renameCurrentTab(r.name);
+      saveDailyDrafts();
+      dirty = false;
+      clearAutosave();
+      setSaveState("已保存 " + r.time);
+      if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
+      if ($("#stRight")) $("#stRight").textContent = r.time;
+      loadStats();
+      flashStatus("已保存到默认文件夹：" + r.path, "ok");
+    }).catch(function (e) {
+      setSaveState("保存失败");
+      flashStatus("保存失败：" + e.message, "err");
+    });
+  }
+
   function doSaveAs(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
       flashStatus("未连接本地服务，无法另存", "err");
@@ -151,6 +283,7 @@
       $("#stRight").textContent = r.time;
       loadStats();
       flashStatus("已另存为 " + r.path, "ok");
+      maybePromptDefaultDir(r.path);
     }).catch(function (e) {
       flashStatus("另存失败：" + e.message, "err");
     });
@@ -162,7 +295,7 @@
         window.pywebview.api.pick_save) {
       var suggested = currentTabName() || "未命名.txt";
       if (!/\.(txt|md)$/i.test(suggested)) suggested += ".txt";
-      window.pywebview.api.pick_save(suggested).then(function (p) {
+      window.pywebview.api.pick_save(suggested, defaultSaveDir || "").then(function (p) {
         if (p) doSaveAs(p);
       }).catch(function () {
         openFileDialogFallback(mode);
@@ -178,9 +311,12 @@
     $("#fdNote").textContent = mode === "saveas"
       ? "填完整路径（含盘符）。保存后会写入磁盘，并成为当前正在编辑的文件。"
       : "原型：模拟系统文件对话框，确认后只改界面。";
-    $("#fdName").value = mode === "saveas"
-      ? (currentDoc || (currentTabName() || "未命名.txt"))
-      : "未命名.txt";
+    var defName = currentDoc || (currentTabName() || "未命名.txt");
+    if (mode === "saveas" && !currentDoc && defaultSaveDir) {
+      var sep = /[\\/]$/.test(defaultSaveDir) ? "" : "/";
+      defName = defaultSaveDir + sep + defName;
+    }
+    $("#fdName").value = mode === "saveas" ? defName : "未命名.txt";
     fd.hidden = false;
   }
 

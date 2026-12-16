@@ -19,6 +19,8 @@
         var cfCancel = $("#cfCancel"); if (cfCancel) cfCancel.click(); else top.hidden = true;
       } else if (top.id === "textPrompt") {
         var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
+      } else if (top.id === "defaultDirModal") {
+        if (typeof dismissDefaultDir === "function") dismissDefaultDir(); else top.hidden = true;
       } else if (top.id === "readerDrawer") {
         if (typeof closeDrawer === "function") closeDrawer(); else top.hidden = true;
       } else if (top.classList.contains("sidedrawer")) {

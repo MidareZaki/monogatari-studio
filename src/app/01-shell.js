@@ -41,6 +41,8 @@
   var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
+  var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
+  var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";

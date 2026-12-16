@@ -130,6 +130,25 @@ def default_author():
         pass
     return APP_NAME
 
+def _settings_path():
+    return os.path.join(app_dir(), "data", "settings.json")
+
+
+def _read_default_save_dir():
+    """读取 settings.json 里的默认保存文件夹；未设置/读取失败返回空串。"""
+    try:
+        with open(_settings_path(), "r", encoding="utf-8") as f:
+            st = json.load(f)
+        if isinstance(st, dict):
+            return str(st.get("defaultSaveDir") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
+# 默认保存文件夹（启动时从 settings.json 读取；/api/settings 保存时同步刷新）
+DEFAULT_SAVE_DIR = _read_default_save_dir()
+
 # 音乐目录（MCI 只支持 mp3 / wav / wma / mid；flac / ogg 走前端 <audio> 播放）
 MUSIC_EXTS = (".mp3", ".wav", ".wma", ".mid", ".midi", ".flac", ".ogg")
 
@@ -501,6 +520,13 @@ def path_allowed(path):
         return False
     if p in EXTRA_ALLOWED:          # 「另存为」本次运行内放行的具体文件
         return True
+    if DEFAULT_SAVE_DIR:
+        try:
+            dr = os.path.normcase(os.path.abspath(DEFAULT_SAVE_DIR))
+            if p == dr or p.startswith(dr + os.sep):
+                return True
+        except Exception:
+            pass
     for root in ALLOW_ROOTS:
         try:
             r = os.path.normcase(os.path.abspath(root))
@@ -731,6 +757,13 @@ class AppHandler(QuietHandler):
             add("webview", "WebView2 存储", "ok", wv)
         else:
             add("webview", "WebView2 存储", "skip", "首次保存设置后自动创建")
+
+        if DEFAULT_SAVE_DIR:
+            ok, err = writable(DEFAULT_SAVE_DIR)
+            add("default_save", "默认保存文件夹", "ok" if ok else "bad",
+                DEFAULT_SAVE_DIR if ok else (DEFAULT_SAVE_DIR + "：" + err))
+        else:
+            add("default_save", "默认保存文件夹", "skip", "未设置（可在 设置 → 数据与备份 中设置）")
 
         self._json({"ok": True, "items": items})
 
@@ -2123,6 +2156,8 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
+        global DEFAULT_SAVE_DIR
+        DEFAULT_SAVE_DIR = str(settings.get("defaultSaveDir") or "").strip()
         self._json({"ok": True})
 
     # ---------- 音乐 ----------
@@ -2763,17 +2798,40 @@ class Api:
             return [res]
         return list(res)
 
-    def pick_save(self, default_name):
-        """原生「另存为」对话框；取消返回空串。"""
+    def pick_save(self, default_name, default_dir=None):
+        """原生「另存为」对话框；取消返回空串。可传入默认保存文件夹作为起始目录。"""
         w = self._win()
         if not w:
             return ""
+        start_dir = os.path.dirname(MAIN_DOC)
+        if default_dir and os.path.isdir(str(default_dir)):
+            start_dir = str(default_dir)
         try:
             res = w.create_file_dialog(
                 webview.SAVE_DIALOG,
-                directory=os.path.dirname(MAIN_DOC),
+                directory=start_dir,
                 save_filename=default_name or "未命名.txt",
                 file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+            )
+        except Exception:
+            return ""
+        if not res:
+            return ""
+        return res if isinstance(res, str) else res[0]
+
+    def pick_folder(self):
+        """原生「选择文件夹」对话框（设置默认保存文件夹用）；取消返回空串。"""
+        w = self._win()
+        if not w:
+            return ""
+        start_dir = os.path.dirname(MAIN_DOC)
+        if DEFAULT_SAVE_DIR and os.path.isdir(DEFAULT_SAVE_DIR):
+            start_dir = DEFAULT_SAVE_DIR
+        try:
+            res = w.create_file_dialog(
+                webview.FOLDER_DIALOG,
+                directory=start_dir,
+                allow_multiple=False,
             )
         except Exception:
             return ""

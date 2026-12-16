@@ -714,6 +714,31 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(w["name"], "我的第一部作品")
 
 
+    def test_27_default_save_dir(self):
+        """默认保存文件夹：设置后立即放行工作区外路径的 /api/save；清空后恢复拒绝；自检包含该项。"""
+        d = os.path.join(self.tmp, "default-save")
+        os.makedirs(d, exist_ok=True)
+        target = os.path.join(d, "新稿.txt")
+        code, j = call(self.url("/api/save"), {"path": target, "text": "旧"})
+        self.assertEqual(code, 403, j)
+        code, j = call(self.url("/api/settings"), {"settings": {"defaultSaveDir": d}})
+        self.assertTrue(j.get("ok"), j)
+        code, j = call(self.url("/api/save"), {"path": target, "text": "内容甲"})
+        self.assertTrue(j.get("ok"), j)
+        self.assertTrue(os.path.isfile(target))
+        with open(target, encoding="utf-8") as f:
+            self.assertIn("内容甲", f.read())
+        code, sc = call(self.url("/api/selfcheck"))
+        keys = [it["key"] for it in sc.get("items", [])]
+        self.assertIn("default_save", keys)
+        # 换成另一个目录后旧目录应重新被拒绝
+        d2 = os.path.join(self.tmp, "default-save-2")
+        os.makedirs(d2, exist_ok=True)
+        call(self.url("/api/settings"), {"settings": {"defaultSaveDir": d2}})
+        code, j = call(self.url("/api/save"), {"path": target, "text": "内容乙"})
+        self.assertEqual(code, 403, j)
+
+
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
 

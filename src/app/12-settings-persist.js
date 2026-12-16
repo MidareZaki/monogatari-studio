@@ -25,6 +25,14 @@
     if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
   }
 
+  /* ---------- 默认保存文件夹（设置页显示 / 提示弹窗读取） ---------- */
+  function paintDefaultSaveDir() {
+    var el = $("#setDefaultDirText");
+    if (el) el.textContent = defaultSaveDir ? defaultSaveDir : "未设置（另存为后会询问）";
+    var cb = $("#setNoDefaultDirTip");
+    if (cb) cb.checked = !!noDefaultDirTip;
+  }
+
   /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
   function normWorkshopName(v) {
     var t = String(v || "").trim().slice(0, 12);
@@ -164,6 +172,8 @@
       bgImage: bgImage,
       bgDim: bgDim,
       bgBlur: bgBlur,
+      defaultSaveDir: defaultSaveDir,
+      noDefaultDirTip: noDefaultDirTip,
       savedAt: new Date().toISOString()
     };
   }
@@ -176,6 +186,9 @@
     bgDim = (typeof s.bgDim === "number" && isFinite(s.bgDim)) ? Math.max(0, Math.min(80, Math.round(s.bgDim))) : 40;
     bgBlur = (typeof s.bgBlur === "number" && isFinite(s.bgBlur)) ? Math.max(0, Math.min(24, Math.round(s.bgBlur))) : 0;
     applyBackground(true);
+    defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
+    noDefaultDirTip = !!s.noDefaultDirTip;
+    paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {

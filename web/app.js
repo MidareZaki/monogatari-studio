@@ -62,6 +62,8 @@
   var bgImage = "";                /* 自定义背景图（压缩后的 dataURL） */
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
+  var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
+  var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -689,6 +691,8 @@
         var cfCancel = $("#cfCancel"); if (cfCancel) cfCancel.click(); else top.hidden = true;
       } else if (top.id === "textPrompt") {
         var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
+      } else if (top.id === "defaultDirModal") {
+        if (typeof dismissDefaultDir === "function") dismissDefaultDir(); else top.hidden = true;
       } else if (top.id === "readerDrawer") {
         if (typeof closeDrawer === "function") closeDrawer(); else top.hidden = true;
       } else if (top.classList.contains("sidedrawer")) {
@@ -2242,7 +2246,8 @@
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480, autoSave: 30,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "",
-    bgImage: "", bgDim: 40, bgBlur: 0
+    bgImage: "", bgDim: 40, bgBlur: 0,
+    defaultSaveDir: "", noDefaultDirTip: false
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -2387,6 +2392,16 @@
       }
       case "bgDim": setRangeValue("#setBgDim", SETTING_DEFAULTS.bgDim); break;
       case "bgBlur": setRangeValue("#setBgBlur", SETTING_DEFAULTS.bgBlur); break;
+      case "defaultSaveDir": {
+        defaultSaveDir = "";
+        if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+        break;
+      }
+      case "noDefaultDirTip": {
+        noDefaultDirTip = false;
+        if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+        break;
+      }
     }
     scheduleSaveSettings();
   }
@@ -2535,6 +2550,37 @@
       scheduleSaveSettings();
     });
 
+    function applyDefaultDirPick(dir) {
+      defaultSaveDir = String(dir || "").trim();
+      if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+      scheduleSaveSettings();
+      flashStatus(defaultSaveDir ? ("默认保存文件夹：" + defaultSaveDir) : "已清除默认保存文件夹", "ok");
+    }
+    function pickDefaultDirByInput() {
+      askText("默认保存文件夹（完整路径）", defaultSaveDir || "", true).then(function (v) {
+        if (v === null) return;
+        applyDefaultDirPick(v);
+      });
+    }
+    var pickDefDir = $("#btnPickDefaultDir");
+    if (pickDefDir) pickDefDir.addEventListener("click", function () {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder) {
+        window.pywebview.api.pick_folder().then(function (d) {
+          if (d) applyDefaultDirPick(d);
+        }).catch(function () { pickDefaultDirByInput(); });
+      } else {
+        pickDefaultDirByInput();
+      }
+    });
+    var clearDefDir = $("#btnClearDefaultDir");
+    if (clearDefDir) clearDefDir.addEventListener("click", function () { applyDefaultDirPick(""); });
+    var tipCb = $("#setNoDefaultDirTip");
+    if (tipCb) tipCb.addEventListener("change", function () {
+      noDefaultDirTip = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(noDefaultDirTip ? "已关闭默认文件夹询问" : "会继续询问默认文件夹", "ok");
+    });
+
     var sc = $("#btnSelfcheck");
     if (sc) sc.addEventListener("click", runSelfcheck);
     var od = $("#btnOpenDataFolder");
@@ -2607,10 +2653,19 @@
 
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
 
-    /* 新建的空白标签还没有对应文件：直接提示另存为，别把内容写进别的稿子 */
+    /* 新建的空白标签还没有对应文件：别把内容写进别的稿子 */
     if (window.WSAPI && window.WSAPI.available && !currentDoc) {
       setSaveState("未保存");
-      if (!auto) flashStatus("这个标签还没有文件，请用「文件 → 另存为」", "warn");
+      if (defaultSaveDir) {
+        /* 已设置默认保存文件夹：直接保存到默认目录（重名自动加序号，不覆盖已有文件） */
+        saveToDefaultDir(text);
+        return;
+      }
+      if (!auto) {
+        flashStatus("这个文件还没保存到本地，请先另存为…", "warn");
+        if (window.osd) window.osd("请选择保存位置");
+        openFileDialog("saveas");
+      }
       return;
     }
 
@@ -2683,6 +2738,129 @@
     return cur ? cur.textContent.replace("×", "").trim() : "";
   }
 
+  /* ---------- 默认保存文件夹：提示弹窗 + 保存到默认目录 ---------- */
+  var ddCloseTimer = 0;
+
+  function showDefaultDirPrompt(dir) {
+    var m = $("#defaultDirModal");
+    if (!m || !dir) return;
+    m.dataset.dir = dir;
+    var pth = $("#ddPath");
+    if (pth) pth.textContent = dir;
+    var cb = $("#ddNever");
+    if (cb) cb.checked = false;
+    clearTimeout(ddCloseTimer);
+    m.classList.remove("out");
+    m.hidden = false;
+  }
+
+  function hideDefaultDirPrompt(instant) {
+    var m = $("#defaultDirModal");
+    if (!m || m.hidden) return;
+    if (instant || (window.ANIM && ANIM.reduced && ANIM.reduced())) {
+      m.hidden = true;
+      m.classList.remove("out");
+      return;
+    }
+    m.classList.add("out");
+    clearTimeout(ddCloseTimer);
+    ddCloseTimer = setTimeout(function () {
+      if (m.classList.contains("out")) { m.hidden = true; m.classList.remove("out"); }
+    }, 180);
+  }
+
+  function dismissDefaultDir() {
+    var cb = $("#ddNever");
+    if (cb && cb.checked) {
+      noDefaultDirTip = true;
+      if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+      if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+    }
+    hideDefaultDirPrompt();
+  }
+
+  function acceptDefaultDir() {
+    var m = $("#defaultDirModal");
+    var dir = m && m.dataset.dir ? m.dataset.dir : "";
+    var cb = $("#ddNever");
+    if (dir) defaultSaveDir = dir;
+    if (cb && cb.checked) noDefaultDirTip = true;
+    if (typeof paintDefaultSaveDir === "function") paintDefaultSaveDir();
+    hideDefaultDirPrompt();
+    if (typeof saveSettings === "function") saveSettings();
+    else if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+    flashStatus(dir ? ("已把「" + dir + "」设为默认保存文件夹") : "已关闭", "ok");
+  }
+
+  if ($("#ddOk")) $("#ddOk").addEventListener("click", acceptDefaultDir);
+  if ($("#ddLater")) $("#ddLater").addEventListener("click", dismissDefaultDir);
+  if ($("#defaultDirModal")) $("#defaultDirModal").addEventListener("click", function (e) {
+    if (e.target === this) dismissDefaultDir();
+  });
+
+  function parentDirOf(path) {
+    var s = String(path || "").replace(/[\\/]+$/, "");
+    var i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+    return i > 0 ? s.slice(0, i) : "";
+  }
+
+  function maybePromptDefaultDir(savedPath) {
+    if (defaultSaveDir || noDefaultDirTip) return;
+    var dir = parentDirOf(savedPath);
+    if (dir) showDefaultDirPrompt(dir);
+  }
+
+  function uniqueSavePath(dir, name) {
+    var clean = String(name || "未命名.txt").replace(/[\\/:*?"<>|]+/g, "_").trim() || "未命名.txt";
+    if (!/\.[a-z0-9]+$/i.test(clean)) clean += ".txt";
+    var dot = clean.lastIndexOf(".");
+    var base = dot > 0 ? clean.slice(0, dot) : clean;
+    var ext = dot > 0 ? clean.slice(dot) : "";
+    var sep = /[\\/]$/.test(dir) ? "" : "/";
+    function tryN(n) {
+      var fname = n === 1 ? clean : base + " (" + n + ")" + ext;
+      var path = dir + sep + fname;
+      return fetch("/api/doc?path=" + encodeURIComponent(path)).then(function (r) {
+        if (r.status === 404) return path;
+        if (r.status === 200) {
+          if (n >= 100) throw new Error("同名文件太多，请清理默认文件夹");
+          return tryN(n + 1);
+        }
+        return path;
+      }).catch(function (err) {
+        if (err && /同名文件太多/.test(err.message || "")) throw err;
+        return path;
+      });
+    }
+    return tryN(1);
+  }
+
+  function saveToDefaultDir(text) {
+    if (!defaultSaveDir) return;
+    if (!window.WSAPI || !window.WSAPI.available) { setSaveState("未保存"); return; }
+    flashStatus("正在保存到默认文件夹…", "warn");
+    uniqueSavePath(defaultSaveDir, (currentTabName() || "未命名.txt")).then(function (path) {
+      return window.WSAPI.saveas(path, text);
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
+      currentDoc = r.path;
+      var curTab = $("#view-daily .tab.on");
+      if (curTab) { curTab.__path = r.path; curTab.__doc = text; }
+      renameCurrentTab(r.name);
+      saveDailyDrafts();
+      dirty = false;
+      clearAutosave();
+      setSaveState("已保存 " + r.time);
+      if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
+      if ($("#stRight")) $("#stRight").textContent = r.time;
+      loadStats();
+      flashStatus("已保存到默认文件夹：" + r.path, "ok");
+    }).catch(function (e) {
+      setSaveState("保存失败");
+      flashStatus("保存失败：" + e.message, "err");
+    });
+  }
+
   function doSaveAs(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
       flashStatus("未连接本地服务，无法另存", "err");
@@ -2705,6 +2883,7 @@
       $("#stRight").textContent = r.time;
       loadStats();
       flashStatus("已另存为 " + r.path, "ok");
+      maybePromptDefaultDir(r.path);
     }).catch(function (e) {
       flashStatus("另存失败：" + e.message, "err");
     });
@@ -2716,7 +2895,7 @@
         window.pywebview.api.pick_save) {
       var suggested = currentTabName() || "未命名.txt";
       if (!/\.(txt|md)$/i.test(suggested)) suggested += ".txt";
-      window.pywebview.api.pick_save(suggested).then(function (p) {
+      window.pywebview.api.pick_save(suggested, defaultSaveDir || "").then(function (p) {
         if (p) doSaveAs(p);
       }).catch(function () {
         openFileDialogFallback(mode);
@@ -2732,9 +2911,12 @@
     $("#fdNote").textContent = mode === "saveas"
       ? "填完整路径（含盘符）。保存后会写入磁盘，并成为当前正在编辑的文件。"
       : "原型：模拟系统文件对话框，确认后只改界面。";
-    $("#fdName").value = mode === "saveas"
-      ? (currentDoc || (currentTabName() || "未命名.txt"))
-      : "未命名.txt";
+    var defName = currentDoc || (currentTabName() || "未命名.txt");
+    if (mode === "saveas" && !currentDoc && defaultSaveDir) {
+      var sep = /[\\/]$/.test(defaultSaveDir) ? "" : "/";
+      defName = defaultSaveDir + sep + defName;
+    }
+    $("#fdName").value = mode === "saveas" ? defName : "未命名.txt";
     fd.hidden = false;
   }
 
@@ -4464,6 +4646,14 @@
     if ($("#setBgBlurVal")) $("#setBgBlurVal").textContent = bgBlur + "px";
   }
 
+  /* ---------- 默认保存文件夹（设置页显示 / 提示弹窗读取） ---------- */
+  function paintDefaultSaveDir() {
+    var el = $("#setDefaultDirText");
+    if (el) el.textContent = defaultSaveDir ? defaultSaveDir : "未设置（另存为后会询问）";
+    var cb = $("#setNoDefaultDirTip");
+    if (cb) cb.checked = !!noDefaultDirTip;
+  }
+
   /* ---------- 工坊名称 / 笔名（首次启动命名 & 设置里可改） ---------- */
   function normWorkshopName(v) {
     var t = String(v || "").trim().slice(0, 12);
@@ -4603,6 +4793,8 @@
       bgImage: bgImage,
       bgDim: bgDim,
       bgBlur: bgBlur,
+      defaultSaveDir: defaultSaveDir,
+      noDefaultDirTip: noDefaultDirTip,
       savedAt: new Date().toISOString()
     };
   }
@@ -4615,6 +4807,9 @@
     bgDim = (typeof s.bgDim === "number" && isFinite(s.bgDim)) ? Math.max(0, Math.min(80, Math.round(s.bgDim))) : 40;
     bgBlur = (typeof s.bgBlur === "number" && isFinite(s.bgBlur)) ? Math.max(0, Math.min(24, Math.round(s.bgBlur))) : 0;
     applyBackground(true);
+    defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
+    noDefaultDirTip = !!s.noDefaultDirTip;
+    paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
     if (s.fontSize) {
