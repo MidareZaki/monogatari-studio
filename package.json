@@ -10,8 +10,9 @@
     "test:onboard": "node tests/onboarding.mjs",
     "test:save": "node tests/saveflow.mjs",
     "test:epub": "node tests/epub.mjs",
+    "test:loregraph": "node tests/loregraph.mjs",
     "test:fast": "npm run check && npm run test:backend",
-    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub",
+    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph",
     "build": "node scripts/build.mjs"
   },
   "dependencies": {

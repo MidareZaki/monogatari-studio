@@ -233,13 +233,14 @@ body.dark .lore-shell {
 .lg-canvas.has-focus .lg-edge:not(.hi),
 .lg-canvas.has-focus .lg-edge-label:not(.hi) { opacity: .18; }
 
-.lg-nodes { position: absolute; inset: 0; }
+.lg-nodes { position: absolute; inset: 0; pointer-events: none; }
 
 .lg-node {
   position: absolute;
   width: 0;
   height: 0;
   overflow: visible;
+  pointer-events: auto;
   cursor: grab;
   transition: opacity 220ms var(--lore-spring);
 }
@@ -752,3 +753,109 @@ body.notebook-lines .lf-focus-ta {
 .lw-label { font-size: 10.5px; color: var(--sub); letter-spacing: .08em; flex: none; }
 #loreWorkName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
 .lore-work-btn .ico { width: 13px; height: 13px; flex: none; opacity: .7; }
+
+/* ================= 星图鼠标手势：右键 / 拖线 / 双击 ================= */
+.lg-canvas.linking { cursor: crosshair; }
+.lg-canvas.linking .lg-node { cursor: crosshair; }
+.lg-link-hint {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+  z-index: 35; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--face-3);
+  color: var(--text); font-size: 12px; pointer-events: none;
+  box-shadow: var(--shadow); white-space: nowrap;
+  animation: fadeIn 180ms ease-out both;
+}
+.lg-link-hint[hidden] { display: none; }
+.lg-link-svg {
+  position: absolute; left: 0; top: 0; width: 900px; height: 600px;
+  overflow: visible; pointer-events: none; z-index: 2; color: var(--accent);
+  opacity: 0; transition: opacity 120ms ease-out;
+}
+.lg-link-svg.on { opacity: 1; }
+.lg-link-line { stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 7 5; fill: none; }
+.lg-link-dot { fill: var(--accent); opacity: .75; }
+.lg-link-dot.on-target { opacity: 1; }
+.lg-edge-hit {
+  stroke: transparent; stroke-width: 16; fill: none;
+  pointer-events: stroke; cursor: pointer;
+}
+.lg-connect-handle {
+  position: absolute; left: 9px; top: -27px;
+  width: 19px; height: 19px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 11px; line-height: 1; font-weight: 700;
+  color: #161412; background: var(--accent); border: 2px solid var(--bg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  cursor: crosshair; z-index: 3;
+  opacity: 0; transform: scale(.55); pointer-events: none;
+  transition: opacity 160ms ease-out, transform 220ms cubic-bezier(.16, 1, .3, 1);
+}
+.lg-node:hover .lg-connect-handle,
+.lg-node.on .lg-connect-handle,
+.lg-node.link-source .lg-connect-handle,
+.lg-node.link-target .lg-connect-handle {
+  opacity: 1; transform: scale(1); pointer-events: auto;
+}
+.lg-connect-handle:hover { transform: scale(1.12) !important; }
+.lg-node.link-source .lg-planet {
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--accent), 0 0 22px var(--accent-soft);
+}
+.lg-node.link-target .lg-planet {
+  transform: translate(-50%, -50%) scale(1.16);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--accent), 0 0 28px var(--accent-soft);
+}
+.lg-node.link-target .lg-name { color: var(--accent); }
+.lg-node.link-target { z-index: 22; }
+
+/* 关系编辑弹窗 */
+#lgRelModal { animation: fadeIn 180ms ease-out both; }
+#lgRelModal .modalbox { animation: lgRelIn 240ms cubic-bezier(.16, 1, .3, 1) both; }
+#lgRelModal.out { animation: fadeOut 180ms ease-out both; }
+#lgRelModal.out .modalbox { animation: lgRelOut 180ms ease-out both; }
+@keyframes lgRelIn {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lgRelOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+.lg-rel-dialog { width: min(460px, calc(100vw - 40px)); }
+.lg-rel-types {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  margin: 6px 0 14px;
+}
+.lg-rel-type {
+  height: 34px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--face-2); color: var(--sub); font-size: 12.5px;
+  cursor: pointer;
+  transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast), transform var(--t-fast);
+}
+.lg-rel-type:hover { color: var(--text); border-color: var(--line-strong); }
+.lg-rel-type:active { transform: scale(.985); }
+.lg-rel-type.on {
+  color: var(--text); border-color: var(--accent); background: var(--accent-soft);
+  font-weight: 600;
+}
+.lg-rel-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lg-rel-lab { width: 48px; flex: none; font-size: 12px; color: var(--sub); }
+.lg-rel-input {
+  flex: 1; height: 32px; padding: 0 10px;
+  font-size: 12.5px; color: var(--text);
+  background: var(--face-2); border: 1px solid var(--line);
+  border-radius: 8px; outline: none;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.lg-rel-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lg-rel-foot { margin-top: 14px; align-items: center; }
+.lg-rel-spacer { flex: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .lg-connect-handle, .lg-link-svg, .lg-planet { transition-duration: 1ms; }
+  #lgRelModal, #lgRelModal .modalbox, #lgRelModal.out, #lgRelModal.out .modalbox { animation-duration: 1ms; }
+}
+body.no-anim .lg-connect-handle,
+body.no-anim .lg-link-svg,
+body.no-anim .lg-link-hint,
+body.no-anim #lgRelModal,
+body.no-anim #lgRelModal .modalbox { animation: none !important; transition: none !important; }

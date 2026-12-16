@@ -433,6 +433,7 @@
                     <div class="lg-nodes" id="loreGraphNodes"></div>
                   </div>
                 </div>
+                <div class="lg-link-hint" id="lgLinkHint" hidden></div>
               </div>
               <div class="lore-list-col" id="loreList" hidden></div>
               <div class="lore-hud" id="loreCharHud">
@@ -1150,6 +1151,37 @@
 </div>
 
 <!-- ============ 图片全屏查看（点击 EPUB 插图打开） ============ -->
+<!-- ============ 星图关系编辑（拖线 / 点连线后弹出） ============ -->
+<div class="modal" id="lgRelModal" hidden>
+  <div class="modalbox lg-rel-dialog">
+    <h3 id="lgRelTitle">建立关系</h3>
+    <p class="modalnote" id="lgRelSub">—</p>
+    <div class="lg-rel-types" id="lgRelTypes">
+      <button type="button" class="lg-rel-type" data-rtype="bond">羁绊 / CP</button>
+      <button type="button" class="lg-rel-type" data-rtype="mentor">师徒 / 家族</button>
+      <button type="button" class="lg-rel-type" data-rtype="rival">敌对 / 发刀</button>
+      <button type="button" class="lg-rel-type" data-rtype="secret">暗线 / 执念</button>
+    </div>
+    <div class="lg-rel-row">
+      <span class="lg-rel-lab">方向</span>
+      <div class="seg" id="lgRelDir">
+        <button type="button" class="seg-btn" data-rdir="oneway">单向 →</button>
+        <button type="button" class="seg-btn" data-rdir="both">双向 ↔</button>
+      </div>
+    </div>
+    <div class="lg-rel-row">
+      <span class="lg-rel-lab">关系词</span>
+      <input id="lgRelLabel" class="lg-rel-input" maxlength="20" placeholder="如：单向暗恋、宿敌、义兄妹（可选）" spellcheck="false">
+    </div>
+    <div class="modalfoot lg-rel-foot">
+      <button type="button" class="btn ghost danger" id="lgRelDel" hidden>删除连线</button>
+      <span class="lg-rel-spacer"></span>
+      <button type="button" class="btn ghost" id="lgRelCancel">取消</button>
+      <button type="button" class="btn accent" id="lgRelOk">确定</button>
+    </div>
+  </div>
+</div>
+
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="图片全屏预览">
   <button class="img-lb-close" id="imgLbClose" title="关闭 (Esc)" aria-label="关闭">✕</button>
   <img class="img-lb-img" id="imgLbImg" alt="">

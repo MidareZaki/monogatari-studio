@@ -300,11 +300,12 @@
       if (hi) { connected[rel.from] = true; connected[rel.to] = true; }
       var markerAttr = ' marker-end="url(#lgArr-' + rtype + ')"' + (dir === "both" ? (' marker-start="url(#lgArr-' + rtype + ')"') : "");
 
-      edgeHtml.push('<line class="lg-edge t-' + rtype + (hi ? " hi" : "") + '" x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"' + markerAttr + "/>");
+      edgeHtml.push('<line class="lg-edge-hit" data-rel-id="' + esc(rel.id || "") + '" x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>');
+      edgeHtml.push('<line class="lg-edge t-' + rtype + (hi ? " hi" : "") + '" data-rel-id="' + esc(rel.id || "") + '" x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"' + markerAttr + "/>");
       if (rel.label) {
         var mx = (sx + ex) / 2;
         var my = (sy + ey) / 2 - 7;
-        edgeHtml.push('<text class="lg-edge-label' + (hi ? " hi" : "") + '" x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '">' + esc(rel.label) + "</text>");
+        edgeHtml.push('<text class="lg-edge-label' + (hi ? " hi" : "") + '" data-rel-id="' + esc(rel.id || "") + '" x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '">' + esc(rel.label) + "</text>");
       }
     });
     svg.innerHTML = edgeHtml.join("");
@@ -324,6 +325,7 @@
       return '<div class="lg-node' + (c.id === selectedId ? " on" : "") + (isFocus ? " focus" : "") + '" data-lid="' + esc(c.id) + '" style="left:' + nx + 'px;top:' + ny + 'px;--node-color:' + esc(c.color || COLORS[0]) + '">' +
         (c.role ? ('<span class="lg-role">' + esc(c.role) + "</span>") : "") +
         '<div class="lg-planet">' + avaHtml + "</div>" +
+        '<span class="lg-connect-handle" title="拖到另一个角色建立关系">＋</span>' +
         '<div class="lg-name">' + esc(c.name || "未命名") + "</div>" +
         (c.faction ? ('<div class="lg-sub">' + esc(c.faction) + "</div>") : "") +
         "</div>";
@@ -927,17 +929,364 @@
   if ($("#btnLgCenter")) $("#btnLgCenter").addEventListener("click", centerGraph);
   if ($("#btnLgLayout")) {
     $("#btnLgLayout").addEventListener("click", function () {
-      var n = data.characters.length;
-      data.characters.forEach(function (c, i) {
-        var ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
-        c.gx = Math.round(50 + Math.cos(ang) * (n <= 1 ? 0 : 28));
-        c.gy = Math.round(50 + Math.sin(ang) * (n <= 1 ? 0 : 28));
-      });
-      centerGraph();
-      renderGraph();
-      persistSoon();
+      layoutRingGraph();
     });
   }
+
+  /* ================================================================
+     星图鼠标手势：右键菜单 / 悬停连接点拖线 / Shift 拖线 / 双击新建
+     ================================================================ */
+  var linkDrag = null;        /* { fromId, targetId, sx, sy, moved } 按住拖线 */
+  var connectMode = null;     /* { fromId, targetId } 右键「从此角色开始连线」点选模式 */
+  var relDialog = null;       /* { mode, editId, fromId, toId, type, dir } */
+
+  function charById(id) {
+    var hit = null;
+    (data.characters || []).forEach(function (c) { if (c.id === id) hit = c; });
+    return hit;
+  }
+
+  function findRelation(id) {
+    var hit = null;
+    (data.relations || []).forEach(function (r) { if (r.id === id) hit = r; });
+    return hit;
+  }
+
+  function pointerInCanvas(e) {
+    var c = $("#loreGraphCanvas");
+    if (!c) return false;
+    var r = c.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+
+  function graphPointFromEvent(e) {
+    var c = $("#loreGraphCanvas");
+    var r = c ? c.getBoundingClientRect() : { left: 0, top: 0 };
+    var lx = (e.clientX - r.left - gPanX) / gZoom;
+    var ly = (e.clientY - r.top - gPanY) / gZoom;
+    return {
+      lx: Math.max(0, Math.min(STAGE_W, lx)),
+      ly: Math.max(0, Math.min(STAGE_H, ly)),
+      gx: Math.max(0, Math.min(100, Math.round((lx / STAGE_W) * 1000) / 10)),
+      gy: Math.max(0, Math.min(100, Math.round((ly / STAGE_H) * 1000) / 10))
+    };
+  }
+
+  function nodeIdAtPoint(x, y) {
+    var el = document.elementFromPoint(x, y);
+    if (!el || !el.closest) return "";
+    var n = el.closest("#loreGraphNodes .lg-node");
+    return n ? (n.dataset.lid || "") : "";
+  }
+
+  function edgeRelId(el) {
+    if (!el || !el.closest) return "";
+    var n = el.closest("[data-rel-id]");
+    return n ? (n.getAttribute("data-rel-id") || "") : "";
+  }
+
+  function createCharacterAt(pos, opts) {
+    opts = opts || {};
+    if (!pos) return null;
+    var item = {
+      id: uid("c"),
+      name: opts.name || ("新角色 " + ((data.characters || []).length + 1)),
+      alias: "", role: "重要角色", faction: "", traits: "", catchphrase: "",
+      tags: [], notes: "", hiddenNotes: "", avatar: "",
+      color: COLORS[(data.characters || []).length % COLORS.length],
+      gx: Math.max(0, Math.min(100, Number(pos.gx) || 0)),
+      gy: Math.max(0, Math.min(100, Number(pos.gy) || 0)),
+      updated: nowStr()
+    };
+    data.characters.unshift(item);
+    data.updated = nowStr();
+    selectedId = item.id;
+    searchQuery = "";
+    activeFilter = "all";
+    if ($("#loreSearch")) $("#loreSearch").value = "";
+    renderList(false);
+    renderEditor();
+    persistSoon();
+    if (opts.focus !== false) {
+      var inp = $("#lfName");
+      if (inp) { inp.focus(); inp.select(); }
+    }
+    flashStatus("已新建角色", "ok");
+    return item;
+  }
+
+  function deleteCharacterById(id) {
+    var ch = charById(id);
+    if (!ch) return;
+    askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "会同时删除与该角色有关的关系连线，不可恢复。").then(function (ok) {
+      if (!ok) return;
+      data.characters = (data.characters || []).filter(function (x) { return x.id !== id; });
+      data.relations = (data.relations || []).filter(function (r) { return r.from !== id && r.to !== id; });
+      if (selectedId === id) selectedId = "";
+      if (hoverNodeId === id) hoverNodeId = "";
+      data.updated = nowStr();
+      renderList(false);
+      renderEditor();
+      persistSoon();
+      flashStatus("已删除角色", "ok");
+    });
+  }
+
+  function layoutRingGraph() {
+    var n = data.characters.length;
+    data.characters.forEach(function (c, i) {
+      var ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+      c.gx = Math.round(50 + Math.cos(ang) * (n <= 1 ? 0 : 28));
+      c.gy = Math.round(50 + Math.sin(ang) * (n <= 1 ? 0 : 28));
+    });
+    centerGraph();
+    renderGraph();
+    persistSoon();
+  }
+
+  /* ---------- 连线预览层（独立 SVG，不随悬停重绘被清掉） ---------- */
+  function ensureLinkLayer() {
+    var stage = $("#loreGraphStage");
+    if (!stage) return null;
+    var svg = $("#lgLinkSvg");
+    if (svg) return svg;
+    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("id", "lgLinkSvg");
+    svg.setAttribute("class", "lg-link-svg");
+    svg.setAttribute("viewBox", "0 0 " + STAGE_W + " " + STAGE_H);
+    svg.innerHTML = '<defs><marker id="lgLinkArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+      '<path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker></defs>' +
+      '<line id="lgLinkLine" class="lg-link-line" x1="0" y1="0" x2="0" y2="0" marker-end="url(#lgLinkArr)"/>' +
+      '<circle id="lgLinkDot" class="lg-link-dot" cx="0" cy="0" r="5"/>';
+    var nodesBox = $("#loreGraphNodes");
+    if (nodesBox && nodesBox.parentNode === stage) stage.insertBefore(svg, nodesBox);
+    else stage.appendChild(svg);
+    return svg;
+  }
+
+  function updateLinkPreview(fromId, lx, ly, targetId) {
+    var svg = ensureLinkLayer();
+    if (!svg) return;
+    var from = charById(fromId);
+    if (!from) { clearLinkPreview(); return; }
+    var x1 = (from.gx / 100) * STAGE_W;
+    var y1 = (from.gy / 100) * STAGE_H;
+    var line = svg.querySelector("#lgLinkLine");
+    if (line) {
+      line.setAttribute("x1", x1.toFixed(1));
+      line.setAttribute("y1", y1.toFixed(1));
+      line.setAttribute("x2", lx.toFixed(1));
+      line.setAttribute("y2", ly.toFixed(1));
+    }
+    var dot = svg.querySelector("#lgLinkDot");
+    if (dot) {
+      dot.setAttribute("cx", lx.toFixed(1));
+      dot.setAttribute("cy", ly.toFixed(1));
+      dot.classList.toggle("on-target", !!targetId);
+    }
+    svg.classList.add("on");
+    $$("#loreGraphNodes .lg-node").forEach(function (el) {
+      var id = el.dataset.lid || "";
+      el.classList.toggle("link-source", id === fromId);
+      el.classList.toggle("link-target", !!targetId && id === targetId);
+    });
+  }
+
+  function clearLinkPreview() {
+    var svg = $("#lgLinkSvg");
+    if (svg) svg.classList.remove("on");
+    $$("#loreGraphNodes .lg-node").forEach(function (el) {
+      el.classList.remove("link-source", "link-target");
+    });
+  }
+
+  function setLinkHint(txt) {
+    var el = $("#lgLinkHint");
+    if (!el) return;
+    if (!txt) { el.hidden = true; el.textContent = ""; return; }
+    el.textContent = txt;
+    el.hidden = false;
+  }
+
+  function cancelLinkInteraction() {
+    var was = !!(linkDrag || connectMode);
+    linkDrag = null;
+    connectMode = null;
+    var canvas = $("#loreGraphCanvas");
+    if (canvas) canvas.classList.remove("linking");
+    clearLinkPreview();
+    setLinkHint("");
+    return was;
+  }
+
+  function startLinkDrag(fromId, e) {
+    if (!charById(fromId)) return;
+    cancelLinkInteraction();
+    linkDrag = { fromId: fromId, targetId: "", sx: e.clientX, sy: e.clientY, moved: false };
+    var canvas = $("#loreGraphCanvas");
+    if (canvas) canvas.classList.add("linking");
+    var pt = graphPointFromEvent(e);
+    updateLinkPreview(fromId, pt.lx, pt.ly, "");
+  }
+
+  function startConnectMode(fromId) {
+    if (!charById(fromId)) return;
+    cancelLinkInteraction();
+    connectMode = { fromId: fromId, targetId: "" };
+    var canvas = $("#loreGraphCanvas");
+    if (canvas) canvas.classList.add("linking");
+    setLinkHint("连线中：点击目标角色完成 · 点空白 / Esc / 右键取消");
+    var from = charById(fromId);
+    updateLinkPreview(fromId, (from.gx / 100) * STAGE_W, (from.gy / 100) * STAGE_H, "");
+    flashStatus("连线模式：点击目标角色完成连线", "ok");
+  }
+
+  /* ---------- 关系编辑弹窗 ---------- */
+  function syncRelDialogSub() {
+    if (!relDialog) return;
+    var from = charById(relDialog.fromId);
+    var to = charById(relDialog.toId);
+    if (!from || !to) return;
+    var sub = $("#lgRelSub");
+    if (sub) sub.textContent = (from.name || "未命名") + (relDialog.dir === "both" ? " ↔ " : " → ") + (to.name || "未命名");
+  }
+
+  function openRelDialog(opts) {
+    var m = $("#lgRelModal");
+    if (!m) return;
+    var from = charById(opts.fromId);
+    var to = charById(opts.toId);
+    if (!from || !to) return;
+    relDialog = {
+      mode: opts.mode === "edit" ? "edit" : "new",
+      editId: opts.editId || "",
+      fromId: opts.fromId,
+      toId: opts.toId,
+      type: REL_TYPES[opts.type] ? opts.type : "bond",
+      dir: opts.dir === "both" ? "both" : "oneway"
+    };
+    var title = $("#lgRelTitle");
+    if (title) title.textContent = relDialog.mode === "edit" ? "编辑关系" : "建立关系";
+    syncRelDialogSub();
+    if ($("#lgRelLabel")) $("#lgRelLabel").value = opts.label || "";
+    if ($("#lgRelDel")) $("#lgRelDel").hidden = relDialog.mode !== "edit";
+    $$("#lgRelTypes .lg-rel-type").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.rtype === relDialog.type);
+    });
+    $$("#lgRelDir .seg-btn").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.rdir === relDialog.dir);
+    });
+    m.classList.remove("out");
+    m.hidden = false;
+    setTimeout(function () {
+      var inp = $("#lgRelLabel");
+      if (inp) inp.focus();
+    }, 60);
+  }
+
+  function closeRelDialog() {
+    var m = $("#lgRelModal");
+    if (!m || m.hidden) return;
+    relDialog = null;
+    if (!window.ANIM || !ANIM.reduced || ANIM.reduced()) {
+      m.hidden = true;
+      m.classList.remove("out");
+      return;
+    }
+    if (m.classList.contains("out")) return;
+    m.classList.add("out");
+    setTimeout(function () {
+      m.hidden = true;
+      m.classList.remove("out");
+    }, 180);
+  }
+
+  function openRelationEdit(rid) {
+    var rel = findRelation(rid);
+    if (!rel) return;
+    openRelDialog({
+      mode: "edit", editId: rid,
+      fromId: rel.from, toId: rel.to,
+      type: rel.type || "bond",
+      dir: rel.dir === "both" ? "both" : "oneway",
+      label: rel.label || ""
+    });
+  }
+
+  function reverseRelation(rid) {
+    var rel = findRelation(rid);
+    if (!rel) return;
+    var tmp = rel.from;
+    rel.from = rel.to;
+    rel.to = tmp;
+    data.updated = nowStr();
+    renderList(false);
+    renderEditor();
+    persistSoon();
+    flashStatus("已反转关系方向", "ok");
+  }
+
+  function deleteRelation(rid) {
+    var rel = findRelation(rid);
+    if (!rel) return;
+    data.relations = (data.relations || []).filter(function (r) { return r.id !== rid; });
+    data.updated = nowStr();
+    renderList(false);
+    renderEditor();
+    persistSoon();
+    flashStatus("已删除连线", "ok");
+  }
+
+  (function bindRelDialog() {
+    var m = $("#lgRelModal");
+    if (!m) return;
+    var types = $("#lgRelTypes");
+    if (types) types.addEventListener("click", function (e) {
+      var b = e.target.closest(".lg-rel-type");
+      if (!b || !relDialog) return;
+      relDialog.type = b.dataset.rtype || "bond";
+      $$(".lg-rel-type", types).forEach(function (x) { x.classList.toggle("on", x === b); });
+    });
+    var dirBox = $("#lgRelDir");
+    if (dirBox) dirBox.addEventListener("click", function (e) {
+      var b = e.target.closest(".seg-btn");
+      if (!b || !relDialog) return;
+      relDialog.dir = b.dataset.rdir === "both" ? "both" : "oneway";
+      $$(".seg-btn", dirBox).forEach(function (x) { x.classList.toggle("on", x === b); });
+      syncRelDialogSub();
+    });
+    if ($("#lgRelCancel")) $("#lgRelCancel").addEventListener("click", closeRelDialog);
+    m.addEventListener("click", function (e) { if (e.target === m) closeRelDialog(); });
+    if ($("#lgRelOk")) $("#lgRelOk").addEventListener("click", function () {
+      if (!relDialog) return;
+      var ctx = relDialog;
+      if (!charById(ctx.fromId) || !charById(ctx.toId)) { closeRelDialog(); return; }
+      var label = (($("#lgRelLabel") && $("#lgRelLabel").value) || "").trim().slice(0, 20);
+      if (ctx.mode === "edit" && ctx.editId) {
+        var rel = findRelation(ctx.editId);
+        if (rel) { rel.type = ctx.type; rel.dir = ctx.dir; rel.label = label; }
+      } else {
+        data.relations.push({ id: uid("r"), from: ctx.fromId, to: ctx.toId, dir: ctx.dir, type: ctx.type, label: label });
+      }
+      data.updated = nowStr();
+      closeRelDialog();
+      renderList(false);
+      renderEditor();
+      persistSoon();
+      flashStatus(ctx.mode === "edit" ? "关系已更新" : "已建立关系", "ok");
+    });
+    if ($("#lgRelDel")) $("#lgRelDel").addEventListener("click", function () {
+      if (!relDialog || !relDialog.editId) return;
+      var rid = relDialog.editId;
+      data.relations = (data.relations || []).filter(function (r) { return r.id !== rid; });
+      data.updated = nowStr();
+      closeRelDialog();
+      renderList(false);
+      renderEditor();
+      persistSoon();
+      flashStatus("已删除连线", "ok");
+    });
+  })();
 
   /* 星图滚轮缩放 + 画布局部拖拽平移 + 星球拖拽 + 悬停聚光灯 */
   var graphDrag = null;
@@ -951,12 +1300,45 @@
 
     $("#loreGraphCanvas").addEventListener("pointerdown", function (e) {
       if (e.button !== 0) return;
-      var node = e.target.closest(".lg-node");
       var canvas = $("#loreGraphCanvas");
+      var node = e.target.closest(".lg-node");
+      /* 连线点选模式：左键点角色 = 完成；点自己/空白 = 取消 */
+      if (connectMode) {
+        if (node) {
+          var toId = node.dataset.lid || "";
+          var fromId = connectMode.fromId;
+          if (toId === fromId) {
+            cancelLinkInteraction();
+          } else if (toId && charById(toId)) {
+            cancelLinkInteraction();
+            openRelDialog({ mode: "new", fromId: fromId, toId: toId });
+          }
+        } else {
+          cancelLinkInteraction();
+        }
+        e.preventDefault();
+        return;
+      }
+      /* 连接点（＋）直接拖线 */
+      var handle = e.target.closest(".lg-connect-handle");
+      if (handle) {
+        var hNode = handle.closest(".lg-node");
+        if (hNode && hNode.dataset.lid) {
+          e.preventDefault();
+          startLinkDrag(hNode.dataset.lid, e);
+          return;
+        }
+      }
       if (node) {
         var cid = node.dataset.lid;
         var ch = data.characters.find(function (x) { return x.id === cid; });
         if (!ch) return;
+        /* Shift + 拖动节点 = 连线，不移动节点 */
+        if (e.shiftKey) {
+          e.preventDefault();
+          startLinkDrag(cid, e);
+          return;
+        }
         var r = canvas.getBoundingClientRect();
         graphDrag = { id: cid, ch: ch, rect: r, sx: e.clientX, sy: e.clientY, ogx: ch.gx, ogy: ch.gy, moved: false };
         node.classList.add("dragging");
@@ -970,16 +1352,37 @@
     });
 
     $("#loreGraphNodes").addEventListener("pointerover", function (e) {
+      if (linkDrag || connectMode) return;
       var n = e.target.closest(".lg-node");
       var nid = n ? (n.dataset.lid || "") : "";
       if (nid !== hoverNodeId) { hoverNodeId = nid; renderGraph(); }
     });
     $("#loreGraphNodes").addEventListener("pointerout", function (e) {
+      if (linkDrag || connectMode) return;
       var to = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".lg-node");
       if (!to && hoverNodeId) { hoverNodeId = ""; renderGraph(); }
     });
 
     document.addEventListener("pointermove", function (e) {
+      if (linkDrag) {
+        var ptL = graphPointFromEvent(e);
+        var tidL = pointerInCanvas(e) ? nodeIdAtPoint(e.clientX, e.clientY) : "";
+        if (tidL === linkDrag.fromId) tidL = "";
+        linkDrag.targetId = tidL;
+        if (Math.abs(e.clientX - linkDrag.sx) > 5 || Math.abs(e.clientY - linkDrag.sy) > 5) linkDrag.moved = true;
+        updateLinkPreview(linkDrag.fromId, ptL.lx, ptL.ly, tidL);
+        return;
+      }
+      if (connectMode) {
+        if (pointerInCanvas(e)) {
+          var ptC = graphPointFromEvent(e);
+          var tidC = nodeIdAtPoint(e.clientX, e.clientY);
+          if (tidC === connectMode.fromId) tidC = "";
+          connectMode.targetId = tidC;
+          updateLinkPreview(connectMode.fromId, ptC.lx, ptC.ly, tidC);
+        }
+        return;
+      }
       if (graphDrag) {
         if (!graphDrag.moved && Math.abs(e.clientX - graphDrag.sx) < 4 && Math.abs(e.clientY - graphDrag.sy) < 4) return;
         graphDrag.moved = true;
@@ -999,7 +1402,26 @@
       }
     });
 
-    document.addEventListener("pointerup", function () {
+    document.addEventListener("pointerup", function (e) {
+      if (linkDrag) {
+        var ld = linkDrag;
+        linkDrag = null;
+        var lc = $("#loreGraphCanvas");
+        if (lc) lc.classList.remove("linking");
+        var ptU = graphPointFromEvent(e);
+        var tidU = nodeIdAtPoint(e.clientX, e.clientY);
+        if (tidU === ld.fromId) tidU = "";
+        var movedU = Math.abs(e.clientX - ld.sx) > 5 || Math.abs(e.clientY - ld.sy) > 5;
+        clearLinkPreview();
+        if (tidU && charById(tidU)) {
+          openRelDialog({ mode: "new", fromId: ld.fromId, toId: tidU });
+        } else if (movedU && pointerInCanvas(e) && charById(ld.fromId)) {
+          /* 拖到空白：在落点新建角色并立即连线 */
+          var nc = createCharacterAt(ptU, { focus: false });
+          if (nc) openRelDialog({ mode: "new", fromId: ld.fromId, toId: nc.id });
+        }
+        return;
+      }
       if (graphDrag) {
         var moved = graphDrag.moved;
         graphDrag = null;
@@ -1017,6 +1439,91 @@
         }
       }
     });
+
+    $("#loreGraphCanvas").addEventListener("contextmenu", function (e) {
+      if (linkDrag || connectMode) {
+        e.preventDefault();
+        cancelLinkInteraction();
+        return;
+      }
+      e.preventDefault();
+      var node = e.target.closest(".lg-node");
+      var edgeEl = e.target.closest(".lg-edge-hit, .lg-edge, .lg-edge-label");
+      if (node) {
+        var cid = node.dataset.lid || "";
+        if (!charById(cid)) return;
+        openMenu([
+          { label: "编辑角色", act: function () {
+            selectedId = cid;
+            renderGraph();
+            renderEditor();
+            var inp = $("#lfName");
+            if (inp) { inp.focus(); inp.select(); }
+          } },
+          { label: "从此角色开始连线…", act: function () {
+            selectedId = cid;
+            renderGraph();
+            renderEditor();
+            startConnectMode(cid);
+          } },
+          { sep: true },
+          { label: "删除角色", danger: true, act: function () { deleteCharacterById(cid); } }
+        ], { x: e.clientX, y: e.clientY });
+        return;
+      }
+      if (edgeEl) {
+        var rid = edgeRelId(edgeEl);
+        var rel = findRelation(rid);
+        if (!rel) return;
+        openMenu([
+          { label: "编辑关系…", act: function () { openRelationEdit(rid); } },
+          { label: "反转方向", act: function () { reverseRelation(rid); } },
+          { sep: true },
+          { label: "删除连线", danger: true, act: function () { deleteRelation(rid); } }
+        ], { x: e.clientX, y: e.clientY });
+        return;
+      }
+      var ptM = graphPointFromEvent(e);
+      openMenu([
+        { label: "＋ 新建角色（在此处）", act: function () { createCharacterAt(ptM); } },
+        { sep: true },
+        { label: "居中重置视角", act: centerGraph },
+        { label: "环形排布", act: layoutRingGraph }
+      ], { x: e.clientX, y: e.clientY });
+    });
+
+    $("#loreGraphCanvas").addEventListener("dblclick", function (e) {
+      if (linkDrag || connectMode) return;
+      var node = e.target.closest(".lg-node");
+      if (node) {
+        var cid2 = node.dataset.lid || "";
+        if (!charById(cid2)) return;
+        e.preventDefault();
+        selectedId = cid2;
+        renderGraph();
+        renderEditor();
+        var inp2 = $("#lfName");
+        if (inp2) { inp2.focus(); inp2.select(); }
+        return;
+      }
+      var edgeEl2 = e.target.closest(".lg-edge-hit, .lg-edge, .lg-edge-label");
+      if (edgeEl2) {
+        var rid2 = edgeRelId(edgeEl2);
+        if (rid2) { e.preventDefault(); openRelationEdit(rid2); }
+        return;
+      }
+      e.preventDefault();
+      createCharacterAt(graphPointFromEvent(e));
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (linkDrag || connectMode) {
+        cancelLinkInteraction();
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
   }
 
   if ($("#loreTimelineStrip")) {
@@ -1527,7 +2034,8 @@
 
   window.WSLore = {
     load: loadLore,
-    refresh: function () { renderList(true); renderEditor(); }
+    refresh: function () { renderList(true); renderEditor(); },
+    closeRelDialog: closeRelDialog
   };
   window.addEventListener("resize", function () {
     if (activeTab === "characters" && charView === "graph") renderGraph();
