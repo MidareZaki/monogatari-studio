@@ -114,17 +114,6 @@
 
     <header class="titlebar" id="titlebar">
       <span class="wintitle" id="wintitle">日常</span>
-      <div class="titlebar-tools workonly" id="titlebarTools">
-        <button class="tbtool" id="btnFind" title="查找 (Ctrl+F)">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>查找</span>
-        </button>
-        <button class="tbtool" id="btnHistory" title="历史版本">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg><span>历史</span>
-        </button>
-        <button class="tbtool" id="btnFocus" title="专注模式 (F9)">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg><span>专注</span>
-        </button>
-      </div>
       <div class="winbtns">
         <button class="winbtn" data-win="min" title="最小化">─</button>
         <button class="winbtn" data-win="max" title="最大化">▢</button>
@@ -723,6 +712,17 @@
 
     <!-- 底部工具条（照番茄作家助手的下方布局：撤销 / 重做 / 字号 / 保存 / 文件） -->
     <div class="bottomtools">
+      <!-- 查找 / 历史 / 专注：日常工具栏左侧（复用 .bt-btn，配色与撤销/保存一致） -->
+      <button class="bt-btn" id="btnFind" title="查找 (Ctrl+F)" aria-label="查找">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
+      </button>
+      <button class="bt-btn" id="btnHistory" title="历史版本" aria-label="历史">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg>
+      </button>
+      <button class="bt-btn" id="btnFocus" title="专注模式 (F9)" aria-label="专注">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg>
+      </button>
+      <span class="bt-sep only-daily"></span>
       <button class="bt-btn js-undo" title="撤销 (Ctrl+Z)">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
       </button>

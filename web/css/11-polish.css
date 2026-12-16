@@ -193,25 +193,6 @@ body.read-paged .chap-end { display: none; }
 body.no-anim .osd.show,
 body.no-anim .chap-end { animation: none !important; }
 
-
-/* ---------- 标题栏工具区：查找 / 历史 / 专注（从侧栏移出） ---------- */
-.titlebar-tools {
-  display: flex; align-items: center; gap: 3px;
-  margin-left: auto; margin-right: 8px;
-  flex: none;
-}
-.tbtool {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 28px; padding: 0 9px;
-  border-radius: 8px;
-  color: var(--sub); font-size: 12px; white-space: nowrap;
-  transition: background var(--t-fast), color var(--t-fast);
-}
-.tbtool .ico { width: 14px; height: 14px; }
-.tbtool:hover { background: var(--hover); color: var(--text); }
-.tbtool:active { transform: scale(.985); }
-.tbtool.on { color: var(--accent); background: var(--accent-soft); }
-@media (max-width: 1120px) {
-  .tbtool span { display: none; }
-  .tbtool { padding: 0 8px; }
-}
+/* 专注模式激活态（工具栏里的 .bt-btn） */
+.bt-btn.on { color: var(--accent); background: var(--accent-soft); }
+body[data-mode="serial"] .bt-sep.only-daily { display: none; }

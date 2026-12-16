@@ -276,7 +276,7 @@
 
     bar.addEventListener("mousedown", function (e) {
       if (e.button !== 0) return;
-      if (e.target.closest("[data-win], .tbtool")) return;
+      if (e.target.closest("[data-win]")) return;
       api().pos().then(function (p) {
         drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
         document.body.classList.add("dragging");
@@ -304,7 +304,7 @@
 
     /* 双击标题栏 = 最大化 / 还原 */
     bar.addEventListener("dblclick", function (e) {
-      if (e.target.closest("[data-win], .tbtool")) return;
+      if (e.target.closest("[data-win]")) return;
       api().toggle_max().then(function (maxed) {
         document.body.classList.toggle("winmax", !!maxed);
       });
