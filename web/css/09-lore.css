@@ -253,8 +253,9 @@ body.dark .lore-shell {
 .lg-role {
   position: absolute;
   left: 0;
-  top: -42px;
+  top: -52px;
   transform: translateX(-50%);
+  z-index: 4;
   font-size: 10.5px;
   padding: 1px 7px;
   border-radius: 999px;
@@ -283,10 +284,10 @@ body.dark .lore-shell {
   transition: transform 240ms var(--lore-spring), box-shadow 240ms var(--lore-spring);
 }
 .lg-planet img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lg-node:hover .lg-planet { transform: translate(-50%, -50%) scale(1.09); }
+.lg-node:hover .lg-planet { transform: translate(-50%, -50%) scale(1.06); }
 .lg-node.on .lg-planet {
-  transform: translate(-50%, -50%) scale(1.11);
-  box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--node-color, var(--accent)), 0 10px 26px rgba(0, 0, 0, .48);
+  transform: translate(-50%, -50%) scale(1.07);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--node-color, var(--accent)), 0 10px 26px rgba(0, 0, 0, .48);
 }
 
 .lg-name {
@@ -798,11 +799,11 @@ body.notebook-lines .lf-focus-ta {
 }
 .lg-connect-handle:hover { transform: scale(1.12) !important; }
 .lg-node.link-source .lg-planet {
-  box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--accent), 0 0 22px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent), 0 0 22px var(--accent-soft);
 }
 .lg-node.link-target .lg-planet {
-  transform: translate(-50%, -50%) scale(1.16);
-  box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--accent), 0 0 28px var(--accent-soft);
+  transform: translate(-50%, -50%) scale(1.1);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent), 0 0 24px var(--accent-soft);
 }
 .lg-node.link-target .lg-name { color: var(--accent); }
 .lg-node.link-target { z-index: 22; }

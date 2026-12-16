@@ -174,6 +174,9 @@ async function main() {
     const nodeR = page.locator("#loreGraphNodes .lg-node", { hasText: "鲁迪乌斯" }).first();
 
     console.log("悬停连接点拖线");
+    /* 复现真实用户的 115% 界面缩放：预览线末端必须紧贴鼠标 */
+    await page.evaluate(() => { document.body.style.zoom = "1.15"; });
+    await page.waitForTimeout(450);
     await nodeL.locator(".lg-planet").hover();
     await page.waitForTimeout(350);
     const hb = await nodeL.locator(".lg-connect-handle").boundingBox();
@@ -182,6 +185,18 @@ async function main() {
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
     await page.mouse.down();
     await page.mouse.move(hb.x + 30, hb.y + 30, { steps: 4 });
+    const midAim = { x: (hb.x + rc0.x) / 2, y: (hb.y + rc0.y) / 2 };
+    await page.mouse.move(midAim.x, midAim.y, { steps: 6 });
+    await page.waitForTimeout(120);
+    const dotCenter = await page.evaluate(() => {
+      const d = document.querySelector("#lgLinkDot");
+      if (!d) return null;
+      const r = d.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const dotErr = dotCenter ? Math.hypot(dotCenter.x - midAim.x, dotCenter.y - midAim.y) : 999;
+    ok("预览线末端紧贴鼠标（115% 界面缩放下误差 < 4px）", dotErr < 4,
+      "err=" + dotErr.toFixed(1) + " dot=" + JSON.stringify(dotCenter) + " aim=" + JSON.stringify(midAim));
     await page.mouse.move(rc0.x, rc0.y, { steps: 10 });
     await page.waitForTimeout(150);
     const previewOn = await page.evaluate(() => {
@@ -207,6 +222,8 @@ async function main() {
     ok("新关系类型 / 方向 / 关系词正确",
       r1.type === "rival" && r1.dir === "oneway" && r1.label === "宿敌" && r1.from === idL && r1.to === idR,
       JSON.stringify(r1));
+    await page.evaluate(() => { document.body.style.zoom = "1"; });
+    await page.waitForTimeout(350);
 
     console.log("Shift + 拖拽连线（双向 / 暗线）");
     const lc1 = await planetCenter(nodeL.locator(".lg-planet"));
@@ -347,6 +364,23 @@ async function main() {
     ok("双击角色打开编辑并选中对应角色",
       await page.locator("#loreEditorForm").isVisible() &&
       (await page.locator("#lfName").inputValue()) === "洛琪希");
+    const roleGeom = await page.evaluate(() => {
+      const node = document.querySelector("#loreGraphNodes .lg-node.on");
+      if (!node) return null;
+      const role = node.querySelector(".lg-role");
+      const planet = node.querySelector(".lg-planet");
+      if (!role || !planet) return null;
+      const rr = role.getBoundingClientRect();
+      const pr = planet.getBoundingClientRect();
+      return {
+        roleBottom: rr.bottom, planetTop: pr.top,
+        roleZ: getComputedStyle(role).zIndex,
+        overlap: rr.bottom > pr.top
+      };
+    });
+    ok("选中角色时浮起圈不遮挡「重要角色」文字框",
+      !!roleGeom && roleGeom.overlap === false && Number(roleGeom.roleZ) >= 3,
+      JSON.stringify(roleGeom));
 
     const mid3d = await edgeMidpoint(page, r3.id);
     await page.mouse.click(mid3d.x, mid3d.y, { button: "right" });

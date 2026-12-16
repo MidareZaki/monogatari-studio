@@ -962,11 +962,16 @@
   function graphPointFromEvent(e) {
     var c = $("#loreGraphCanvas");
     var r = c ? c.getBoundingClientRect() : { left: 0, top: 0 };
-    var lx = (e.clientX - r.left - gPanX) / gZoom;
-    var ly = (e.clientY - r.top - gPanY) / gZoom;
+    /* body 的界面缩放（uiZoom，CSS zoom）会让 getBoundingClientRect/clientX 变成放大后的坐标，
+       而 gPanX/gZoom/舞台尺寸都是未缩放的逻辑像素 → 先除回 zoom，预览线端点才能紧贴鼠标。 */
+    var uiZoom = 1;
+    try { uiZoom = parseFloat(document.body.style.zoom) || 1; } catch (err) { uiZoom = 1; }
+    if (!(uiZoom > 0.1)) uiZoom = 1;
+    var lx = ((e.clientX - r.left) / uiZoom - gPanX) / gZoom;
+    var ly = ((e.clientY - r.top) / uiZoom - gPanY) / gZoom;
     return {
-      lx: Math.max(0, Math.min(STAGE_W, lx)),
-      ly: Math.max(0, Math.min(STAGE_H, ly)),
+      lx: lx,
+      ly: ly,
       gx: Math.max(0, Math.min(100, Math.round((lx / STAGE_W) * 1000) / 10)),
       gy: Math.max(0, Math.min(100, Math.round((ly / STAGE_H) * 1000) / 10))
     };
