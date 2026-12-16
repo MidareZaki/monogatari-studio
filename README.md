@@ -48,23 +48,27 @@ D:\ai-misc\dist-lab\run-lab.bat
 ├── epub.py                 书库 EPUB 阅读解析（元数据/目录/HTML 净化/图片资源）
 ├── web\
 │   ├── index.html          单页（四模式 DOM + 弹层 / 抽屉）
-│   ├── app.js              日常 + 阅读 + 连载业务（由 src/app/ 14 个分片拼接生成，勿直接改）
-│   ├── lore.js             设定模式（window.WSLore）
-│   ├── music.js            音乐：面板 / 歌单 / 球化 / MCI 控制
+│   ├── app.js              日常 + 阅读 + 连载业务（由 src/app/ 18 个分片拼接生成，勿直接改）
+│   ├── lore.js             设定模式（window.WSLore；由 src/lore/ 5 片拼接生成）
+│   ├── music.js            音乐：面板 / 歌单 / 球化 / MCI 控制（由 src/music/ 4 片拼接生成）
 │   ├── api.js              window.WSAPI：fetch 封装
 │   ├── util.js             $ / $$ / esc / fmt / flashStatus / askConfirm / askText / openMenu
 │   ├── anim.js             ANIM.* 动效工具
 │   ├── vendor\cm6.js       离线打包的 CodeMirror 6（勿手改）
-│   └── css\                01-base → 10-settings（09-lore 设定模式，10-settings 独立设置页）
-├── src\app\                app.js 源码分片（01-shell … 14-layout）
+│   └── css\                14 个（01-base … 11-polish；05/07/09 各拆 a/b 两片）
+├── src\app\                app.js 源码分片（18 个：01-shell … 15-layout）
+├── src\lore\               lore.js 源码分片（5 个）
+├── src\music\              music.js 源码分片（4 个）
 ├── src\cm6-entry.js        CM6 打包入口
 ├── scripts\build.mjs       一键打包（输出 dist-lab）
 ├── scripts\build-app.mjs   把 src/app/*.js 拼成 web/app.js
-├── tests\                  smoke_test.py / ui.smoke.mjs / music.memory.mjs
+├── scripts\build-bundles.mjs 把 src/lore、src/music 拼回 web/lore.js、web/music.js
+├── scripts\release-check.mjs 发布前检查（npm run release:check）
+├── tests\                  smoke_test.py / ui.smoke.mjs / music.memory.mjs / onboarding.mjs / saveflow.mjs / epub.mjs / loregraph.mjs / interlink.mjs / userflow.mjs + helpers.mjs
 ├── assets\app.ico
-├── package.json            check / lint / build:app / test:fast / test / build / build:cm6
+├── package.json            check / lint / build:app / build:bundles / test:fast / test / test:flow / release:check / build / build:cm6
 ├── eslint.config.mjs       前端 ESLint 配置（web/*.js）
-├── pyproject.toml          ruff 配置（*.py，只开 E9/F）
+├── pyproject.toml          ruff 配置（*.py，E9/F/W/I/B，忽略 E402）
 ├── 用户使用说明.md         面向普通用户的简短使用说明
 ├── 接手说明.md             完整交接文档（坑表在 §8）
 └── 交接-Antigravity.md     实验版专项说明
@@ -73,9 +77,8 @@ D:\ai-misc\dist-lab\run-lab.bat
 脚本加载顺序（`index.html` 末尾）：
 `vendor/cm6.js` → `api.js` → `anim.js` → `util.js` → `music.js` → `lore.js` → `app.js`
 
-`app.js` 的源码拆在 `src/app/` 下 14 个按主题命名的分片（01-shell … 14-layout），
-由 `scripts/build-app.mjs` 按文件名顺序拼成同一个外层 IIFE 输出到 `web/app.js`，行为与单文件等价。
-改分片后运行 `npm run build:app`（`npm run check` / `npm test` / `npm run build` 会自动先拼接）。
+`app.js` 的源码拆在 `src/app/` 下 18 个按主题命名的分片（01-shell … 15-layout），由 `scripts/build-app.mjs` 拼成同一个外层 IIFE 输出到 `web/app.js`；`lore.js` / `music.js` 也拆在 `src/lore/`（5 片）、`src/music/`（4 片），由 `scripts/build-bundles.mjs` 拼回；CSS 的 05/07/09 每个拆两片并按原顺序加载。
+改分片后运行 `npm run build:app`（或 `npm run build:bundles`）；`npm run check` / `npm test` / `npm run build` 会自动先拼接。发布前运行 `npm run release:check`。
 
 后端结构：`AppHandler` 类里两张路由表（`GET_ROUTES` / `POST_ROUTES`，路径 → 方法名）分发请求；
 `store.py` 只管数据读写，`exporter.py` 只管 EPUB 生成，`epub.py` 只管 EPUB 阅读解析。**新增顶层 .py 模块时**，各测试的 `startServer` 和 `scripts/build.mjs` 的复制列表都要同步加上它（否则临时目录/打包里会缺文件）。
@@ -87,7 +90,7 @@ cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法 + ESLint + ruff（lint 已并入 check）
 npm run test:fast    # check + 后端 33 组
-npm test             # 后端 33 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 + 星图手势 39 + 功能联动 12 = 346 项
+npm test             # 后端 33 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 + 星图手势 40 + 功能联动 12 + 用户流程 26 = 373 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

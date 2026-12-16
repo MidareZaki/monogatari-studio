@@ -1,9 +1,11 @@
 [tool.ruff]
-# 只检查会真实出问题的规则：语法错误 / 未定义名 / 未使用导入与变量（F、E9）。
+# 检查：语法/未定义/未使用（E9/F）、空白警告（W）、import 排序（I）、常见 bugbear（B）。
+# E402 忽略：app.py 刻意在 _bind_std_streams() 之后 import webview。
 # 不做风格化改写（引号、百分号格式化、盲捕异常等由项目自己决定）。
 line-length = 160
 target-version = "py313"
 exclude = ["node_modules", "pack-lab", "build-pack-lab", "dist-new-lab", "data"]
 
 [tool.ruff.lint]
-select = ["E9", "F"]
+select = ["E9", "F", "W", "I", "B"]
+ignore = ["E402"]   # app.py 刻意在 _bind_std_streams() 之后再 import webview（先绑标准流，防止导入期崩溃无声）

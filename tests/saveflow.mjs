@@ -18,6 +18,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, readFile, readdir, rm } from "
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -36,68 +37,15 @@ function ok(name, cond, extra) {
 }
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-save-"));
-  await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
-  await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
-  await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
-  await copyFile(path.join(ROOT, "epub.py"), path.join(tmp, "epub.py"));
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-
-  const dirs = {
-    data: path.join(tmp, "data"),
-    music: path.join(tmp, "music"),
-    projects: path.join(tmp, "projects"),
-    exports: path.join(tmp, "exports"),
-  };
-  for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
-  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({
-    onboarded: true, workshopName: "物语工坊", penName: ""
-  }), "utf8");
-
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "序章\r\n第一章 起\r\n正文一\r\n", "utf8");
-  const savedDir = path.join(tmp, "saved");
-  await mkdir(savedDir, { recursive: true });
-
-  const env = {
-    ...process.env,
-    WS_MAIN_DOC: mainDoc,
-    WS_PROJECTS: dirs.projects,
-    WS_EXPORTS: dirs.exports,
-    WS_MUSIC: dirs.music,
-  };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], {
-    cwd: tmp,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-
-  const base = await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("服务 30 秒内没起来")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (chunk) => {
-      buf += chunk;
-      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.stderr.on("data", (c) => process.env.VERBOSE && process.stderr.write(c));
-    proc.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error("服务提前退出，code=" + code));
-    });
-  });
-
-  return {
-    base,
-    tmp,
-    savedDir,
-    close: async () => {
-      try { proc.kill(); } catch { /* 忽略 */ }
-      await new Promise((r) => setTimeout(r, 300));
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
+  return startTestServer({
+    prefix: "ws-save-",
+    mainText: "序章\r\n第一章 起\r\n正文一\r\n",
+    setup: async (ctx) => {
+      const savedDir = path.join(ctx.tmp, "saved");
+      await mkdir(savedDir, { recursive: true });
+      ctx.savedDir = savedDir;
     },
-  };
+  });
 }
 
 async function getSettings(base) {

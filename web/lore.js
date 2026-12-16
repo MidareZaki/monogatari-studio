@@ -1,3 +1,5 @@
+/* 自动生成：源码在 src/lore/，改完运行 npm run build:bundles */
+/* ===== src/lore/01-base.js ===== */
 /* ============================================================================
    lore.js —— 设定集 · 动感关系星图 · 分类书架 · 糖刀时间线（第四视图）
    完全自包含；对 app.js 只暴露 window.WSLore = { load, refresh }。
@@ -437,6 +439,8 @@
     }
   }
 
+/* ===== src/lore/02-graph.js ===== */
+
   /* 专注编辑弹窗 */
   function openFocusEditor(item, field, label, onSync) {
     var modal = $("#loreFocusModal");
@@ -870,6 +874,8 @@
     }
   }
 
+/* ===== src/lore/03-editor.js ===== */
+
   function handleImportFile(file) {
     if (!file) return;
     var reader = new FileReader();
@@ -1298,6 +1304,8 @@
     flashStatus("已反转关系方向", "ok");
   }
 
+/* ===== src/lore/04-timeline.js ===== */
+
   function deleteRelation(rid) {
     var rel = findRelation(rid);
     if (!rel) return;
@@ -1718,6 +1726,8 @@
     }
     dragLoopId = requestAnimationFrame(dragLoop);
   }
+
+/* ===== src/lore/05-sync.js ===== */
 
   function trySwap(d) {
     var now = Date.now();

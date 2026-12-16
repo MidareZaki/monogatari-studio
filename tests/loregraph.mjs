@@ -11,6 +11,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -28,53 +29,10 @@ function ok(name, cond, extra) {
 }
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-lore-"));
-  for (const f of ["app.py", "store.py", "exporter.py", "epub.py"]) {
-    await copyFile(path.join(ROOT, f), path.join(tmp, f));
-  }
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-  const dirs = {
-    data: path.join(tmp, "data"),
-    music: path.join(tmp, "music"),
-    projects: path.join(tmp, "projects"),
-    exports: path.join(tmp, "exports"),
-  };
-  for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
-  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({
-    onboarded: true, workshopName: "物语工坊", penName: ""
-  }), "utf8");
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "序章\r\n正文\r\n", "utf8");
-  const env = {
-    ...process.env,
-    WS_MAIN_DOC: mainDoc,
-    WS_PROJECTS: dirs.projects,
-    WS_EXPORTS: dirs.exports,
-    WS_MUSIC: dirs.music,
-  };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], {
-    cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"],
+  return startTestServer({
+    prefix: "ws-lore-",
+    mainText: "序章\r\n正文\r\n",
   });
-  const base = await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("服务 30 秒内没起来")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (chunk) => {
-      buf += chunk;
-      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.stderr.on("data", (c) => process.env.VERBOSE && process.stderr.write(c));
-    proc.on("exit", (code) => { clearTimeout(timer); reject(new Error("服务提前退出，code=" + code)); });
-  });
-  return {
-    base, tmp,
-    close: async () => {
-      try { proc.kill(); } catch { /* 忽略 */ }
-      await new Promise((r) => setTimeout(r, 300));
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
-    },
-  };
 }
 
 async function loreState(page) {
@@ -208,6 +166,7 @@ async function main() {
     await page.mouse.up();
     await page.waitForSelector("#lgRelModal", { state: "visible", timeout: 3000 });
     ok("从连接点拖到角色弹出关系弹窗", await page.locator("#lgRelModal").isVisible());
+    ok("新建关系弹窗不显示「删除连线」", await page.locator("#lgRelDel").isHidden());
     const sub1 = (await page.locator("#lgRelSub").textContent()) || "";
     ok("关系弹窗显示起止角色", sub1.includes("洛琪希") && sub1.includes("鲁迪乌斯"), sub1);
     await page.locator('#lgRelTypes .lg-rel-type[data-rtype="rival"]').click();

@@ -1,3 +1,5 @@
+/* 自动生成：源码在 src/music/，改完运行 npm run build:bundles */
+/* ===== src/music/01-state.js ===== */
 /* ============================================================================
    music.js —— 音乐模块（侧栏胶囊 + 大面板 + 歌单 + MCI 播放控制）
    状态与 UI 全部自包含；对 app.js 只通过 window.WSMusic 暴露入口。
@@ -322,6 +324,8 @@
     return audio;
   }
 
+/* ===== src/music/02-player.js ===== */
+
   function stopAudio() {
     if (!audio) return;
     try { audio.pause(); } catch (e) { wsLog("music", e); }
@@ -607,6 +611,8 @@
     /* 歌单刷新放到下一帧，别在过渡进行时重建 DOM */
     requestAnimationFrame(function () { loadMusic(false); });
   }
+
+/* ===== src/music/03-panel.js ===== */
   function closePanel() {
     /* 只摘掉 .open：CSS 里 visibility 带 140ms 延迟隐藏，
        收起动画才播得完；不能再靠 hidden/display 硬切。 */
@@ -904,6 +910,8 @@
     if (panel.classList.contains("open")) closePanel();
     else openPanel();
   });
+
+/* ===== src/music/04-ui.js ===== */
   $("#mpClose").addEventListener("click", closePanel);
 
   /* 点面板外的空白区域也收起（面板内与音乐胶囊本身不算）。

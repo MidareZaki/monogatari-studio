@@ -17,6 +17,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -37,84 +38,22 @@ function ok(name, cond, extra) {
 /* ---------------- 隔离服务 ---------------- */
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-ui-"));
-  await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
-  await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
-  await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
-  await copyFile(path.join(ROOT, "epub.py"), path.join(tmp, "epub.py"));
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-
-  const dirs = {
-    data: path.join(tmp, "data"),
-    music: path.join(tmp, "music"),
-    projects: path.join(tmp, "projects"),
-    exports: path.join(tmp, "exports"),
-  };
-  for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
-
-  /* 预置为老用户（已完成首次命名），避免命名弹窗挡住后续断言 */
-  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({
-    onboarded: true, workshopName: "物语工坊", penName: ""
-  }), "utf8");
-
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "序章\r\n第一章 起\r\n正文一\r\n第二章 承\r\n正文二\r\n", "utf8");
-
-  /* 一本足够长的书：用来验证翻页模式与页码记忆（短书只有一页，测不出来） */
-  const longDoc = path.join(tmp, "long.txt");
-  const longLines = [];
-  for (let c = 1; c <= 10; c++) {
-    longLines.push("第" + c + "章 测试");
-    for (let i = 1; i <= 80; i++) {
-      /* 段落不要以「第X章」开头，否则会被分章正则当成章节标题 */
-      longLines.push("段落" + i + " " + "翻页与页码记忆测试内容。".repeat(3));
-    }
-  }
-  await writeFile(longDoc, longLines.join("\r\n"), "utf8");
-
-  const env = {
-    ...process.env,
-    WS_MAIN_DOC: mainDoc,
-    WS_PROJECTS: dirs.projects,
-    WS_EXPORTS: dirs.exports,
-    WS_MUSIC: dirs.music,
-  };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], {
-    cwd: tmp,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-
-  const base = await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("服务 30 秒内没起来")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (chunk) => {
-      buf += chunk;
-      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (m) {
-        clearTimeout(timer);
-        resolve(m[0]);
+  return startTestServer({
+    prefix: "ws-ui-",
+    mainText: "序章\r\n第一章 起\r\n正文一\r\n第二章 承\r\n正文二\r\n",
+    setup: async (ctx) => {
+      const longDoc = path.join(ctx.tmp, "long.txt");
+      const longLines = [];
+      for (let c = 1; c <= 10; c++) {
+        longLines.push("第" + c + "章 测试");
+        for (let i = 1; i <= 80; i++) {
+          longLines.push("段落" + i + " " + "翻页与页码记忆测试内容。".repeat(3));
+        }
       }
-    });
-    proc.stderr.on("data", (c) => process.env.VERBOSE && process.stderr.write(c));
-    proc.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error("服务提前退出，code=" + code));
-    });
-  });
-
-  return {
-    base,
-    mainDoc,
-    longDoc,
-    tmp,
-    close: async () => {
-      try { proc.kill(); } catch { /* 忽略 */ }
-      await new Promise((r) => setTimeout(r, 300));
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
+      await writeFile(longDoc, longLines.join("\r\n"), "utf8");
+      ctx.longDoc = longDoc;
     },
-  };
+  });
 }
 
 /* ---------------- 主体 ---------------- */
@@ -327,7 +266,7 @@ async function main() {
     /* 阅读器查找：正文高亮 + 只读（替换行收起，不再出现“改了其实没落盘”） */
     await page.locator("#btnNext").click();          /* 序章是空的，翻到有正文的一章 */
     await page.waitForTimeout(600);
-    await page.locator("#readerBody").click();
+    await page.locator("#rtitle").click();
     await page.keyboard.press("Control+f");
     await page.waitForTimeout(300);
     ok("阅读模式隐藏替换行", !(await page.locator("#fbReplaceAll").isVisible()));

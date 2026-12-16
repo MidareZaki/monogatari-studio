@@ -96,7 +96,7 @@ class _SafeZip:
         try:
             self.z = zipfile.ZipFile(path, "r")
         except (zipfile.BadZipFile, OSError) as exc:
-            raise EpubError("不是有效的 EPUB 文件（%s）" % exc.__class__.__name__)
+            raise EpubError("不是有效的 EPUB 文件（%s）" % exc.__class__.__name__) from exc
         infos = self.z.infolist()
         if len(infos) > MAX_ZIP_ENTRIES:
             self.close()
@@ -476,7 +476,7 @@ def _parse(path):
         try:
             root = ET.fromstring(z.read(opf_path))
         except Exception as exc:
-            raise EpubError("EPUB 的 OPF 无法解析：%s" % exc.__class__.__name__)
+            raise EpubError("EPUB 的 OPF 无法解析：%s" % exc.__class__.__name__) from exc
 
         meta = {"title": "", "author": "", "language": "", "publisher": "", "description": ""}
         manifest = {}
@@ -674,7 +674,7 @@ def load_epub(path):
     try:
         st = os.stat(path)
     except OSError:
-        raise EpubError("找不到文件")
+        raise EpubError("找不到文件") from None
     key = os.path.normcase(os.path.abspath(path))
     sig = (st.st_mtime_ns, st.st_size)
     with _CACHE_LOCK:

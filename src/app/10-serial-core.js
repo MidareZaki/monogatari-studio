@@ -7,6 +7,7 @@
   var serialProject = null;
   var serialChapter = 0;
   var serialChapterFile = "";
+  var serialChapterChars = 0;
 
   /* 后端项目 → 卡片数据（id 用目录路径，保证能在磁盘上定位） */
   function mapProject(p) {
@@ -14,6 +15,7 @@
     return {
       id: p.dir, dir: p.dir, title: p.title, sub: "连载项目",
       ch: p.chapters, done: p.done, words: fmtWords(p.chars),
+      chars: Number(p.chars) || 0,
       c1: c[0], c2: c[1], real: true,
       cover: p.cover
         ? "/api/project/cover?dir=" + encodeURIComponent(p.dir) + "&v=" + encodeURIComponent(p.cover)
@@ -41,7 +43,7 @@
   /* 正在拖拽的章节序号（−1 = 没在拖） */
   var dragChapIdx = -1;
 
-  function renderSerialChapters(titles, cur, volumes) {
+  function renderSerialChapters(chapTitles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
     serialChapter = cur || 0;
@@ -49,7 +51,7 @@
 
     var html = "";
     var lastVol = null;
-    titles.forEach(function (t, i) {
+    chapTitles.forEach(function (t, i) {
       var v = volumes[i] || "";
       if (v !== lastVol) {
         var folded = !!collapsedVols[v];
@@ -62,7 +64,7 @@
         ' draggable="true"' +
         (collapsedVols[v] ? " hidden" : "") + ">" +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
-        '<span class="cname">' + esc(t) + '</span>' +
+        '<span class="cname" data-raw="' + esc(t) + '">' + esc(String(t || "").replace(/^\d{3}\s+/, "")) + '</span>' +
         '<span class="cops">' +
           '<button data-op="up" title="上移">↑</button>' +
           '<button data-op="down" title="下移">↓</button>' +
@@ -77,7 +79,7 @@
         e.stopPropagation();
         var key = el.dataset.vol || "";
         collapsedVols[key] = !collapsedVols[key];
-        renderSerialChapters(titles, serialChapter, volumes);
+        renderSerialChapters(chapTitles, serialChapter, volumes);
       });
     });
 
@@ -225,6 +227,7 @@
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
       if (!r || !r.ok || !cmSerial) return;
       serialChapterFile = (r.files || [])[serialChapter] || "";
+      serialChapterChars = (r.text || "").replace(/\s/g, "").length;
       renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
       dirty = false;

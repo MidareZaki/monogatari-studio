@@ -10,6 +10,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -28,28 +29,12 @@ function ok(name, cond, extra) {
 }
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-epub-"));
-  for (const f of ["app.py", "store.py", "exporter.py", "epub.py"]) {
-    await copyFile(path.join(ROOT, f), path.join(tmp, f));
-  }
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-
-  const dirs = {
-    data: path.join(tmp, "data"),
-    music: path.join(tmp, "music"),
-    projects: path.join(tmp, "projects"),
-    exports: path.join(tmp, "exports"),
-  };
-  for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
-  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({
-    onboarded: true, workshopName: "物语工坊", penName: ""
-  }), "utf8");
-
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "第一卷\r\n第一章 起\r\n正文一\r\n", "utf8");
-
+  return startTestServer({
+    prefix: "ws-epub-",
+    mainText: "第一卷\r\n第一章 起\r\n正文一\r\n",
+    setup: async (ctx) => {
   /* 用 Python 标准库拼一本测试 EPUB（含两章、封面、插图、恶意脚本/事件属性、书内跳转） */
-  const builder = path.join(tmp, "make_epub.py");
+  const builder = path.join(ctx.tmp, "make_epub.py");
   await writeFile(builder, `
 import base64, sys, zipfile
 out = sys.argv[1]
@@ -123,41 +108,13 @@ with zipfile.ZipFile(out, "w") as z:
     z.writestr("OEBPS/img/pic.png", png)
     z.writestr("OEBPS/img/tall.bmp", tall_bmp)
 `, "utf8");
-  const epubPath = path.join(tmp, "异世界手记.epub");
-  const r = spawnSync(PYTHON, [builder, epubPath], { cwd: tmp, encoding: "utf8" });
+  const epubPath = path.join(ctx.tmp, "异世界手记.epub");
+  ctx.epubPath = epubPath;
+  const r = spawnSync(PYTHON, [builder, epubPath], { cwd: ctx.tmp, encoding: "utf8" });
   if (r.status !== 0) throw new Error("生成测试 EPUB 失败：" + r.stderr);
 
-  const env = {
-    ...process.env,
-    WS_MAIN_DOC: mainDoc,
-    WS_PROJECTS: dirs.projects,
-    WS_EXPORTS: dirs.exports,
-    WS_MUSIC: dirs.music,
-  };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], {
-    cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"],
-  });
-  const base = await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("服务 30 秒内没起来")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (chunk) => {
-      buf += chunk;
-      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.stderr.on("data", (c) => process.env.VERBOSE && process.stderr.write(c));
-    proc.on("exit", (code) => { clearTimeout(timer); reject(new Error("服务提前退出，code=" + code)); });
-  });
-
-  return {
-    base, tmp, epubPath,
-    close: async () => {
-      try { proc.kill(); } catch { /* 忽略 */ }
-      await new Promise((r2) => setTimeout(r2, 300));
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
     },
-  };
+  });
 }
 
 async function main() {

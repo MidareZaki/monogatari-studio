@@ -12,6 +12,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -46,59 +47,15 @@ function ok(name, cond, extra) {
 }
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-music-"));
-  await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
-  await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
-  await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
-  await copyFile(path.join(ROOT, "epub.py"), path.join(tmp, "epub.py"));
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-
-  const music = path.join(tmp, "music");
-  for (const d of ["data", "projects", "exports"]) await mkdir(path.join(tmp, d), { recursive: true });
-  /* 预置为老用户（已完成首次命名），避免命名弹窗挡住后续断言 */
-  await writeFile(path.join(tmp, "data", "settings.json"), JSON.stringify({
-    onboarded: true, workshopName: "物语工坊", penName: ""
-  }), "utf8");
-  await mkdir(music, { recursive: true });
-  /* 文件名排序后 alpha 在前、beta 在后，方便断言「记住了第二首」；
-     两个文件都给足长度，才测得出「播放进度」 */
-  await writeFile(path.join(music, "alpha.wav"), makeWav(12));
-  await writeFile(path.join(music, "beta.wav"), makeWav(20));
-  /* 短的一首，用来验证「播完自动切下一首」 */
-  await writeFile(path.join(music, "gamma.wav"), makeWav(3));
-
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "序章\r\n第一章\r\n正文\r\n", "utf8");
-
-  const env = {
-    ...process.env,
-    WS_MAIN_DOC: mainDoc,
-    WS_PROJECTS: path.join(tmp, "projects"),
-    WS_EXPORTS: path.join(tmp, "exports"),
-    WS_MUSIC: music,
-  };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], { cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"] });
-
-  const base = await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("服务启动超时")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (c) => {
-      buf += c;
-      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (m) { clearTimeout(timer); resolve(m[0]); }
-    });
-    proc.on("exit", (code) => { clearTimeout(timer); reject(new Error("服务提前退出 " + code)); });
-  });
-
-  return {
-    base, tmp,
-    close: async () => {
-      try { proc.kill(); } catch {}
-      await new Promise((r) => setTimeout(r, 300));
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
+  return startTestServer({
+    prefix: "ws-music-",
+    mainText: "序章\r\n第一章\r\n正文\r\n",
+    setup: async (ctx) => {
+      await writeFile(path.join(ctx.dirs.music, "alpha.wav"), makeWav(12));
+      await writeFile(path.join(ctx.dirs.music, "beta.wav"), makeWav(20));
+      await writeFile(path.join(ctx.dirs.music, "gamma.wav"), makeWav(3));
     },
-  };
+  });
 }
 
 async function main() {

@@ -114,9 +114,9 @@ body:not(.dark).has-bg .sidedrawer { background: rgba(250, 250, 252, .72); }
 #bgTint { transition: background var(--t-slow) ease-out; }
 
 /* 今日目标环形进度 */
-.todaycard .tc-wrap { display: flex; align-items: center; gap: 9px; }
+.todaycard .tc-wrap { display: flex; align-items: center; gap: 6px; }
 .todaycard .tc-body { flex: 1 1 auto; min-width: 0; }
-.tring { width: 34px; height: 34px; flex: none; transform: rotate(-90deg); }
+.tring { width: 28px; height: 28px; flex: none; transform: rotate(-90deg); }
 .tring-track { fill: none; stroke: var(--line); stroke-width: 3; }
 .tring-arc {
   fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round;
@@ -385,3 +385,6 @@ body.no-anim .rtext .epub-content img { animation: none !important; transition: 
 .lf-appear-hit{display:flex;flex-direction:column;gap:2px;text-align:left;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--face-2);color:var(--text);cursor:pointer}
 .lf-appear-hit b{font-size:12px}
 .lf-appear-hit span{font-size:11.5px;color:var(--sub)}
+
+/* [hidden] 必须胜过组件 display（例如关系弹窗新建模式隐藏「删除连线」） */
+.btn[hidden] { display: none !important; }

@@ -1,8 +1,9 @@
 {
   "scripts": {
-    "check": "node scripts/build-app.mjs && node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py exporter.py && eslint web/*.js && ruff check .",
-    "lint": "node scripts/build-app.mjs && eslint web/*.js && ruff check .",
+    "check": "node scripts/build-app.mjs && node scripts/build-bundles.mjs && node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py exporter.py && eslint web/*.js && ruff check .",
+    "lint": "node scripts/build-app.mjs && node scripts/build-bundles.mjs && eslint web/*.js && ruff check .",
     "build:app": "node scripts/build-app.mjs",
+    "build:bundles": "node scripts/build-bundles.mjs",
     "build:cm6": "esbuild src/cm6-entry.js --bundle --minify --format=iife --outfile=web/vendor/cm6.js",
     "test:backend": "python -m unittest tests.smoke_test",
     "test:ui": "node tests/ui.smoke.mjs",
@@ -12,9 +13,11 @@
     "test:epub": "node tests/epub.mjs",
     "test:loregraph": "node tests/loregraph.mjs",
     "test:interlink": "node tests/interlink.mjs",
+    "test:flow": "node tests/userflow.mjs",
     "test:fast": "npm run check && npm run test:backend",
-    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph && npm run test:interlink",
-    "build": "node scripts/build.mjs"
+    "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph && npm run test:interlink && npm run test:flow",
+    "build": "node scripts/build.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "dependencies": {
     "codemirror": "^6.0.2",

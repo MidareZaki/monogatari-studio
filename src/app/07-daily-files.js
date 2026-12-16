@@ -37,6 +37,19 @@
           clearAutosave();
           setSaveState("已保存 " + r.time);
           loadStats();
+          var newChars = (stext || "").replace(/\s/g, "").length;
+          if (typeof paintSerialGauge === "function") paintSerialGauge(newChars);
+          if (serialProject) {
+            var oldChars = Number(serialChapterChars) || 0;
+            if (oldChars === 0 && newChars > 0) serialProject.done = Math.min(Number(serialProject.ch) || 1, (Number(serialProject.done) || 0) + 1);
+            serialProject.chars = Math.max(0, (Number(serialProject.chars) || 0) + (newChars - oldChars));
+            serialProject.words = fmtWords(serialProject.chars);
+            serialChapterChars = newChars;
+            if ($("#wbMeta")) $("#wbMeta").textContent = "已写 " + serialProject.done + "/" + serialProject.ch + " 章 · " + serialProject.words + " 字";
+            if ($("#serialBookSub")) $("#serialBookSub").textContent = serialProject.ch + " 章 · " + serialProject.words + " 字";
+            if ($("#serialBarFill")) $("#serialBarFill").style.width = (serialProject.ch ? Math.round((serialProject.done / serialProject.ch) * 100) : 0) + "%";
+            if ($("#serialBarText")) $("#serialBarText").textContent = serialProject.done + " / " + serialProject.ch;
+          }
           flashStatus(
             (auto ? "自动保存 · " : "已保存 · ") + r.time +
             " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");

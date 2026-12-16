@@ -73,6 +73,12 @@ export default [
       "no-sparse-arrays": "error",
       "no-control-regex": "error",
       "no-empty": ["warn", { allowEmptyCatch: true }],
+      "no-shadow": "error",
+      "no-implicit-globals": "error",
+      "no-constant-condition": "error",
+      "no-unsafe-finally": "error",
+      "no-throw-literal": "error",
+      "no-loss-of-precision": "error",
     },
   },
 ];

@@ -482,3 +482,168 @@ def make_backup(path):
         return dst
     except Exception:
         return None
+
+
+# --------------------------------------------------------------------------- #
+# 跨库搜索（全局搜索 / 角色出场反查）
+# --------------------------------------------------------------------------- #
+def load_lore_doc():
+    try:
+        with open(os.path.join(app_dir(), "data", "lore.json"), "r", encoding="utf-8") as f:
+            doc = json.load(f)
+        return doc if isinstance(doc, dict) else {}
+    except Exception:
+        return {}
+
+
+def search_sources(q, with_lore=True, projects_root="", main_doc=""):
+    """跨书库 / 连载项目 / 日常主稿 / 设定搜索（全局搜索与出场反查共用）。"""
+    import epub as epub_lib
+    needle = (q or "").strip()
+    out = {"q": needle, "library": [], "projects": [], "daily": [], "lore": []}
+    if not needle:
+        return out
+    low = needle.lower()
+    qlen = len(needle)
+    per = 12
+
+    def ctx(text, pos):
+        before = re.sub(r"\s+", " ", text[max(0, pos - 28):pos]).strip()
+        after = re.sub(r"\s+", " ", text[pos + qlen:pos + qlen + 28]).strip()
+        return before, text[pos:pos + qlen], after
+
+    # 1) 书库
+    try:
+        for b in load_library().get("books", []):
+            if len(out["library"]) >= 40:
+                break
+            p = b.get("path") or ""
+            if not p or not os.path.isfile(p):
+                continue
+            bid = b.get("id") or book_id(p)
+            btitle = b.get("title") or os.path.basename(p)
+            try:
+                if p.lower().endswith(".epub"):
+                    ed = epub_lib.load_epub(p)
+                    chaps = [(c["title"], c["text"]) for c in ed["chapters"]]
+                else:
+                    bk = load_book_cached(p)
+                    chaps = [(c["title"], bk["text"][c["start"]:c["end"]]) for c in bk["chaps"]]
+            except Exception:
+                continue
+            got = 0
+            for ci, (ctitle, ctext) in enumerate(chaps):
+                pos = ctext.lower().find(low)
+                while pos >= 0 and got < per and len(out["library"]) < 40:
+                    before, hit, after = ctx(ctext, pos)
+                    out["library"].append({
+                        "kind": "library", "id": bid, "path": p, "title": btitle,
+                        "chapter": ctitle, "index": ci,
+                        "before": before, "hit": hit, "after": after,
+                    })
+                    got += 1
+                    pos = ctext.lower().find(low, pos + max(1, qlen))
+            if got >= per:
+                break
+    except Exception:
+        pass
+
+    # 2) 连载项目
+    try:
+        root = projects_root
+        if os.path.isdir(root):
+            for name in sorted(os.listdir(root)):
+                d = os.path.join(root, name)
+                pj = os.path.join(d, "project.json")
+                if not os.path.isfile(pj) or len(out["projects"]) >= 40:
+                    continue
+                try:
+                    with open(pj, "r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                except Exception:
+                    continue
+                ptitle = meta.get("title") or name
+                got = 0
+                for ci, c in enumerate(meta.get("chapters") or []):
+                    fp = os.path.join(d, "章节", c.get("file") or "")
+                    if not os.path.isfile(fp):
+                        continue
+                    try:
+                        text, _, _ = read_text(fp)
+                    except Exception:
+                        continue
+                    pos = text.lower().find(low)
+                    while pos >= 0 and got < per and len(out["projects"]) < 40:
+                        before, hit, after = ctx(text, pos)
+                        out["projects"].append({
+                            "kind": "serial", "dir": d, "projectTitle": ptitle,
+                            "title": c.get("name") or "", "chapter": c.get("name") or "",
+                            "chapterFile": c.get("file") or "", "index": ci,
+                            "before": before, "hit": hit, "after": after,
+                        })
+                        got += 1
+                        pos = text.lower().find(low, pos + max(1, qlen))
+                if got >= per:
+                    break
+    except Exception:
+        pass
+
+    # 3) 日常主稿
+    try:
+        if os.path.isfile(main_doc):
+            bk = load_book_cached(main_doc)
+            got = 0
+            for ci, c in enumerate(bk["chaps"]):
+                ctext = bk["text"][c["start"]:c["end"]]
+                pos = ctext.lower().find(low)
+                while pos >= 0 and got < per:
+                    before, hit, after = ctx(ctext, pos)
+                    out["daily"].append({
+                        "kind": "daily", "path": main_doc, "title": "主稿",
+                        "chapter": c["title"], "index": ci,
+                        "before": before, "hit": hit, "after": after,
+                    })
+                    got += 1
+                    pos = ctext.lower().find(low, pos + max(1, qlen))
+            if got >= per:
+                pass
+    except Exception:
+        pass
+
+    # 4) 设定（角色 / 词条 / 大纲，全部作品）
+    if with_lore:
+        try:
+            doc = load_lore_doc()
+            works = doc.get("works") or []
+            for w in works:
+                if len(out["lore"]) >= 40:
+                    break
+                wid = w.get("id") or ""
+                wname = w.get("name") or "未命名作品"
+                groups = (
+                    ("character", w.get("characters") or [], "name",
+                     ("alias", "role", "faction", "traits", "notes", "hiddenNotes"), "角色"),
+                    ("entry", w.get("entries") or [], "title",
+                     ("content", "category"), "词条"),
+                    ("outline", w.get("outlines") or [], "title",
+                     ("notes", "foreshadow", "volume"), "大纲"),
+                )
+                for itype, arr, main_field, extra_fields, label in groups:
+                    for it in arr:
+                        if len(out["lore"]) >= 40:
+                            break
+                        title = str(it.get(main_field) or "未命名")
+                        hay = " ".join([title] + [str(it.get(k) or "") for k in extra_fields])
+                        pos = hay.lower().find(low)
+                        if pos < 0:
+                            continue
+                        before, hit, after = ctx(hay, pos)
+                        out["lore"].append({
+                            "kind": "lore", "workId": wid, "workName": wname,
+                            "itemType": itype, "itemId": it.get("id") or "",
+                            "label": label, "title": title,
+                            "before": before, "hit": hit, "after": after,
+                        })
+        except Exception:
+            pass
+    return out

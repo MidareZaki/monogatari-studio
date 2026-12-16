@@ -8,6 +8,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { startTestServer } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -15,23 +16,10 @@ let passed = 0; const failures = [];
 function ok(name, cond, extra) { if (cond) { passed++; console.log("  ✓ " + name); } else { failures.push(name + (extra ? " — " + extra : "")); console.log("  ✗ " + name + (extra ? " — " + extra : "")); } }
 
 async function startServer() {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "ws-inter-"));
-  for (const f of ["app.py", "store.py", "exporter.py", "epub.py"]) await copyFile(path.join(ROOT, f), path.join(tmp, f));
-  await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
-  const dirs = { data: path.join(tmp, "data"), music: path.join(tmp, "music"), projects: path.join(tmp, "projects"), exports: path.join(tmp, "exports") };
-  for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
-  await writeFile(path.join(dirs.data, "settings.json"), JSON.stringify({ onboarded: true, workshopName: "物语工坊", penName: "" }), "utf8");
-  const mainDoc = path.join(tmp, "main.txt");
-  await writeFile(mainDoc, "第一章 起\r\n洛琪希 站在门口。\r\n第二章 承\r\n正文二\r\n", "utf8");
-  const env = { ...process.env, WS_MAIN_DOC: mainDoc, WS_PROJECTS: dirs.projects, WS_EXPORTS: dirs.exports, WS_MUSIC: dirs.music };
-  const proc = spawn(PYTHON, ["app.py", "--serve-only"], { cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"] });
-  const base = await new Promise((resolve, reject) => {
-    let buf = ""; const timer = setTimeout(() => reject(new Error("服务 30 秒内没起来")), 30000);
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (c) => { buf += c; const m = buf.match(/http:\/\/127\.0\.0\.1:\d+/); if (m) { clearTimeout(timer); resolve(m[0]); } });
-    proc.on("exit", (code) => { clearTimeout(timer); reject(new Error("服务提前退出 " + code)); });
+  return startTestServer({
+    prefix: "ws-inter-",
+    mainText: "第一章 起\r\n洛琪希 站在门口。\r\n第二章 承\r\n正文二\r\n",
   });
-  return { base, close: async () => { try { proc.kill(); } catch { /* 忽略 */ } await new Promise((r) => setTimeout(r, 300)); await rm(tmp, { recursive: true, force: true }).catch(() => {}); } };
 }
 async function waitFor(fn, ms = 5000) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch (e) { /* 重试 */ } await new Promise((r) => setTimeout(r, 150)); } return false; }
 
