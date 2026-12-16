@@ -64,6 +64,8 @@ async function main() {
   }
 
   console.log("1/5 准备纯 ASCII 构建目录");
+  /* web/app.js 由 src/app/*.js 拼接生成，打包前先同步一次 */
+  run(process.execPath, [path.join(ROOT, "scripts", "build-app.mjs")]);
   for (const d of [PACK, BUILD, DIST_NEW]) rmSync(d, { recursive: true, force: true });
   mkdirSync(PACK, { recursive: true });
   for (const f of ["app.py", "store.py"]) {

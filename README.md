@@ -40,7 +40,7 @@ D:\ai-misc\dist-lab\run-lab.bat
 ├── store.py                数据层：路径 / 书库 / 统计 / 备份 / 文件读写
 ├── web\
 │   ├── index.html          单页（四模式 DOM + 弹层 / 抽屉）
-│   ├── app.js              日常 + 阅读 + 连载业务
+│   ├── app.js              日常 + 阅读 + 连载业务（由 src/app/ 14 个分片拼接生成，勿直接改）
 │   ├── lore.js             设定模式（window.WSLore）
 │   ├── music.js            音乐：面板 / 歌单 / 球化 / MCI 控制
 │   ├── api.js              window.WSAPI：fetch 封装
@@ -48,11 +48,13 @@ D:\ai-misc\dist-lab\run-lab.bat
 │   ├── anim.js             ANIM.* 动效工具
 │   ├── vendor\cm6.js       离线打包的 CodeMirror 6（勿手改）
 │   └── css\                01-base → 09-lore（09-lore.css 为设定模式）
+├── src\app\                app.js 源码分片（01-shell … 14-layout）
 ├── src\cm6-entry.js        CM6 打包入口
 ├── scripts\build.mjs       一键打包（输出 dist-lab）
+├── scripts\build-app.mjs   把 src/app/*.js 拼成 web/app.js
 ├── tests\                  smoke_test.py / ui.smoke.mjs / music.memory.mjs
 ├── assets\app.ico
-├── package.json            check / test:fast / test / build / build:cm6
+├── package.json            check / build:app / test:fast / test / build / build:cm6
 ├── 接手说明.md             完整交接文档（坑表在 §8）
 └── 交接-Antigravity.md     实验版专项说明
 ```
@@ -60,14 +62,19 @@ D:\ai-misc\dist-lab\run-lab.bat
 脚本加载顺序（`index.html` 末尾）：
 `vendor/cm6.js` → `api.js` → `anim.js` → `util.js` → `music.js` → `lore.js` → `app.js`
 
+`app.js` 的源码拆在 `src/app/` 下 14 个按主题命名的分片（01-shell … 14-layout），
+由 `scripts/build-app.mjs` 按文件名顺序拼成同一个外层 IIFE 输出到 `web/app.js`，行为与单文件等价。
+改分片后运行 `npm run build:app`（`npm run check` / `npm test` / `npm run build` 会自动先拼接）。
+
 ## 开发与验证
 
 ```bash
 cd "D:/ai-misc/工程-实验"
 
-npm run check        # 5 个 web/*.js + app.py/store.py 语法
+npm run check        # 先拼 web/app.js，再查语法（5 个 web/*.js + app.py/store.py）
 npm run test:fast    # check + 后端 24 组
 npm test             # 后端 24 + 前端 113 + 音乐 27 = 164 项
+npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6
 npm run build        # 构建 + 覆盖 dist-lab + 启动验证（--no-start 只构建）
 ```

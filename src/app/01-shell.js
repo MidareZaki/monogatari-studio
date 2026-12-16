@@ -1,0 +1,226 @@
+/* ============================================================================
+   app.js 源码分片 01 / 14：外壳 —— 全局状态、模式切换、侧栏、批量选择
+   ----------------------------------------------------------------------------
+   注意：这不是单独运行的文件。src/app/*.js 会按文件名顺序被
+   scripts/build-app.mjs 拼成同一个外层 IIFE，输出到 web/app.js。
+   改完任何分片后运行 npm run build:app（npm run check / npm test / npm run build
+   都会自动先拼接）。不要直接改 web/app.js —— 那是生成产物。
+
+   分片一览：
+     01-shell.js            全局状态 / 模式切换 / 侧栏 / 批量
+     02-reader.js           阅读器：章节 / 书签 / 抽屉 / 翻页 / 纯阅读
+     03-keys.js             全局快捷键 / 状态栏时钟
+     04-library.js          书库：封面卡片 / 排序 / 搜索 / 右键动作 / 标签批注 / 导入
+     05-find.js             查找 / 替换
+     06-settings.js         设置抽屉 / 主题 / 阅读字号行宽 / 历史 / Diff / 专注
+     07-daily-files.js      编辑器工具栏菜单 / 保存 / 另存为 / 打开文件对话框
+     08-daily-tabs.js       日常标签页 / 拖拽 / 草稿恢复 / 输入框快捷键 / 插入「」
+     09-daily-tools.js      错别字 / 重复词 / 标点检查
+     10-serial-core.js      连载项目库 / 章节树 / 写作界面 / 侧栏仪表
+     11-serial-export.js    打字速度 / 每日统计 / 新建卷章 / 导出 / 回收站 / 章节菜单
+     12-settings-persist.js 设置持久化（本地 + 后端）
+     13-editor.js           CodeMirror 6 编辑器 / 字数统计 / 启动流程 / 编辑区右键
+     14-layout.js           滑块 / 阅读字体 / 笔记本横线 / 界面缩放 / 窗口边缘拖拽
+   ============================================================================ */
+(function () {
+  "use strict";
+
+  var shell = $("#shell");
+  var views = {
+    daily: $("#view-daily"),
+    read: $("#view-read"),
+    serial: $("#view-serial"),
+    lore: $("#view-lore")
+  };
+  var current = "daily";
+  var dailyGoal = 12000;
+  var lastStats = null;
+  var DRAFTS_KEY = "ws.dailyDrafts";
+  var draftTimer = 0;
+  var READ_FONTS = {
+    "default": "inherit",
+    serif: '"Source Han Serif SC", "Noto Serif SC", "Songti SC", "SimSun", serif',
+    sans: '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif',
+    kai: '"KaiTi", "STKaiti", "FangSong", serif'
+  };
+  var readFont = "default";
+  var readFontSize = 20;
+  var readLineWidthChars = 43;
+  var notebookLines = true;
+  var readBottomAt = 0;
+  var readWheelLock = 0;
+  var titles = {
+    daily: "日常 · Re：无职转生 作者：乱崎 .txt",
+    read: "阅读 · 书库",
+    serial: "连载 · 项目库",
+    lore: "设定 · 设定集与大纲"
+  };
+
+  /* ---------------------------------------------------------- 模式切换 */
+  function setMode(name) {
+    if (!views[name] || name === current) return;
+    var from = views[current];
+    current = name;
+    document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
+    if (window.WSMusic) window.WSMusic.close();   /* 切页时收起音乐面板，播放不中断 */
+    if (typeof closeFind === "function") closeFind();     /* 查找栏不跨模式残留 */
+    ANIM.switchView(from, views[name]);
+
+    $$(".modeitem").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.mode === name);
+    });
+    $("#wintitle").textContent = titles[name];
+
+    /* 切到阅读/连载后，让列表错落入场一次（等切换动画走完再播） */
+    if (name !== "daily") {
+      setTimeout(function () {
+        var sel = name === "read" ? ".chap" : (name === "lore" ? ".lore-card" : ".citem");
+        ANIM.listIn(views[name], sel);
+      }, ANIM.DUR + 40);
+    }
+    /* 切回阅读模式后重新分页：视图刚显示时尺寸为 0，立即分页会失败 */
+    if (name === "read") {
+      setTimeout(function () { paginate(); }, ANIM.DUR + 80);
+    }
+  }
+
+  $$(".navitem[data-mode]").forEach(function (b) {
+    b.addEventListener("click", function () { setMode(b.dataset.mode); });
+  });
+  $$(".navsub").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var name = b.textContent.replace("参考", "").trim();
+      var mode = b.dataset.open || "daily";
+      if (mode === "read") {
+        /* 参考书：切到阅读模式并直接打开《无职转生~到了异世界就拿出真本事~》 */
+        setMode("read");
+        var tries = 0;
+        var openRef = function () {
+          var hit = null;
+          books.forEach(function (x) {
+            if (!hit && (x.title || "").indexOf("到了异世界就拿出真本事") >= 0) hit = x;
+          });
+          if (hit) {
+            openBook(hit.id);
+            flashStatus("已打开参考书：" + hit.title, "ok");
+            return;
+          }
+          /* 书库可能还在异步加载，稍等重试一次 */
+          if (!books.length && tries < 3) {
+            tries++;
+            loadLibrary();
+            setTimeout(openRef, 600);
+            return;
+          }
+          flashStatus("书库里没有《无职转生~到了异世界就拿出真本事~》，先导入", "warn");
+        };
+        openRef();
+      } else {
+        setMode("daily");
+        addTab(name);
+        flashStatus("已打开 " + name, "ok");
+      }
+    });
+  });
+
+  /* ---------------------------------------------------------- 侧栏折叠 */
+  var railAnimTimer = 0;
+  function toggleRail() {
+    shell.classList.toggle("compact");
+    var folded = shell.classList.contains("compact");
+    /* 音乐面板是 shell 外的固定定位元素，用 body 类同步侧栏状态 */
+    document.body.classList.toggle("rail-compact", folded);
+    $("#railfold").title = (folded ? "展开侧栏" : "收起侧栏") + " (Ctrl+B)";
+
+    /* 动画期间关掉毛玻璃、暂停正文分栏（见 02-shell.css 的 .rail-anim），
+       结束后移除并重新分栏，避免宽度过渡逐帧重排导致的卡顿 */
+    document.body.classList.add("rail-anim");
+    clearTimeout(railAnimTimer);
+    railAnimTimer = setTimeout(function () {
+      document.body.classList.remove("rail-anim");
+      if (typeof paginate === "function") paginate();
+    }, 240);
+  }
+  $("#railfold").addEventListener("click", toggleRail);
+
+  /* ---------------------------------------------------------- 参考书入口 */
+  /* 侧栏只保留一条参考书，文件组折叠按钮已移除 */
+
+  /* ---------------------------------------------------------- 批量：书库多选 */
+  var dock = $("#dock");
+  var batchMode = false;
+  var batchSel = new Set();
+
+  function batchUpdate() {
+    $("#dockText").textContent = "已选 " + batchSel.size + " 本";
+    var rm = $("#dockRemove");
+    if (rm) rm.disabled = batchSel.size === 0;
+    $$("#thumbgrid .bookcard").forEach(function (el) {
+      el.classList.toggle("sel", batchSel.has(String(el.dataset.id)));
+    });
+  }
+
+  function startBatch() {
+    if (current !== "read") setMode("read");
+    batchMode = true;
+    batchSel.clear();
+    document.body.classList.add("batch-mode");
+    ANIM.dockIn(dock);
+    batchUpdate();
+    flashStatus("批量模式：点书卡多选，再点侧栏「批量」退出", "warn");
+  }
+
+  function stopBatch() {
+    batchMode = false;
+    batchSel.clear();
+    document.body.classList.remove("batch-mode");
+    ANIM.dockOut(dock);
+    $$("#thumbgrid .bookcard").forEach(function (el) { el.classList.remove("sel"); });
+  }
+
+  function toggleBatch() {
+    if (batchMode) stopBatch(); else startBatch();
+  }
+
+  if ($("#btnDock")) $("#btnDock").addEventListener("click", toggleBatch);
+  if ($("#btnBatchLib")) $("#btnBatchLib").addEventListener("click", toggleBatch);
+  $("#dockClose").addEventListener("click", stopBatch);
+
+  $("#dockAll").addEventListener("click", function () {
+    var list = $$("#thumbgrid .bookcard");
+    if (!list.length) return;
+    var all = list.every(function (el) { return batchSel.has(String(el.dataset.id)); });
+    batchSel.clear();
+    if (!all) {
+      list.forEach(function (el) { batchSel.add(String(el.dataset.id)); });
+    }
+    batchUpdate();
+  });
+
+  $("#dockRemove").addEventListener("click", function () {
+    if (!batchSel.size) return;
+    var ids = Array.from(batchSel);
+    askConfirm("移出书库？", "把选中的 " + ids.length + " 本书从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+      .then(function (yes) {
+        if (!yes) return null;
+        var jobs = [];
+        ids.forEach(function (id) {
+          var hit = null;
+          books.forEach(function (x) { if (String(x.id) === String(id)) hit = x; });
+          if (hit) {
+            jobs.push(window.WSAPI.libraryRemove(hit.id, hit.path).catch(function () { return null; }));
+          }
+        });
+        return Promise.all(jobs);
+      })
+      .then(function (res) {
+        if (!res) return;
+        flashStatus("已移出 " + ids.length + " 本", "ok");
+        stopBatch();
+        loadLibrary();
+      })
+      .catch(function (e) {
+        flashStatus("移出失败：" + e.message, "err");
+      });
+  });
+

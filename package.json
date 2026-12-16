@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "check": "node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py",
+    "check": "node scripts/build-app.mjs && node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py",
+    "build:app": "node scripts/build-app.mjs",
     "build:cm6": "esbuild src/cm6-entry.js --bundle --minify --format=iife --outfile=web/vendor/cm6.js",
     "test:backend": "python -m unittest tests.smoke_test",
     "test:ui": "node tests/ui.smoke.mjs",
