@@ -41,6 +41,7 @@ async function startServer() {
   await copyFile(path.join(ROOT, "app.py"), path.join(tmp, "app.py"));
   await copyFile(path.join(ROOT, "store.py"), path.join(tmp, "store.py"));
   await copyFile(path.join(ROOT, "exporter.py"), path.join(tmp, "exporter.py"));
+  await copyFile(path.join(ROOT, "epub.py"), path.join(tmp, "epub.py"));
   await cp(path.join(ROOT, "web"), path.join(tmp, "web"), { recursive: true });
 
   const dirs = {

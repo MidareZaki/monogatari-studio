@@ -163,7 +163,7 @@
                 <input type="range" id="libCardSize" min="100" max="230" step="10" value="150" aria-label="书卡大小">
               </label>
               <button class="btn ghost" id="btnBatchLib" title="多选书目">批量</button>
-              <button class="btn ghost" id="btnImport">＋ 导入 txt</button>
+              <button class="btn ghost" id="btnImport">＋ 导入书籍</button>
               <div class="viewtoggle" role="group" aria-label="视图">
                 <button class="vt on" data-vt="grid" title="网格视图">▦</button>
                 <button class="vt" data-vt="list" title="列表视图">≡</button>
@@ -777,11 +777,11 @@
 <!-- 导入 txt 弹层（原型：模拟选择文件 → 自动分章 → 入书架） -->
 <div class="modal" id="importModal" hidden>
   <div class="modalbox">
-    <h3>导入 txt</h3>
-    <p class="modalnote">导入后自动识别「第 X 章 / 序章 / 卷」并分章；原文件不改动、不搬走。</p>
+    <h3>导入书籍</h3>
+    <p class="modalnote">支持 .txt / .md / .epub：文本按「第 X 章 / 序章 / 卷」自动分章，EPUB 读取内置目录与插图；原文件不改动、不搬走。</p>
     <div class="fd-path" style="margin-bottom: 12px">
       <span class="fd-dir">路径</span>
-      <input id="importPath" placeholder="输入 txt 文件的完整路径" spellcheck="false">
+      <input id="importPath" placeholder="输入 txt / md / epub 文件的完整路径" spellcheck="false">
     </div>
     <div class="picklist" id="pickList">
       <button class="pick" data-title="示例稿件 A" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">

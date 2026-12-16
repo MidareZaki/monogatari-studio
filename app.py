@@ -22,8 +22,9 @@ import threading
 import time
 import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
+import epub as epub_lib
 import store
 from exporter import write_epub
 from store import (
@@ -497,16 +498,21 @@ def music_list():
 TEXT_EXTS = (".txt", ".md", ".markdown")
 
 
+EPUB_EXTS = (".epub",)
+
+
 def import_path_ok(path):
     """导入用的路径校验：只读源文件，不受 ALLOW_ROOTS 限制。"""
     try:
         if not path or not os.path.isfile(path):
             return False, "找不到文件：%s" % path
-        if os.path.splitext(path)[1].lower() not in TEXT_EXTS:
-            return False, "只支持导入 .txt / .md"
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in TEXT_EXTS + EPUB_EXTS:
+            return False, "只支持导入 .txt / .md / .epub"
         size = os.path.getsize(path)
-        if size > 64 * 1024 * 1024:
-            return False, "文件超过 64 MB（%.1f MB），请先拆分" % (size / 1048576.0)
+        limit = 128 if ext in EPUB_EXTS else 64
+        if size > limit * 1024 * 1024:
+            return False, "文件超过 %d MB（%.1f MB），请先拆分" % (limit, size / 1048576.0)
         return True, ""
     except OSError as exc:
         return False, str(exc)
@@ -605,6 +611,8 @@ class AppHandler(QuietHandler):
         "/api/openfile": "_api_openfile",
         "/api/project/cover": "_api_project_cover",
         "/api/book": "_api_book",
+        "/api/epub": "_api_epub",
+        "/api/epub/asset": "_api_epub_asset",
         "/api/projects": "_api_projects",
         "/api/project": "_api_project",
         "/api/project/trash": "_api_project_trash",
@@ -943,9 +951,13 @@ class AppHandler(QuietHandler):
         books = []
         for b in lib["books"]:
             p = b.get("path", "")
+            is_epub = (b.get("format") == "epub") or p.lower().endswith(".epub")
             books.append({
                 "id": b.get("id") or book_id(p),
                 "path": p,
+                "format": "epub" if is_epub else "txt",
+                "author": b.get("author") or "",
+                "epub_cover": b.get("epub_cover") or "",
                 "title": b.get("title") or os.path.basename(p),
                 "chapters": b.get("chapters", 0),
                 "chars": b.get("chars", 0),
@@ -1015,6 +1027,40 @@ class AppHandler(QuietHandler):
                 truncated = True
                 break
             p = e["path"]
+            if p.lower().endswith(".epub"):
+                scan_budget -= e["size"]
+                try:
+                    edata = epub_lib.load_epub(p)
+                except Exception:
+                    continue
+                scanned += 1
+                bmeta = e["book"]
+                for ci, ch in enumerate(edata["chapters"]):
+                    ctext = ch["text"]
+                    low = ctext.lower()
+                    pos = low.find(needle)
+                    while pos >= 0:
+                        total += 1
+                        if len(items) < limit:
+                            pre = re.sub(r"\s+", " ", ctext[max(0, pos - 34):pos]).strip()
+                            post = re.sub(r"\s+", " ", ctext[pos + qlen:pos + qlen + 34]).strip()
+                            items.append({
+                                "id": bmeta.get("id") or book_id(p),
+                                "path": p,
+                                "title": bmeta.get("title") or os.path.basename(p),
+                                "index": ci,
+                                "chapter": ch["title"],
+                                "before": pre,
+                                "hit": ctext[pos:pos + qlen],
+                                "after": post,
+                            })
+                        if total >= 5000:
+                            truncated = True
+                            break
+                        pos = low.find(needle, pos + max(1, qlen))
+                    if total >= 5000:
+                        break
+                continue
             try:
                 if e["cur"]:
                     book = load_book_cached(p)      # 正在读的那本直接吃缓存
@@ -1072,6 +1118,52 @@ class AppHandler(QuietHandler):
         if not ok:
             self._json({"ok": False, "error": msg}, 400)
             return
+        ext = os.path.splitext(path)[1].lower()
+        if ext in EPUB_EXTS:
+            try:
+                edata = epub_lib.load_epub(path)
+            except epub_lib.EpubError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            except Exception as exc:
+                self._json({"ok": False, "error": "解析 EPUB 失败：%s" % exc}, 500)
+                return
+            bid = book_id(path)
+            lib = load_library()
+            entry = {
+                "id": bid,
+                "path": path,
+                "title": edata["title"] or os.path.splitext(os.path.basename(path))[0],
+                "author": edata["author"],
+                "format": "epub",
+                "encoding": "",
+                "newline": "",
+                "chapters": len(edata["chapters"]),
+                "chars": edata["chars"],
+                "epub_cover": edata.get("cover_href") or "",
+                "progress": {"chap": 0, "ratio": 0},
+                "bookmarks": [],
+            }
+            for i, b in enumerate(lib["books"]):
+                if b.get("id") == bid or b.get("path") == path:
+                    entry["progress"] = b.get("progress") or entry["progress"]
+                    entry["bookmarks"] = b.get("bookmarks") or []
+                    if b.get("favorite"):
+                        entry["favorite"] = True
+                    if b.get("cover"):
+                        entry["cover"] = b["cover"]
+                    if b.get("tags"):
+                        entry["tags"] = b["tags"]
+                    if b.get("note"):
+                        entry["note"] = b["note"]
+                    lib["books"][i] = entry
+                    break
+            else:
+                lib["books"].insert(0, entry)
+            save_library(lib)
+            self._json({"ok": True, "book": entry,
+                        "titles": [c["title"] for c in edata["chapters"]]})
+            return
         try:
             text, enc, newline = read_text(path)
         except Exception as exc:
@@ -1106,6 +1198,82 @@ class AppHandler(QuietHandler):
         save_library(lib)
         self._json({"ok": True, "book": entry, "titles": [c["title"] for c in chaps]})
 
+    def _api_epub(self):
+        """EPUB 阅读：返回书籍元数据、目录、全部章节标题与指定章节的净化 HTML。"""
+        qs = parse_qs(urlparse(self.path).query)
+        path = (qs.get("path") or [""])[0]
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件"}, 404)
+            return
+        if not path_allowed(path) and not book_registered(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        try:
+            edata = epub_lib.load_epub(path)
+        except epub_lib.EpubError as exc:
+            self._json({"ok": False, "error": str(exc)}, 400)
+            return
+        except Exception as exc:
+            self._json({"ok": False, "error": "解析 EPUB 失败：%s" % exc}, 500)
+            return
+        try:
+            i = int((qs.get("i") or ["0"])[0])
+        except ValueError:
+            i = 0
+        ch = epub_lib.chapter(edata, i)
+        cover_url = ""
+        if edata.get("cover_href"):
+            cover_url = ("/api/epub/asset?path=" + quote(path, safe="") +
+                         "&href=" + quote(edata["cover_href"], safe=""))
+        self._json({
+            "ok": True,
+            "path": path,
+            "format": "epub",
+            "book_title": edata["title"],
+            "author": edata["author"],
+            "language": edata["language"],
+            "publisher": edata["publisher"],
+            "description": edata["description"],
+            "cover": cover_url,
+            "toc": edata["toc"],
+            "titles": [c["title"] for c in edata["chapters"]],
+            "chapters": len(edata["chapters"]),
+            "chars": edata["chars"],
+            "index": ch["index"],
+            "title": ch["title"],
+            "chapter_title": ch["title"],
+            "chapter_html": ch["html"],
+            "chapter_text": ch["text"],
+            "chapter_chars": ch["chars"],
+            "text": ch["text"],
+        })
+
+    def _api_epub_asset(self):
+        """返回 EPUB 内的图片/封面字节（只允许图片扩展名，防路径穿越）。"""
+        qs = parse_qs(urlparse(self.path).query)
+        path = (qs.get("path") or [""])[0]
+        href = (qs.get("href") or [""])[0]
+        if not path or not os.path.isfile(path):
+            self._json({"ok": False, "error": "找不到文件"}, 404)
+            return
+        if not path_allowed(path) and not book_registered(path):
+            self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        try:
+            data, ctype = epub_lib.get_asset(path, href)
+        except epub_lib.EpubError as exc:
+            self._json({"ok": False, "error": str(exc)}, 404)
+            return
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "max-age=3600")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _api_book(self):
         qs = parse_qs(urlparse(self.path).query)
         path = (qs.get("path") or [""])[0]
@@ -1115,6 +1283,25 @@ class AppHandler(QuietHandler):
         # 白名单内的文件，或者书库里登记过的书（导入允许任意位置）
         if not path_allowed(path) and not book_registered(path):
             self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
+            return
+        if path.lower().endswith(".epub"):
+            try:
+                edata = epub_lib.load_epub(path)
+            except epub_lib.EpubError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            try:
+                ei = int((qs.get("i") or ["0"])[0])
+            except ValueError:
+                ei = 0
+            ech = epub_lib.chapter(edata, ei)
+            self._json({
+                "ok": True, "path": path, "encoding": "utf-8",
+                "titles": [c["title"] for c in edata["chapters"]],
+                "index": ech["index"], "title": ech["title"],
+                "chars": edata["chars"], "chapter_chars": ech["chars"],
+                "text": ech["text"], "html": ech["html"],
+            })
             return
         try:
             book = load_book_cached(path)
@@ -2788,7 +2975,7 @@ class Api:
                 webview.OPEN_DIALOG,
                 directory=os.path.dirname(MAIN_DOC),
                 allow_multiple=True,
-                file_types=("文本文件 (*.txt)", "所有文件 (*.*)"),
+                file_types=("书籍 (*.txt;*.md;*.epub)", "文本文件 (*.txt;*.md)", "EPUB (*.epub)", "所有文件 (*.*)"),
             )
         except Exception:
             return []

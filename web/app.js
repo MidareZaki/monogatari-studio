@@ -330,11 +330,20 @@
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
       var want = chapIdx;
-      window.WSAPI.book(currentBook.path, want).then(function (r) {
-        if (!r || !r.ok || want !== chapIdx) return;
-        paintText(r.text);
-        $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
-      }).catch(wsCatch("app"));
+      if (currentBook.isEpub) {
+        window.WSAPI.epub(currentBook.path, want).then(function (r) {
+          if (!r || !r.ok || want !== chapIdx) return;
+          paintEpubChapter(r);
+          $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
+            " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
+        }).catch(wsCatch("app"));
+      } else {
+        window.WSAPI.book(currentBook.path, want).then(function (r) {
+          if (!r || !r.ok || want !== chapIdx) return;
+          paintText(r.text);
+          $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
+        }).catch(wsCatch("app"));
+      }
       if (currentBook.progress) {
         currentBook.progress.chap = chapIdx;
         /* 打开书时保留待恢复位置；手动翻章才从章首开始 */
@@ -784,9 +793,21 @@
     var chap = (b.progress && b.progress.chap) || 0;
     var pct = b.chapters ? Math.round((chap / b.chapters) * 100) : 0;
     var c = coverFor(b.path || b.title);
+    var isEpub = b.format === "epub" || /\.epub$/i.test(b.path || "");
+    var cover = "";
+    if (b.cover) {
+      /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
+      cover = "/api/cover?id=" + encodeURIComponent(b.id) + "&v=" + encodeURIComponent(b.cover);
+    } else if (isEpub && b.epub_cover) {
+      cover = "/api/epub/asset?path=" + encodeURIComponent(b.path) +
+        "&href=" + encodeURIComponent(b.epub_cover);
+    }
+    var kind = isEpub ? ("EPUB" + (b.author ? " · " + b.author : "")) : "本地 txt";
     return {
       id: b.id, path: b.path, title: b.title,
-      sub: b.exists ? "本地 txt" : "文件已丢失",
+      sub: b.exists ? kind : "文件已丢失",
+      isEpub: isEpub,
+      author: b.author || "",
       ch: b.chapters, words: fmtWords(b.chars), pct: pct,
       chars: Number(b.chars) || 0,
       mtime: Number(b.mtime) || 0,
@@ -794,10 +815,7 @@
       tags: Array.isArray(b.tags) ? b.tags.slice() : [],
       note: b.note || "",
       c1: c[0], c2: c[1], real: true,
-      /* 自定义封面：带上封面文件名做版本号，换图后立刻生效 */
-      cover: b.cover
-        ? "/api/cover?id=" + encodeURIComponent(b.id) + "&v=" + encodeURIComponent(b.cover)
-        : "",
+      cover: cover,
       progress: b.progress || { chap: 0 },
       bookmarks: b.bookmarks || []
     };
@@ -810,7 +828,7 @@
       books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
       if (!books.length && grid) {
-        grid.innerHTML = '<div class="libempty">书库是空的，点右上角「＋ 导入 txt」</div>';
+        grid.innerHTML = '<div class="libempty">书库是空的，点右上角「＋ 导入书籍」</div>';
         $("#libCount").textContent = "0 本";
       }
     }).catch(wsCatch("app"));
@@ -841,6 +859,72 @@
     });
     /* 切章后正文是新建的 DOM，旧的 <mark> 已脱离文档树：
        查找栏还开着就按当前关键词重新算一遍，否则「下一处」会指向幽灵节点 */
+    if (fbOpen && isReadMode() && findQuery) refreshFind();
+  }
+
+  /* ---------- EPUB：把净化后的章节 HTML 画进阅读器 ---------- */
+  var epubRepagTimer = 0;
+
+  function epubRepaginate() {
+    if (epubRepagTimer) clearTimeout(epubRepagTimer);
+    epubRepagTimer = setTimeout(function () {
+      epubRepagTimer = 0;
+      if (document.body.classList.contains("read-paged")) paginate();
+    }, 80);
+  }
+
+  function paintEpubChapter(r) {
+    var box = $("#rtext");
+    var title = $("#rtitle");
+    if (!box || !title) return;
+    box.innerHTML = "";
+    box.appendChild(title);
+    var wrap = document.createElement("div");
+    wrap.className = "epub-content";
+    wrap.innerHTML = r.chapter_html || "<p>（本章为空）</p>";
+    box.appendChild(wrap);
+    delete box.dataset.src;
+    /* 书内跳章 */
+    wrap.querySelectorAll("a.epub-jump").forEach(function (a) {
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        var idx = Number(a.dataset.chapter);
+        if (isFinite(idx) && idx >= 0 && idx < chapters.length && idx !== chapIdx) {
+          chapIdx = idx;
+          renderChapter();
+        }
+      });
+    });
+    /* 脚注/章内锚点 */
+    wrap.querySelectorAll("a.epub-anchor-link").forEach(function (a) {
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        var id = decodeURIComponent((a.getAttribute("href") || "").slice(1));
+        if (!id) return;
+        var nodes = wrap.querySelectorAll("[id]");
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i].id === id) {
+            nodes[i].scrollIntoView({
+              block: "center",
+              behavior: (window.ANIM && ANIM.reduced && ANIM.reduced()) ? "auto" : "smooth"
+            });
+            return;
+          }
+        }
+      });
+    });
+    /* 图片加载完成/失败后，翻页模式需要重新分栏 */
+    wrap.querySelectorAll("img").forEach(function (img) {
+      img.addEventListener("load", epubRepaginate);
+      img.addEventListener("error", epubRepaginate);
+    });
+    requestAnimationFrame(function () {
+      paginate();
+      if (pendingFindJump && findMarks.length) {
+        pendingFindJump = false;
+        readJump(1);
+      }
+    });
     if (fbOpen && isReadMode() && findQuery) refreshFind();
   }
 
@@ -957,7 +1041,7 @@
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
       html = '<div class="libempty">' +
         (kw ? (hitsShown ? "书名没有匹配，正文命中见上方" : "没有匹配的书")
-            : "书库是空的，点右上角「＋ 导入 txt」") + "</div>";
+            : "书库是空的，点右上角「＋ 导入书籍」") + "</div>";
     }
     grid.innerHTML = html;
     $("#libCount").textContent = list.length + " 本";
@@ -1015,18 +1099,21 @@
       pendingPageRatio = (chap == null && b.progress &&
         typeof b.progress.ratio === "number")
         ? Math.max(0, Math.min(1, b.progress.ratio)) : -1;
-      window.WSAPI.book(b.path, start).then(function (r) {
+      var reqP = b.isEpub
+        ? window.WSAPI.epub(b.path, start)
+        : window.WSAPI.book(b.path, start);
+      reqP.then(function (r) {
         if (!r || !r.ok) {
           flashStatus("打不开：" + ((r && r.error) || "未知错误"), "err");
           return;
         }
         currentBook = b;
-        chapters = r.titles;
+        chapters = r.titles || [];
         chapterVols = r.volumes || [];
-        chapIdx = r.index;
+        chapIdx = r.index || 0;
         bookmarks = new Set((b.bookmarks || []).map(Number));
         renderTree();
-        paintText(r.text);
+        if (b.isEpub) paintEpubChapter(r); else paintText(r.text);
         showReader(b);
       }).catch(function (e) {
         flashStatus("打不开：" + e.message, "err");

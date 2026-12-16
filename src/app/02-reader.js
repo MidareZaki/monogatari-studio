@@ -46,11 +46,20 @@
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
       var want = chapIdx;
-      window.WSAPI.book(currentBook.path, want).then(function (r) {
-        if (!r || !r.ok || want !== chapIdx) return;
-        paintText(r.text);
-        $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
-      }).catch(wsCatch("app"));
+      if (currentBook.isEpub) {
+        window.WSAPI.epub(currentBook.path, want).then(function (r) {
+          if (!r || !r.ok || want !== chapIdx) return;
+          paintEpubChapter(r);
+          $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
+            " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
+        }).catch(wsCatch("app"));
+      } else {
+        window.WSAPI.book(currentBook.path, want).then(function (r) {
+          if (!r || !r.ok || want !== chapIdx) return;
+          paintText(r.text);
+          $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
+        }).catch(wsCatch("app"));
+      }
       if (currentBook.progress) {
         currentBook.progress.chap = chapIdx;
         /* 打开书时保留待恢复位置；手动翻章才从章首开始 */

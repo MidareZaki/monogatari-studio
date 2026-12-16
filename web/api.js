@@ -84,6 +84,11 @@
       return req("/api/book?path=" + encodeURIComponent(path) + "&i=" + (i || 0));
     },
 
+    /* EPUB 阅读：元数据 + 目录 + 指定章节的净化 HTML（i 为章节序号） */
+    epub: function (path, i) {
+      return req("/api/epub?path=" + encodeURIComponent(path) + "&i=" + (i || 0));
+    },
+
     /* 书库管理：改显示名 / 移出书库（都不动磁盘上的 txt） */
     libraryRename: function (id, title, path) {
       return req("/api/library/rename", {

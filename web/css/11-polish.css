@@ -238,3 +238,53 @@ body.no-anim #defaultDirModal .modalbox { animation: none !important; }
   .modal.onboard .guide-box { animation-duration: 1ms; }
 }
 body.no-anim .guide-step.in, body.no-anim .modal.onboard .guide-box { animation: none !important; }
+
+/* ---------- 书库 EPUB 阅读排版 ---------- */
+.rtext .epub-content img {
+  max-width: 100%; height: auto; display: block; margin: 14px auto;
+  border-radius: 6px; break-inside: avoid;
+}
+.rtext .epub-content figure { margin: 14px 0; break-inside: avoid; }
+.rtext .epub-content figcaption {
+  text-align: center; font-size: 12.5px; color: var(--read-dim, var(--sub)); margin-top: 6px;
+}
+.rtext .epub-content h1,
+.rtext .epub-content h2,
+.rtext .epub-content h3,
+.rtext .epub-content h4,
+.rtext .epub-content h5,
+.rtext .epub-content h6 {
+  text-indent: 0; line-height: 1.4; margin: 1.1em 0 .6em; font-weight: 650;
+  break-after: avoid;
+}
+.rtext .epub-content h1 { font-size: 1.35em; }
+.rtext .epub-content h2 { font-size: 1.25em; }
+.rtext .epub-content h3 { font-size: 1.15em; }
+.rtext .epub-content h4,
+.rtext .epub-content h5,
+.rtext .epub-content h6 { font-size: 1.05em; }
+.rtext .epub-content blockquote {
+  margin: 1em 0; padding: 4px 0 4px 14px;
+  border-left: 3px solid var(--accent); color: var(--sub);
+}
+.rtext .epub-content blockquote p { text-indent: 0; }
+.rtext .epub-content ul,
+.rtext .epub-content ol { margin: .6em 0 .9em; padding-left: 1.6em; }
+.rtext .epub-content li { margin: .2em 0; }
+.rtext .epub-content a {
+  color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent);
+}
+.rtext .epub-content a.epub-jump,
+.rtext .epub-content a.epub-anchor-link { cursor: pointer; }
+.rtext .epub-content table {
+  width: 100%; border-collapse: collapse; margin: 1em 0;
+  font-size: .95em; break-inside: avoid;
+}
+.rtext .epub-content th,
+.rtext .epub-content td {
+  border: 1px solid var(--read-line, var(--line)); padding: 4px 8px; text-align: left;
+}
+.rtext .epub-content hr {
+  border: 0; border-top: 1px solid var(--read-line, var(--line)); margin: 1.2em 0;
+}
+.rtext .epub-content pre { white-space: pre-wrap; }

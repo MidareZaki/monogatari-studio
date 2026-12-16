@@ -55,6 +55,7 @@ class SmokeTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "app.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
 
         cls.dir_data = os.path.join(cls.tmp, "data")
@@ -739,6 +740,136 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(code, 403, j)
 
 
+    def test_28_epub_library(self):
+        """EPUB：导入、元数据/目录/章节、净化 HTML、插图资源、正文搜索、异常文件。"""
+        import base64
+        import zipfile
+
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        epub_path = os.path.join(self.tmp, "测试之书.epub")
+        container = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>')
+        opf = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bid">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:identifier id="bid">urn:uuid:test</dc:identifier>'
+            '<dc:title>测试之书</dc:title><dc:creator>测试作者</dc:creator>'
+            '<dc:language>zh-CN</dc:language>'
+            '<meta name="cover" content="cover-img"/>'
+            '</metadata><manifest>'
+            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+            '<item id="cover-img" href="cover.png" media-type="image/png"/>'
+            '<item id="pic" href="img/pic.png" media-type="image/png"/>'
+            '<item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>'
+            '</manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>')
+        nav = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+            '<body><nav epub:type="toc"><ol>'
+            '<li><a href="ch1.xhtml">第一章 开始</a></li>'
+            '<li><a href="ch2.xhtml">第二章 继续</a></li>'
+            '</ol></nav></body></html>')
+        ch1 = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+            '<h1>第一章 开始</h1>'
+            '<p>正文第一段 &amp; 符号</p>'
+            '<script>window.__evil = 1;</script>'
+            '<p onclick="alert(1)">危险属性文本</p>'
+            '<img src="img/pic.png" alt="插图" onerror="alert(2)"/>'
+            '<p><a href="ch2.xhtml">去第二章</a> '
+            '<a href="https://example.com/x">外链</a> '
+            '<a href="#fn1">脚注</a></p>'
+            '<p id="fn1">脚注内容</p>'
+            '</body></html>')
+        ch2 = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+            '<h1>第二章 继续</h1><p>第二章正文</p></body></html>')
+        with zipfile.ZipFile(epub_path, "w") as z:
+            z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+            z.writestr("META-INF/container.xml", container)
+            z.writestr("OEBPS/content.opf", opf)
+            z.writestr("OEBPS/nav.xhtml", nav)
+            z.writestr("OEBPS/ch1.xhtml", ch1)
+            z.writestr("OEBPS/ch2.xhtml", ch2)
+            z.writestr("OEBPS/cover.png", png)
+            z.writestr("OEBPS/img/pic.png", png)
+
+        code, j = call(self.url("/api/import"), {"path": epub_path})
+        self.assertTrue(j.get("ok"), j)
+        self.assertEqual(j["book"]["format"], "epub")
+        self.assertEqual(j["book"]["title"], "测试之书")
+        self.assertEqual(j["book"]["author"], "测试作者")
+        self.assertEqual(j["book"]["chapters"], 2)
+        self.assertEqual(j["book"]["epub_cover"], "OEBPS/cover.png")
+        self.assertEqual(j["titles"], ["第一章 开始", "第二章 继续"])
+
+        code, lib = call(self.url("/api/library"))
+        hit = [b for b in lib["books"] if b["path"] == epub_path]
+        self.assertTrue(hit and hit[0]["format"] == "epub" and hit[0]["epub_cover"] == "OEBPS/cover.png", hit)
+
+        code, j = call(self.url("/api/epub") + "?" + urllib.parse.urlencode({"path": epub_path, "i": 0}))
+        self.assertTrue(j.get("ok"), j)
+        self.assertEqual(j["book_title"], "测试之书")
+        self.assertEqual(j["title"], "第一章 开始")
+        self.assertEqual(j["titles"], ["第一章 开始", "第二章 继续"])
+        self.assertEqual(len(j["toc"]), 2)
+        self.assertEqual(j["toc"][1]["chapter"], 1)
+        html = j["chapter_html"]
+        self.assertIn("正文第一段", html)
+        self.assertIn("危险属性文本", html)
+        self.assertNotIn("<script", html.lower())
+        self.assertNotIn("onclick", html.lower())
+        self.assertNotIn("onerror", html.lower())
+        self.assertNotIn("https://example.com", html)
+        self.assertIn("/api/epub/asset?path=", html)
+        self.assertIn('data-chapter="1"', html)
+        self.assertIn('id="fn1"', html)
+        self.assertNotIn("<h1>第一章 开始</h1>", html)      # 重复标题被去掉
+        self.assertIn("脚注内容", j["chapter_text"])
+
+        code, j2 = call(self.url("/api/epub") + "?" + urllib.parse.urlencode({"path": epub_path, "i": 1}))
+        self.assertTrue(j2.get("ok"), j2)
+        self.assertEqual(j2["title"], "第二章 继续")
+        self.assertIn("第二章正文", j2["chapter_html"])
+
+        code, data = call(self.url("/api/epub/asset") + "?" + urllib.parse.urlencode(
+            {"path": epub_path, "href": "OEBPS/img/pic.png"}))
+        self.assertEqual(code, 200)
+        self.assertTrue(isinstance(data, bytes) and data.startswith(b"\x89PNG"), type(data))
+
+        code, bad = call(self.url("/api/epub/asset") + "?" + urllib.parse.urlencode(
+            {"path": epub_path, "href": "../evil.png"}))
+        self.assertNotEqual(code, 200, bad)
+        code, bad2 = call(self.url("/api/epub/asset") + "?" + urllib.parse.urlencode(
+            {"path": epub_path, "href": "OEBPS/content.opf"}))
+        self.assertNotEqual(code, 200, bad2)
+
+        # 书库全文搜索也能搜到 EPUB 章节
+        code, sr = call(self.url("/api/library/search") + "?" + urllib.parse.urlencode({"q": "第二章正文"}))
+        self.assertTrue(sr.get("ok"), sr)
+        items = [it for it in sr.get("items", []) if it.get("path") == epub_path]
+        self.assertTrue(items, sr)
+        self.assertEqual(items[0]["index"], 1)
+        self.assertEqual(items[0]["chapter"], "第二章 继续")
+
+        # 损坏的 EPUB：导入给出明确错误，不影响服务
+        bad_path = os.path.join(self.tmp, "坏书.epub")
+        with open(bad_path, "w", encoding="utf-8") as f:
+            f.write("not a zip")
+        code, err = call(self.url("/api/import"), {"path": bad_path})
+        self.assertEqual(code, 400, err)
+        self.assertFalse(err.get("ok"))
+        self.assertTrue(err.get("error"))
+
+
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""
 
@@ -748,6 +879,7 @@ class CleanEnvTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "app.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
+        shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
         os.makedirs(os.path.join(cls.tmp, "data"), exist_ok=True)
 
