@@ -180,6 +180,8 @@
       bgBlur: bgBlur,
       defaultSaveDir: defaultSaveDir,
       noDefaultDirTip: noDefaultDirTip,
+      publishSites: publishSites,
+      publishActiveId: publishActiveId,
       savedAt: new Date().toISOString()
     };
   }
@@ -195,6 +197,24 @@
     applyBackground(true);
     defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
     noDefaultDirTip = !!s.noDefaultDirTip;
+    if (Array.isArray(s.publishSites)) {
+      publishSites = s.publishSites.filter(function (x) {
+        return x && typeof x === "object" && typeof x.url === "string";
+      }).map(function (x, i) {
+        return {
+          id: String(x.id || ("p" + (i + 1))).slice(0, 40),
+          name: String(x.name || "发布页").slice(0, 24),
+          url: String(x.url || "").trim()
+        };
+      }).filter(function (x) { return x.id && x.url; });
+    } else {
+      publishSites = [];
+    }
+    publishActiveId = (typeof s.publishActiveId === "string") ? s.publishActiveId : "";
+    if (!publishSites.some(function (x) { return x.id === publishActiveId; })) {
+      publishActiveId = publishSites.length ? publishSites[0].id : "";
+    }
+    if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 

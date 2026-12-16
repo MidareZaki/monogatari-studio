@@ -3107,6 +3107,21 @@ class Api:
             return ""
         return res[0] if res else ""
 
+    def open_external(self, url):
+        """在系统默认浏览器里打开 http/https 链接（发布页快捷跳转）。"""
+        u = str(url or "").strip()
+        if not re.match(r"^https?://", u, re.I):
+            return {"ok": False, "error": "只支持 http/https 链接"}
+        try:
+            if sys.platform.startswith("win"):
+                os.startfile(u)
+            else:
+                import webbrowser
+                webbrowser.open(u)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def pick_backup(self):
         """原生「打开文件」对话框：选择一个 .zip 备份。"""
         w = self._win()

@@ -396,6 +396,9 @@
           </aside>
         </div>
         </div>
+        <button type="button" class="pub-ball" id="serialPubBall" title="发布页" aria-label="打开发布页" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+        </button>
       </section>
 
       <!-- ======== 设定（设定集 / 角色卡 / 大纲与伏笔 / 跨设备同步包） ======== -->
@@ -1083,6 +1086,33 @@
     <div class="modalfoot">
       <button class="btn ghost" id="ddLater">暂不设置</button>
       <button class="btn accent" id="ddOk">设为默认</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 连载发布页：多站点快捷跳转设置 ============ -->
+<div class="modal" id="pubLinkModal" hidden>
+  <div class="modalbox pub-link-box">
+    <h3>发布页快捷跳转</h3>
+    <p class="modalnote">左键单击连载页右下角的圆球，打开当前站点；右键打开这里管理多个网站。</p>
+    <div class="pub-field">
+      <label for="pubSiteSelect">选择站点</label>
+      <select id="pubSiteSelect" class="pub-select"></select>
+    </div>
+    <div class="pub-field">
+      <label for="pubSiteName">站点名称</label>
+      <input id="pubSiteName" class="pub-input" maxlength="24" placeholder="例如：我的连载发布页" spellcheck="false">
+    </div>
+    <div class="pub-field">
+      <label for="pubSiteUrl">网页链接</label>
+      <input id="pubSiteUrl" class="pub-input" placeholder="https://..." spellcheck="false" autocomplete="off">
+    </div>
+    <div class="pub-link-tip" id="pubSiteHint">链接需以 http:// 或 https:// 开头；下拉框可切换当前站点。</div>
+    <div class="modalfoot pub-modal-foot">
+      <button type="button" class="btn ghost danger" id="pubSiteDelete">删除站点</button>
+      <button type="button" class="btn ghost" id="pubSiteAdd">＋ 新建站点</button>
+      <button type="button" class="btn ghost" id="pubSiteCancel">取消</button>
+      <button type="button" class="btn accent" id="pubSiteSave">保存</button>
     </div>
   </div>
 </div>

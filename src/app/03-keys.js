@@ -29,6 +29,8 @@
         var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
       } else if (top.id === "lgRelModal") {
         if (window.WSLore && typeof window.WSLore.closeRelDialog === "function") window.WSLore.closeRelDialog(); else top.hidden = true;
+      } else if (top.id === "pubLinkModal") {
+        if (typeof closePubLinkModal === "function") closePubLinkModal(); else top.hidden = true;
       } else if (top.id === "defaultDirModal") {
         if (typeof dismissDefaultDir === "function") dismissDefaultDir(); else top.hidden = true;
       } else if (top.id === "readerDrawer") {

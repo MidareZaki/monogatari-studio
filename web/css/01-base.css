@@ -383,3 +383,69 @@ button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent);
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--sub); background-clip: content-box; }
+
+/* ============================================================================
+   发布页快捷圆球配色：暗色主题配亮色球，亮色主题配深色球（高对比、醒目）
+   ============================================================================ */
+:root,
+body[data-theme="light"] {
+  --pub-ball-bg: #16254d;   /* 亮白：深靛蓝 */
+  --pub-ball-ink: #f1f7ff;
+  --pub-ball-glow: rgba(22, 37, 77, .34);
+}
+body[data-theme="paper"] {
+  --pub-ball-bg: #5a2608;   /* 米黄：深赭石 */
+  --pub-ball-ink: #fff4de;
+  --pub-ball-glow: rgba(90, 38, 8, .32);
+}
+body[data-theme="parchment"] {
+  --pub-ball-bg: #0e3f3c;   /* 羊皮：深墨绿 */
+  --pub-ball-ink: #eefff8;
+  --pub-ball-glow: rgba(14, 63, 60, .32);
+}
+body.dark,
+body.dark[data-theme="night"] {
+  --pub-ball-bg: #ffd23f;   /* 暗夜：亮黄 */
+  --pub-ball-ink: #241900;
+  --pub-ball-glow: rgba(255, 210, 63, .46);
+}
+body.dark[data-theme="ink"] {
+  --pub-ball-bg: #4dffc3;   /* 墨青：亮薄荷 */
+  --pub-ball-ink: #001b12;
+  --pub-ball-glow: rgba(77, 255, 195, .42);
+}
+body.dark[data-theme="ember"] {
+  --pub-ball-bg: #ff9d3c;   /* 暖褐：亮橙 */
+  --pub-ball-ink: #200e00;
+  --pub-ball-glow: rgba(255, 157, 60, .46);
+}
+body.dark[data-theme="violet"] {
+  --pub-ball-bg: #ff6be6;   /* 墨紫：亮洋红 */
+  --pub-ball-ink: #1d0019;
+  --pub-ball-glow: rgba(255, 107, 230, .44);
+}
+body.dark[data-theme="teal"] {
+  --pub-ball-bg: #23f0ff;   /* 深青：亮青 */
+  --pub-ball-ink: #001b20;
+  --pub-ball-glow: rgba(35, 240, 255, .44);
+}
+body.dark[data-theme="slate"] {
+  --pub-ball-bg: #d7ff3f;   /* 石墨：亮柠檬绿 */
+  --pub-ball-ink: #111700;
+  --pub-ball-glow: rgba(215, 255, 63, .40);
+}
+body.dark[data-theme="mist"] {
+  --pub-ball-bg: #ff7a59;   /* 雾灰：亮珊瑚 */
+  --pub-ball-ink: #1c0700;
+  --pub-ball-glow: rgba(255, 122, 89, .42);
+}
+body.dark[data-theme="sage"] {
+  --pub-ball-bg: #ffe14d;   /* 青灰：亮金 */
+  --pub-ball-ink: #171400;
+  --pub-ball-glow: rgba(255, 225, 77, .42);
+}
+body.dark[data-theme="dusk"] {
+  --pub-ball-bg: #ff7ed1;   /* 暮紫：亮玫瑰 */
+  --pub-ball-ink: #1e0014;
+  --pub-ball-glow: rgba(255, 126, 209, .42);
+}

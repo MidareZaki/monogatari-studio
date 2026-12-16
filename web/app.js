@@ -70,6 +70,8 @@
   var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
+  var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
+  var publishActiveId = "";         /* 当前选中的发布站点 id */
   var dailyGoal = 12000;
   var lastStats = null;
   var DRAFTS_KEY = "ws.dailyDrafts";
@@ -722,6 +724,8 @@
         var tpCancel = $("#tpCancel"); if (tpCancel) tpCancel.click(); else top.hidden = true;
       } else if (top.id === "lgRelModal") {
         if (window.WSLore && typeof window.WSLore.closeRelDialog === "function") window.WSLore.closeRelDialog(); else top.hidden = true;
+      } else if (top.id === "pubLinkModal") {
+        if (typeof closePubLinkModal === "function") closePubLinkModal(); else top.hidden = true;
       } else if (top.id === "defaultDirModal") {
         if (typeof dismissDefaultDir === "function") dismissDefaultDir(); else top.hidden = true;
       } else if (top.id === "readerDrawer") {
@@ -4306,6 +4310,257 @@
     paintSpeed();
   }
 
+
+  /* ================================================================
+     连载发布页快捷跳转圆球：左键打开当前站点，右键配置多站点
+     ================================================================ */
+  var pubDraftSites = null;
+  var pubDraftCurrentId = "";
+
+  function pubNormalizeUrl(raw) {
+    var u = String(raw || "").trim();
+    if (!u) return "";
+    if (!/^https?:\/\//i.test(u)) {
+      if (/^[\w.-]+\.[a-z]{2,}(?:[/:?#].*)?$/i.test(u)) u = "https://" + u;
+      else return "";
+    }
+    try {
+      var parsed = new URL(u);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      return parsed.href;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function pubActiveSite() {
+    var hit = null;
+    (publishSites || []).forEach(function (x) { if (x && x.id === publishActiveId) hit = x; });
+    return hit;
+  }
+
+  function renderPubBall() {
+    var ball = $("#serialPubBall");
+    if (!ball) return;
+    var active = pubActiveSite();
+    if (active) {
+      ball.title = "发布页：" + (active.name || "发布页") + "（左键打开 / 右键设置）";
+      ball.setAttribute("aria-label", "打开发布页：" + (active.name || "发布页"));
+      ball.classList.remove("is-empty");
+    } else {
+      ball.title = "发布页：未设置（左键或右键配置）";
+      ball.setAttribute("aria-label", "配置发布页");
+      ball.classList.add("is-empty");
+    }
+  }
+
+  function openExternalUrl(url) {
+    var clean = pubNormalizeUrl(url);
+    if (!clean) { flashStatus("网页链接格式不正确（需 http/https）", "warn"); return false; }
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.open_external === "function") {
+      try {
+        window.pywebview.api.open_external(clean).then(function (r) {
+          if (r && r.ok === false) flashStatus("打开失败：" + (r.error || "未知错误"), "err");
+        }).catch(function (e) { flashStatus("打开失败：" + ((e && e.message) || e), "err"); });
+      } catch (e) {
+        flashStatus("打开失败：" + ((e && e.message) || e), "err");
+      }
+    } else {
+      try {
+        window.open(clean, "_blank", "noopener,noreferrer");
+      } catch (e) {
+        flashStatus("打开失败：" + ((e && e.message) || e), "err");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function openPubBallLink() {
+    var active = pubActiveSite();
+    if (!active) {
+      flashStatus("先添加一个发布页链接", "warn");
+      openPubLinkModal();
+      return;
+    }
+    if (openExternalUrl(active.url)) flashStatus("已打开发布页：" + (active.name || "发布页"), "ok");
+  }
+
+  function pubDraftGet(id) {
+    var hit = null;
+    (pubDraftSites || []).forEach(function (x) { if (x && x.id === id) hit = x; });
+    return hit;
+  }
+
+  function renderPubModal() {
+    var sel = $("#pubSiteSelect");
+    var nameInp = $("#pubSiteName");
+    var urlInp = $("#pubSiteUrl");
+    var hint = $("#pubSiteHint");
+    if (!sel || !nameInp || !urlInp) return;
+    pubDraftSites = pubDraftSites || [];
+    if (!pubDraftSites.length) pubDraftCurrentId = "";
+    var cur = pubDraftGet(pubDraftCurrentId);
+    if (!cur && pubDraftSites.length) {
+      pubDraftCurrentId = pubDraftSites[0].id;
+      cur = pubDraftSites[0];
+    }
+    sel.innerHTML = pubDraftSites.length
+      ? pubDraftSites.map(function (s) {
+          return '<option value="' + esc(s.id) + '">' + esc(s.name || "未命名站点") + "</option>";
+        }).join("")
+      : '<option value="">还没有站点</option>';
+    sel.value = pubDraftCurrentId;
+    sel.disabled = !pubDraftSites.length;
+    nameInp.value = cur ? (cur.name || "") : "";
+    urlInp.value = cur ? (cur.url || "") : "";
+    nameInp.disabled = !cur;
+    urlInp.disabled = !cur;
+    if ($("#pubSiteDelete")) $("#pubSiteDelete").disabled = !cur;
+    if (hint) {
+      hint.className = "pub-link-tip";
+      hint.textContent = cur
+        ? "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。"
+        : "还没有发布页，点「＋ 新建站点」添加第一个。";
+    }
+  }
+
+  function openPubLinkModal() {
+    var m = $("#pubLinkModal");
+    if (!m) return;
+    pubDraftSites = (publishSites || []).map(function (x) {
+      return { id: String(x.id || ""), name: String(x.name || ""), url: String(x.url || "") };
+    });
+    pubDraftCurrentId = pubDraftSites.some(function (x) { return x.id === publishActiveId; })
+      ? publishActiveId : (pubDraftSites[0] ? pubDraftSites[0].id : "");
+    renderPubModal();
+    m.hidden = false;
+    setTimeout(function () {
+      var cur = pubDraftGet(pubDraftCurrentId);
+      var focusEl = cur ? $("#pubSiteName") : $("#pubSiteAdd");
+      if (focusEl) { try { focusEl.focus(); } catch (e) { /* 忽略 */ } }
+    }, 40);
+  }
+
+  function closePubLinkModal() {
+    var m = $("#pubLinkModal");
+    if (m) m.hidden = true;
+    pubDraftSites = null;
+    pubDraftCurrentId = "";
+  }
+
+  (function bindSerialPubBall() {
+    var ball = $("#serialPubBall");
+    if (ball) {
+      ball.addEventListener("click", function (e) {
+        e.preventDefault();
+        openPubBallLink();
+      });
+      ball.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPubLinkModal();
+      });
+    }
+    var sel = $("#pubSiteSelect");
+    if (sel) sel.addEventListener("change", function () {
+      pubDraftCurrentId = this.value;
+      var cur = pubDraftGet(this.value);
+      if ($("#pubSiteName")) $("#pubSiteName").value = cur ? (cur.name || "") : "";
+      if ($("#pubSiteUrl")) $("#pubSiteUrl").value = cur ? (cur.url || "") : "";
+      if ($("#pubSiteDelete")) $("#pubSiteDelete").disabled = !cur;
+    });
+    function syncPubDraftField(field, value) {
+      var cur = pubDraftGet(pubDraftCurrentId);
+      if (!cur) return;
+      cur[field] = value;
+      if (field === "name" && sel && sel.options[sel.selectedIndex]) {
+        sel.options[sel.selectedIndex].textContent = String(value || "").trim() || "未命名站点";
+      }
+    }
+    if ($("#pubSiteName")) $("#pubSiteName").addEventListener("input", function () {
+      syncPubDraftField("name", this.value);
+    });
+    if ($("#pubSiteUrl")) $("#pubSiteUrl").addEventListener("input", function () {
+      syncPubDraftField("url", this.value);
+      if ($("#pubSiteHint")) {
+        $("#pubSiteHint").className = "pub-link-tip";
+        $("#pubSiteHint").textContent = "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。";
+      }
+    });
+    if ($("#pubSiteAdd")) $("#pubSiteAdd").addEventListener("click", function () {
+      if (!Array.isArray(pubDraftSites)) pubDraftSites = [];
+      var id = "p_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+      var item = { id: id, name: "我的发布页", url: "" };
+      pubDraftSites.push(item);
+      pubDraftCurrentId = id;
+      renderPubModal();
+      var nameEl = $("#pubSiteName");
+      if (nameEl) { nameEl.focus(); nameEl.select(); }
+    });
+    if ($("#pubSiteDelete")) $("#pubSiteDelete").addEventListener("click", function () {
+      if (!pubDraftSites || !pubDraftCurrentId) return;
+      var idx = -1;
+      pubDraftSites.forEach(function (x, i) { if (x.id === pubDraftCurrentId) idx = i; });
+      if (idx < 0) return;
+      pubDraftSites.splice(idx, 1);
+      var next = pubDraftSites[Math.min(idx, pubDraftSites.length - 1)];
+      pubDraftCurrentId = next ? next.id : "";
+      renderPubModal();
+    });
+    if ($("#pubSiteCancel")) $("#pubSiteCancel").addEventListener("click", closePubLinkModal);
+    var pubModalEl = $("#pubLinkModal");
+    if (pubModalEl) pubModalEl.addEventListener("click", function (e) {
+      if (e.target === pubModalEl) closePubLinkModal();
+    });
+    if ($("#pubSiteSave")) $("#pubSiteSave").addEventListener("click", function () {
+      var list = pubDraftSites || [];
+      var nextSites = [];
+      for (var i = 0; i < list.length; i++) {
+        var s = list[i] || {};
+        var name = String(s.name || "").trim().slice(0, 24) || ("发布页 " + (i + 1));
+        var raw = String(s.url || "").trim();
+        var url = pubNormalizeUrl(raw);
+        if (!url) {
+          if ($("#pubSiteSelect")) $("#pubSiteSelect").value = s.id || "";
+          pubDraftCurrentId = s.id || "";
+          if ($("#pubSiteName")) $("#pubSiteName").value = name;
+          if ($("#pubSiteUrl")) $("#pubSiteUrl").value = raw;
+          if ($("#pubSiteHint")) {
+            $("#pubSiteHint").className = "pub-link-tip err";
+            $("#pubSiteHint").textContent = "「" + name + "」的网页链接格式不正确，请填 http:// 或 https:// 开头的网址。";
+          }
+          return;
+        }
+        nextSites.push({ id: String(s.id || ("p_" + (i + 1))), name: name, url: url });
+      }
+      publishSites = nextSites;
+      if (!publishSites.some(function (x) { return x.id === pubDraftCurrentId; })) {
+        publishActiveId = publishSites.length ? publishSites[0].id : "";
+      } else {
+        publishActiveId = pubDraftCurrentId;
+      }
+      renderPubBall();
+      closePubLinkModal();
+      if (typeof saveSettings === "function") saveSettings();
+      flashStatus(publishSites.length ? ("已保存发布页：" + (pubActiveSite() ? pubActiveSite().name : "发布页")) : "已清空发布页链接", "ok");
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      var m = $("#pubLinkModal");
+      if (!m || m.hidden) return;
+      if (document.activeElement && document.activeElement.id && document.activeElement.id.indexOf("pubSite") === 0) {
+        e.preventDefault();
+        var sv = $("#pubSiteSave");
+        if (sv) sv.click();
+      } else if (document.activeElement && document.activeElement.id === "pubSiteAdd") {
+        e.preventDefault();
+        $("#pubSiteAdd").click();
+      }
+    });
+    renderPubBall();
+  })();
+
 /* ===== src/app/11a-serial-export.js ===== */
   /* ---------- 打字速度：从本次会话第一次输入开始累计 ---------- */
   /* ---------- 打字速度：最近 60 秒滑动窗口，输入即刷新 ---------- */
@@ -5187,6 +5442,8 @@
       bgBlur: bgBlur,
       defaultSaveDir: defaultSaveDir,
       noDefaultDirTip: noDefaultDirTip,
+      publishSites: publishSites,
+      publishActiveId: publishActiveId,
       savedAt: new Date().toISOString()
     };
   }
@@ -5202,6 +5459,24 @@
     applyBackground(true);
     defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
     noDefaultDirTip = !!s.noDefaultDirTip;
+    if (Array.isArray(s.publishSites)) {
+      publishSites = s.publishSites.filter(function (x) {
+        return x && typeof x === "object" && typeof x.url === "string";
+      }).map(function (x, i) {
+        return {
+          id: String(x.id || ("p" + (i + 1))).slice(0, 40),
+          name: String(x.name || "发布页").slice(0, 24),
+          url: String(x.url || "").trim()
+        };
+      }).filter(function (x) { return x.id && x.url; });
+    } else {
+      publishSites = [];
+    }
+    publishActiveId = (typeof s.publishActiveId === "string") ? s.publishActiveId : "";
+    if (!publishSites.some(function (x) { return x.id === publishActiveId; })) {
+      publishActiveId = publishSites.length ? publishSites[0].id : "";
+    }
+    if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
 
