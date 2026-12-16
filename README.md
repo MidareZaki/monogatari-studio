@@ -87,7 +87,7 @@ cd "D:/ai-misc/工程-实验"
 
 npm run check        # 先拼 web/app.js，再查语法 + ESLint + ruff（lint 已并入 check）
 npm run test:fast    # check + 后端 30 组
-npm test             # 后端 30 + 前端 149 + 音乐 27 + 首次命名 16 = 222 项
+npm test             # 后端 30 + 前端 150 + 音乐 27 + 首次命名 16 = 223 项
 npm run lint         # ESLint（web/*.js）+ ruff（*.py）；ruff 需 pip install ruff
 npm run build:app    # 只改 src/app/*.js 后重新拼接 web/app.js
 npm run build:cm6    # 改了 src/cm6-entry.js 后必须重打 CM6

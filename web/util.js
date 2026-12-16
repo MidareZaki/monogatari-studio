@@ -80,7 +80,7 @@
   /* ---------------- 通用右键 / 下拉菜单 ----------------
      以前 9 个菜单各写一遍定位、开合、点外面关闭；这里收敛成一份。
        openMenu(items, { x, y })        按鼠标位置弹
-       openMenu(items, { anchor: el })  贴着按钮弹（优先上方，放不下改下方）
+       openMenu(items, { anchor: el, placement: "up"|"down" })  贴着按钮弹（默认优先上方，放不下自动换边）
      items: [{ label, act, disabled, hint, danger, title }, { sep: true }] */
   var menuEl = null;
   var menuItems = [];
@@ -135,20 +135,41 @@
     el.classList.remove("open");
     el.style.left = "0px";
     el.style.top = "0px";
+    /* body 的界面缩放（CSS zoom）会同时放大 getBoundingClientRect 与 window.innerWidth，
+       而 style.left/top 与 offsetWidth/offsetHeight 是未缩放的逻辑像素；
+       这里统一换算成逻辑坐标再定位，否则 115% 等缩放下菜单会被推到窗口外。 */
+    var zoom = 1;
+    try { zoom = parseFloat(document.body.style.zoom) || 1; } catch (e) { zoom = 1; }
+    if (!(zoom > 0.1)) zoom = 1;
+    var vw = window.innerWidth / zoom;
+    var vh = window.innerHeight / zoom;
+    var edge = 8 / zoom;
     var w = el.offsetWidth || 180;
     var h = el.offsetHeight || 120;
+    var gap = 6;
     var x, y;
     if (opts.anchor && opts.anchor.getBoundingClientRect) {
       var r = opts.anchor.getBoundingClientRect();
-      x = r.left;
-      y = r.top - h - 6;
-      if (y < 8) y = r.bottom + 6;
+      var aLeft = r.left / zoom;
+      var aTop = r.top / zoom;
+      var aBottom = r.bottom / zoom;
+      x = aLeft;
+      if (opts.placement === "up") {
+        y = aTop - h - gap;
+        if (y < edge) y = aBottom + gap;        /* 上方真的放不下才改向下 */
+      } else if (opts.placement === "down") {
+        y = aBottom + gap;
+        if (y + h > vh - edge) y = aTop - h - gap;
+      } else {
+        y = aTop - h - gap;
+        if (y < edge) y = aBottom + gap;
+      }
     } else {
-      x = opts.x || 0;
-      y = opts.y || 0;
+      x = (opts.x || 0) / zoom;
+      y = (opts.y || 0) / zoom;
     }
-    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
-    y = Math.max(8, Math.min(y, window.innerHeight - h - 8));
+    x = Math.max(edge, Math.min(x, vw - w - edge));
+    y = Math.max(edge, Math.min(y, vh - h - edge));
     el.style.left = x + "px";
     el.style.top = y + "px";
     void el.offsetHeight;

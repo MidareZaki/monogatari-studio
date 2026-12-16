@@ -19,7 +19,7 @@
     b.addEventListener("click", function (e) {
       e.stopPropagation();
       if (menuIsOpen()) { closeMenu(); return; }
-      openMenu(fileMenuItems(), { anchor: b });
+      openMenu(fileMenuItems(), { anchor: b, placement: "up" });
     });
   });
 

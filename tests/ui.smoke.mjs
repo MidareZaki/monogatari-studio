@@ -213,16 +213,28 @@ async function main() {
     await page.waitForTimeout(350);
     ok("关闭查找后无高亮残留", (await page.locator("#dailyEditor .cm-searchMatch").count()) === 0);
 
-    /* 统一菜单：按钮下拉、点外面关闭 */
+    /* 统一菜单：按钮下拉、点外面关闭（在 115% 界面缩放下验证向上展开且完整可见） */
+    await page.evaluate(() => { document.body.style.zoom = "1.15"; });
+    await page.waitForTimeout(120);
     await page.locator(".js-filemenu").first().click();
     await page.waitForTimeout(300);
     ok("文件菜单能打开", await page.locator("#menu").isVisible());
     ok("菜单项数量正确", (await page.locator("#menu button").count()) === 4);
+    const menuGeo = await page.evaluate(() => {
+      const b = document.querySelector(".js-filemenu").getBoundingClientRect();
+      const m = document.querySelector("#menu").getBoundingClientRect();
+      return {
+        above: m.bottom <= b.top + 2,
+        inside: m.top >= 0 && m.bottom <= window.innerHeight + 1 && m.left >= 0 && m.right <= window.innerWidth + 1,
+      };
+    });
+    ok("文件菜单向上展开且完整在窗口内", menuGeo.above && menuGeo.inside, JSON.stringify(menuGeo));
     const fileLabels = await page.locator("#menu button").allTextContents();
     ok("没有假导出项", !fileLabels.some((t) => t.includes("导出为 txt")), fileLabels.join("/"));
     await page.mouse.click(900, 500);
     await page.waitForTimeout(300);
     ok("点外面关闭菜单", await page.locator("#menu").isHidden());
+    await page.evaluate(() => { document.body.style.zoom = ""; });
 
     // 新建标签
     await page.locator("#view-daily .tab.plus").click();
