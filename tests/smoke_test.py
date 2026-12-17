@@ -242,6 +242,20 @@ class SmokeTest(unittest.TestCase):
 
         self.pdir = pdir
 
+    def test_07b_project_remove(self):
+        code, j = call(self.url("/api/projects"), {"name": "待删项目"})
+        self.assertTrue(j["ok"], j)
+        pdir = j["dir"]
+        self.assertTrue(os.path.isdir(pdir))
+        # 不是项目库里的路径不让删
+        code, j = call(self.url("/api/project/remove"), {"dir": self.tmp})
+        self.assertFalse(j.get("ok"))
+        self.assertTrue(os.path.isdir(pdir))
+        # 正常删除：整个项目文件夹都没了
+        code, j = call(self.url("/api/project/remove"), {"dir": pdir})
+        self.assertTrue(j.get("ok"), j)
+        self.assertFalse(os.path.exists(pdir))
+
     def test_08_project_import_and_export(self):
         src = os.path.join(self.tmp, "import-src.txt")
         with open(src, "w", encoding="utf-8") as f:

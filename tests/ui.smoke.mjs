@@ -436,6 +436,12 @@ async function main() {
     ok("项目卡出现", await page.locator("#serialGrid .bookcard").count() >= 1);
     ok("项目卡默认比书卡大（--card-min 200）",
       (await page.evaluate(() => getComputedStyle(document.querySelector("#serialGrid")).getPropertyValue("--card-min").trim())) === "200px");
+    await page.locator("#serialGrid .bookcard").first().click({ button: "right" });
+    await page.waitForTimeout(300);
+    ok("项目卡右键菜单有「删除项目…」",
+      ((await page.locator("#menu").textContent()) || "").includes("删除项目"));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
 
     await page.locator("#serialGrid .bookcard").first().click();
     await page.waitForTimeout(900);

@@ -726,6 +726,7 @@ class AppHandler(QuietHandler):
         "/api/project/append": "_api_project_append",
         "/api/project/rename": "_api_project_rename",
         "/api/project/delete": "_api_project_delete",
+        "/api/project/remove": "_api_project_remove",
         "/api/project/move": "_api_project_move",
         "/api/project/import": "_api_project_import",
         "/api/project/cover": "_api_project_cover_set",
@@ -2077,6 +2078,32 @@ class AppHandler(QuietHandler):
         self._json({"ok": True, "index": min(i, max(0, len(chaps) - 1)),
                     "chapters": [c["name"] for c in chaps],
                     "volumes": [c.get("volume") or "" for c in chaps]})
+
+    def _api_project_remove(self):
+        """删掉整个连载项目（项目卡右键 → 删除项目）。只允许删项目库根目录下的项目。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        d = (payload.get("dir") or "").strip()
+        try:
+            if not d:
+                self._json({"ok": False, "error": "缺少项目目录"}, 400)
+                return
+            root = os.path.normcase(os.path.abspath(PROJECTS_ROOT))
+            target = os.path.normcase(os.path.abspath(d))
+            if target == root or not target.startswith(root + os.sep):
+                self._json({"ok": False, "error": "只能删除项目库里的项目"}, 400)
+                return
+            meta, _pj = self._project_meta(d)
+            if meta is None:
+                self._json({"ok": False, "error": "不是项目目录"}, 404)
+                return
+            shutil.rmtree(d)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True})
 
     def _api_project_trash(self):
         qs = parse_qs(urlparse(self.path).query)

@@ -238,6 +238,14 @@
       });
     },
 
+    projectRemove: function (dir) {
+      return req("/api/project/remove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ dir: dir })
+      });
+    },
+
     projectTrash: function (dir) {
       return req("/api/project/trash?dir=" + encodeURIComponent(dir));
     },

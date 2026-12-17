@@ -329,6 +329,22 @@
     }
   }
 
+  /* 删掉整个项目（右键项目卡 → 删除项目）：后端 rmtree 整个项目文件夹，二次确认 */
+  function removeProject(proj) {
+    if (!proj || !proj.dir) return;
+    askConfirm("删除项目「" + (proj.title || "未命名") + "」？",
+      "整个项目文件夹都会被删掉：章节、回收站里的备份、封面记录一起没，找不回来。想留着的话请先导出").then(function (ok) {
+      if (!ok) return;
+      window.WSAPI.projectRemove(proj.dir).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+        flashStatus("已删除项目：" + (proj.title || ""), "ok");
+        loadProjects();
+      }).catch(function (err) {
+        flashStatus("删除项目失败：" + err.message, "err");
+      });
+    });
+  }
+
   if (serialGrid) {
     serialGrid.addEventListener("contextmenu", function (e) {
       var card = e.target.closest(".bookcard");
@@ -339,7 +355,9 @@
       e.preventDefault();
       openMenu([
         { label: "更换封面…", act: function () { projAction(hit, "cover"); } },
-        { label: "恢复默认封面", act: function () { projAction(hit, "cover-reset"); } }
+        { label: "恢复默认封面", act: function () { projAction(hit, "cover-reset"); } },
+        { sep: true },
+        { label: "删除项目…", danger: true, act: function () { removeProject(hit); } }
       ], { x: e.clientX, y: e.clientY });
     });
   }
