@@ -166,12 +166,15 @@
       lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
       readFont: readFont,
       readFontSize: readFontSize,
+      writeFont: writeFont,
+      fontFavorites: fontFavorites.slice(),
       notebookLines: notebookLines,
       libCardSize: Number(($("#libCardSize") || {}).value) || 150,
-      serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
+      serialCardSize: Number(($("#serialCardSize") || {}).value) || 200,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
       statsIncludeSerial: statsIncludeSerial,
+      formatIndent: !!formatIndent,
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
@@ -265,6 +268,10 @@
       if ($("#readLineHeightVal")) $("#readLineHeightVal").textContent = s.lineHeight;
     }
     if (s.readFont) applyReadFont(s.readFont, true);
+    if (typeof s.writeFont === "string") applyWriteFont(s.writeFont, true);
+    if (Array.isArray(s.fontFavorites)) {
+      fontFavorites = s.fontFavorites.filter(function (x) { return typeof x === "string" && x.length > 0; });
+    }
     if (s.readFontSize) applyReadFontSize(s.readFontSize, true);
     if (typeof s.notebookLines === "boolean") applyNotebookLines(s.notebookLines, true);
     if (s.libCardSize && $("#thumbgrid")) {
@@ -297,6 +304,8 @@
     }
     if (typeof s.statsIncludeSerial === "boolean") statsIncludeSerial = s.statsIncludeSerial;
     if ($("#setStatsSerial")) $("#setStatsSerial").checked = statsIncludeSerial;
+    if (typeof s.formatIndent === "boolean") formatIndent = s.formatIndent;
+    if ($("#setFormatIndent")) $("#setFormatIndent").checked = formatIndent;
     if (s.boot) {
       bootMode = s.boot;
       $$("#segBoot .seg-btn").forEach(function (b) {
@@ -372,32 +381,51 @@
   /* ---------- 新手指引（首次启动命名后出现；帮助里可重看） ---------- */
   var GUIDE_STEPS = [
     {
-      title: "四个模式，各管一摊",
-      body: "左侧可以在四种模式之间切换：<br>" +
-        "· <b>日常</b>：写正文、管文件，最常用的写作区<br>" +
-        "· <b>阅读</b>：读参考文稿与主稿<br>" +
-        "· <b>连载</b>：按卷、按章整理长文并导出<br>" +
-        "· <b>设定</b>：管人物卡、世界观、大纲和关系图"
+      title: "这是什么软件？",
+      body: "<p>是专门为你的故事打造的工坊。</p>" +
+        "<p>这里不联网，也不上传数据。<br>你的稿件、设定与藏书，都只保存在本地磁盘中。</p>" +
+        "<p>左侧切换四个模式：</p>" +
+        "<ul>" +
+        "<li><b>阅读</b>：导入 TXT、MD 与 EPUB，自动分章。支持翻页与滚动、全文搜索、书签和插图放大。</li>" +
+        "<li><b>日常</b>：多标签撰写草稿与片段，内置错别字校对、一键排版与实时字数统计。</li>" +
+        "<li><b>连载</b>：按卷与章管理长篇，支持拖拽排序、今日目标与近 7 天字数统计。</li>" +
+        "<li><b>设定</b>：收齐角色卡、世界观、关系星图与大纲伏笔。每部作品相互独立，互不干扰。</li>" +
+        "</ul>"
     },
     {
-      title: "写就是了，默认自动保存",
-      body: "停手约 <b>1.5 秒</b>就会自动保存，状态栏中间显示「未保存 / 已保存」。<br>" +
-        "新文件第一次保存会弹出另存为；另存为后可以把所在的文件夹设为<b>默认保存文件夹</b>，以后新文件就会直接存进去（重名自动加序号，不覆盖）。",
-      hint: "自动保存间隔：设置 → 写作 → 自动保存　·　默认文件夹：设置 → 数据与备份"
+      title: "如何避免丢稿与误改？",
+      body: "<p>你不必频繁手动保存。<br>停笔 1.5 秒后，软件会自动将内容写入本地。</p>" +
+        "<p><b>日常</b>与<b>连载</b>每次保存前，都会留存历史版本（每个文件最多保留 20 份）。<br>如需回看或还原，在侧栏「历史」中对比并恢复即可。</p>" +
+        "<p><b>设定</b>中可随时保存命名的「里程碑快照」。<br>误删的角色、词条与连线，也会先保留在回收站里。</p>" +
+        "<p>自动保存间隔可在「设置 → 写作」中调整。<br>默认保存文件夹可在「设置 → 数据与备份」中指定。</p>"
     },
     {
-      title: "导入旧稿，或用文件菜单",
-      body: "左侧<b>书库</b>可以把 .txt / .md 导入成书；把文件直接<b>拖进窗口</b>也会新建标签打开。<br>" +
-        "底部工具栏右侧的「文件」菜单里有新建、打开、保存、另存为。"
+      title: "如何接续旧稿与查阅设定？",
+      body: "<p>已有的 <code>.txt</code> 或 <code>.md</code> 文稿，直接拖入窗口即可打开。<br>长篇 TXT 也可在<b>连载</b>中导入，软件会按「第 X 章」自动拆分为章节。</p>" +
+        "<p>写作时若需核对设定，可展开右侧「速查」抽屉，搜索角色、词条或大纲。<br>点击结果，即可将内容插入光标处。</p>" +
+        "<p>按住 <kbd>Ctrl</kbd> 点击正文中的角色名，也能直接打开对应的角色卡。<br>临时想到的句子或画面，可先存入「灵感卡片」备用。</p>" +
+        "<p>常规的新建、打开、保存与另存为，都在底部工具栏右侧的「文件」菜单里。</p>"
     },
     {
-      title: "几个常用快捷键",
-      body: "<kbd>Ctrl</kbd>+<kbd>S</kbd> 保存　<kbd>Ctrl</kbd>+<kbd>F</kbd> 查找　<kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏　<kbd>F9</kbd> 专注　<kbd>Esc</kbd> 关闭弹层<br>" +
-        "日常工具栏最左边还有 <b>查找 / 历史 / 专注</b> 三个快捷按钮。"
+      title: "常用快捷键与发布导出",
+      body: "<p>无需刻意记住全部快捷键，日常最常用的是这几组：</p>" +
+        "<ul>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>：搜索整个工坊</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>F</kbd>：在当前页查找与替换</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>：一键整理格式</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>：插入「」</li>" +
+        "<li><kbd>F9</kbd> 专注模式 · <kbd>F11</kbd> 全屏阅读 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏</li>" +
+        "</ul>" +
+        "<p>连载完成后，点击「导出」可生成 TXT、MD、EPUB（可选附带设定附录）、DOCX 或长图。</p>" +
+        "<p>连载页右下角的发布页圆球，左键直达当前站点，右键可管理多个常用站点。</p>"
     },
     {
-      title: "随时回来",
-      body: "这份指引以后可以在左侧<b>帮助</b>里重新查看；所有偏好都在<b>设置</b>里，改完即时生效。<br>好了，开始写下第一句吧。"
+      title: "调整环境与数据备份",
+      body: "<p>打开左下角「设置」，你可以按习惯挑选 12 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
+        "<p>侧栏自带本地音乐播放器。<br>需要节省空间时，可收起为悬浮球，双击即可放回侧栏。</p>" +
+        "<p>如需更换电脑或重装系统，可在「设置 → 数据与备份」中将全部数据打包为 ZIP 备份，并随时恢复。<br>若遇运行异常，也可通过那里的「一键自检」排查环境状态。</p>" +
+        "<p>这份指引不必一次记住，之后随时可从左下角「帮助」中重新打开。</p>" +
+        "<p><b>现在，可以开始写你的故事了。</b></p>"
     }
   ];
 

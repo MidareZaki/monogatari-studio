@@ -19,14 +19,14 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 全局能力：首次启动「为你的工坊命名」+ 5 步新手指引；独立设置页（外观 / 阅读 / 写作 / 数据与备份 / 快捷键 / 关于）；
 12 套主题、笔记本横线、音乐收藏与歌单、界面缩放、拼音搜索、拖放导入、底部日常工具栏、查找 / 历史 / 专注、
-全局搜索与 Ctrl+点击角色卡联动。默认窗口按屏幕工作区约 94% 居中打开（更宽更高，减少按钮换行）；界面缩放默认 100% 已采用更舒适的字号基准（相当于旧版 120%），可在设置里 80%–140% 微调。
+全局搜索与 Ctrl+点击角色卡联动。默认窗口按屏幕工作区约 96% 居中打开（上限 2200×1360，更宽更高，减少按钮换行）；界面缩放默认 100% 已采用更舒适的字号基准（相当于旧版 120%），可在设置里 80%–140% 微调。
 **整库备份 / 恢复**（zip，设置 → 数据与备份）；连载支持 **导入 TXT 拆章** 与 TXT / Markdown 导出；
-设定支持 **回收站** 与 **里程碑快照**；连载页右下角有 **发布页快捷跳转圆球**（左键打开当前发布页，右键打开多站点配置：下拉切换、站点命名、URL 校验；颜色随 12 套主题自动配亮/配暗反差）。界面文案全部为中文。
+设定支持 **回收站** 与 **里程碑快照**；连载**项目库**右下角有 **发布页快捷跳转圆球**（左键打开当前发布页，右键打开多站点配置：下拉切换、站点命名、URL 校验；颜色随 12 套主题自动配亮/配暗反差；进入写作界面时自动收起）。界面文案全部为中文。
 
 ## 运行与数据
 
-- 启动器：`dist-lab/启动-物语工坊.bat`（等价于直接运行 `dist-lab/WritingStudio/WuyuStudio.exe`）。
-- 发布目录只包含 `WuyuStudio.exe` 与 `_internal/`，**不预置 `data/`**；首次启动自动生成数据目录并弹出首次命名与指引。
+- 启动器：`dist-lab/启动-物语工坊.bat`（等价于直接运行 `dist-lab/WritingStudio/物语工坊.exe`）。
+- 发布目录只包含 `物语工坊.exe` 与 `_internal/`，**不预置 `data/`**；首次启动自动生成数据目录并弹出首次命名与指引。
 - 运行数据位于 `WritingStudio/data/`：`settings.json`、`library.json`、`lore.json`、`stats.json`、
   `workspace/`（主稿与项目）、`projects/`、`exports/`、`music/`、`backups/`、`webview/`。
 - 自动化测试通过 `WS_MAIN_DOC / WS_WORKSPACE / WS_PROJECTS / WS_EXPORTS / WS_MUSIC` 等环境变量隔离到临时目录，
@@ -71,7 +71,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 ```bash
 npm run check          # 拼接分片 + 语法检查 + ESLint + ruff
 npm run test:fast      # check + 后端 33 组
-npm test               # 后端 36 + 前端 150 + 音乐 27 + 首次命名与指引 35 + 保存流程 21 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50 = 402 项
+npm test               # 后端 42 + 前端 205 + 音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 52 = 468 项
 npm run test:onboard   # 只跑首次命名与指引
 npm run test:save      # 只跑保存流程 / 默认保存文件夹
 npm run test:epub      # 只跑书库 EPUB 阅读
@@ -81,7 +81,9 @@ npm run test:flow      # 只跑全流程用户动作 + 截图审计（UI_AUDIT_D
 npm run build:app      # 改 src/app/*.js 后重新拼接 web/app.js
 npm run build:bundles  # 改 src/lore、src/music 后重新拼接
 npm run build:cm6      # 改 src/cm6-entry.js 后必须重打 CM6
-npm run build          # 打包 + 覆盖 dist-lab + 启动验证（--no-start 只构建）
+npm run build          # 打包 + 覆盖 dist-lab（自用版，无赞赏码）+ 启动验证（--no-start 只构建）
+npm run build:public   # 打包发布版（带赞赏码）到 dist-pub-lab/WritingStudio
+npm run build:installer  # 生成安装包（dist-pub-lab/installer：物语工坊安装程序.exe + payload）
 npm run release:check  # 发布前检查
 ```
 
@@ -91,6 +93,6 @@ npm run release:check  # 发布前检查
 2. 界面文案一律中文，语气克制。
 3. 编辑 `src/` 下分片后必须重新拼接（`npm run build:app` / `build:bundles`），不要手改生成物 `web/app.js`、`web/lore.js`、`web/music.js`。
 4. 新增顶层 `.py` 模块时，需同步更新测试的 `startServer` 与 `scripts/build.mjs` 的复制列表。
-5. 打包临时目录保持纯 ASCII（`pack-lab` / `dist-new-lab`）；构建只覆盖 `WuyuStudio.exe` 与 `_internal/`，不触碰 `data/`。
+5. 打包临时目录保持纯 ASCII（`pack-lab` / `dist-new-lab`）；构建只覆盖 `物语工坊.exe` 与 `_internal/`，不触碰 `data/`。
 6. 所有交互需带动效并支持 `prefers-reduced-motion` 与 `body.no-anim` 降级；具体规范见 `物语工坊改造计划.md`。
 7. 发布前运行 `npm run release:check`，确认分片一致、无私人词、dist 不含运行数据、图标多尺寸。

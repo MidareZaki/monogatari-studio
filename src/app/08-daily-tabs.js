@@ -50,7 +50,7 @@
       flashStatus("已打开 " + name, "ok");
       updateDailyEmpty();
     }).catch(function (e) {
-      flashStatus("打不开：" + e.message, "err");
+      flashStatus("没能打开：" + e.message, "err");
     });
   }
 
@@ -78,7 +78,7 @@
       if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_file) {
         window.pywebview.api.pick_file().then(function (p) { if (p) openDailyFile(p); });
       } else {
-        flashStatus("桌面版才能选文件；浏览器里请用阅读模式的导入", "warn");
+        flashStatus("只有桌面版能直接选文件，浏览器里可以先用阅读模式的导入", "warn");
       }
     });
   }

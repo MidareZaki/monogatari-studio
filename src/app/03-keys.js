@@ -51,6 +51,10 @@
       closeSettings();
       handled = true;
     }
+    if (trashPageOpen) {
+      closeTrashPage();
+      handled = true;
+    }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;
@@ -73,7 +77,7 @@
     }
     if (e.ctrlKey && ["1", "2", "3"].indexOf(e.key) >= 0) {
       e.preventDefault();
-      setMode(["daily", "read", "serial"][Number(e.key) - 1]);
+      setMode(["read", "daily", "serial"][Number(e.key) - 1]);
     }
   });
 

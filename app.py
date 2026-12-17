@@ -17,6 +17,7 @@ import os
 import queue
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -26,7 +27,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import epub as epub_lib
 import store
-from exporter import write_epub
+from exporter import write_docx, write_epub
 from store import (
     app_dir,
     atomic_write,
@@ -314,6 +315,18 @@ def music_dir():
     return os.environ.get("WS_MUSIC") or os.path.join(app_dir(), "data", "music")
 
 
+def music_display_dir():
+    """给界面看的音乐目录：相对程序目录的短路径（默认 data\\music），不把本机的绝对路径露出来。"""
+    try:
+        d = os.path.abspath(music_dir())
+        base = os.path.abspath(app_dir())
+        if os.path.normcase(d).startswith(os.path.normcase(base) + os.sep):
+            return os.path.relpath(d, base).replace("/", "\\")
+    except Exception:
+        pass
+    return os.path.join("data", "music")
+
+
 def music_cache_dir():
     """MCI 兼容缓存：部分 mp3 的 ID3 标签会让 MCI 打不开，剥掉后存这里。"""
     d = os.path.join(app_dir(), "data", "music_cache")
@@ -413,7 +426,7 @@ def _mci_run(fn, timeout=5.0):
     ev = threading.Event()
     _music_q.put((fn, box, ev))
     if not ev.wait(timeout):
-        raise RuntimeError("音乐线程没有响应")
+        raise RuntimeError("音乐播放这边暂时没反应")
     if "error" in box:
         raise RuntimeError(box["error"])
     return box.get("value")
@@ -437,7 +450,7 @@ def music_play(path):
     """打开并播放一个音频文件；返回 (ok, error)。"""
     ext = os.path.splitext(path)[1].lower()
     if ext not in MUSIC_EXTS:
-        return False, "MCI 不支持 %s，请用 mp3 / wav / wma / mid" % (ext or "该格式")
+        return False, "MCI 不支持 %s，换个 MP3 / WAV / WMA / MID 试试" % (ext or "该格式")
 
     def job():
         mci("close ws_music")
@@ -450,7 +463,7 @@ def music_play(path):
             if alt:
                 code, _ = mci('open "%s" type mpegvideo alias ws_music' % alt)
         if code != 0:
-            return False, "打不开这个音频文件（可能损坏或格式不支持）"
+            return False, "这个音频打不开，可能损坏了或者格式不支持"
         mci("set ws_music time format milliseconds")
         # 音量是「设备级」的：close + open 之后会回到满音量，
         # 所以每次开新文件都要把用户设的音量重新套上去（否则点下一首会突然很大声）
@@ -522,14 +535,14 @@ def import_path_ok(path):
     """导入用的路径校验：只读源文件，不受 ALLOW_ROOTS 限制。"""
     try:
         if not path or not os.path.isfile(path):
-            return False, "找不到文件：%s" % path
+            return False, "没找到这个文件：%s" % path
         ext = os.path.splitext(path)[1].lower()
         if ext not in TEXT_EXTS + EPUB_EXTS:
-            return False, "只支持导入 .txt / .md / .epub"
+            return False, "目前只支持导入 .txt、.md 和 .epub 文件"
         size = os.path.getsize(path)
         limit = 128 if ext in EPUB_EXTS else 64
         if size > limit * 1024 * 1024:
-            return False, "文件超过 %d MB（%.1f MB），请先拆分" % (limit, size / 1048576.0)
+            return False, "文件超过 %d MB（%.1f MB），先拆成小一点的再导入吧" % (limit, size / 1048576.0)
         return True, ""
     except OSError as exc:
         return False, str(exc)
@@ -562,6 +575,57 @@ def path_allowed(path):
 
 BACKUP_KEEP_PER_FILE = 20      # 同一个文件只留最近 20 份
 BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
+
+# 保存写盘的最后一道保险：同一时刻只允许一个保存请求在写（前端已排队，这里兜底）
+WRITE_LOCK = threading.Lock()
+
+# data/backups 里数据 JSON 的容错备份前缀（不是稿件历史，/api/history 要跳过它们）
+DATA_JSON_BACKUP_PREFIXES = (
+    "settings.json.", "library.json.", "lore.json.", "stats.json.", "music_prefs.json.",
+)
+
+# 扫描不到系统字体时的兜底（常见中文 + 西文字体）
+FALLBACK_FONTS = [
+    "宋体", "微软雅黑", "楷体", "仿宋", "黑体", "等线", "思源宋体", "霞鹜文楷",
+    "Times New Roman", "Georgia", "Cambria", "Arial",
+]
+
+
+def _scan_system_fonts():
+    """列出本机已安装的字体名（Windows 用 PowerShell 的 InstalledFontCollection）。
+
+    返回 (fonts, scanned)：scanned=False 表示扫描失败、用的是兜底列表。
+    12 秒超时；去掉 @ 开头的竖排字体；去重、按名称排序。
+    """
+    if not sys.platform.startswith("win"):
+        return list(FALLBACK_FONTS), False
+    script = (
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+        "Add-Type -AssemblyName System.Drawing; "
+        "(New-Object System.Drawing.Text.InstalledFontCollection).Families | "
+        "ForEach-Object { $_.Name }"
+    )
+    try:
+        out = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+             "-Command", script],
+            capture_output=True, timeout=12, text=True, encoding="utf-8", errors="replace")
+        seen, fonts = set(), []
+        for line in (out.stdout or "").splitlines():
+            nm = line.strip()
+            if not nm or nm.startswith("@"):
+                continue
+            key = nm.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            fonts.append(nm)
+        fonts.sort(key=lambda x: x.lower())
+        if fonts:
+            return fonts, True
+    except Exception:
+        pass
+    return list(FALLBACK_FONTS), False
 
 
 # --------------------------------------------------------------------------- #
@@ -604,7 +668,7 @@ class AppHandler(QuietHandler):
             return None, "请求体为空"
         if length > 96 * 1024 * 1024:
             # 长图接口的 PNG base64 上限是 48 MB，留足余量；再大就直接拒绝
-            return None, "请求体太大"
+            return None, "内容有点太大了，没法一次传完"
         raw = self.rfile.read(length)
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
@@ -619,6 +683,7 @@ class AppHandler(QuietHandler):
     # 新增接口：在表里加一行，再写对应的 _api_xxx 方法即可（方法必须留在类内）。
     GET_ROUTES = {
         "/api/health": "_api_health",
+        "/api/fonts": "_api_fonts",
         "/api/doc": "_api_doc",
         "/api/history": "_api_history",
         "/api/history/content": "_api_history_content",
@@ -712,7 +777,7 @@ class AppHandler(QuietHandler):
 
     def _api_music_get(self):
         d, items = music_list()
-        self._json({"ok": True, "dir": d, "items": items,
+        self._json({"ok": True, "dir": d, "rel": music_display_dir(), "items": items,
                     "state": music_state()})
 
     def _api_music_state(self):
@@ -793,7 +858,11 @@ class AppHandler(QuietHandler):
             add("default_save", "默认保存文件夹", "ok" if ok else "bad",
                 DEFAULT_SAVE_DIR if ok else (DEFAULT_SAVE_DIR + "：" + err))
         else:
-            add("default_save", "默认保存文件夹", "skip", "未设置（可在 设置 → 数据与备份 中设置）")
+            add("default_save", "默认保存文件夹", "skip", "还没设置，可以在「设置 → 数据与备份」里配好")
+
+        # 本次运行里有数据文件读失败、已从 .bak 回退：在自检里亮出来
+        for note in list(store.FALLBACK_NOTES):
+            add("fallback", "数据回退", "bad", note)
 
         self._json({"ok": True, "items": items})
 
@@ -808,7 +877,7 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": "路径不在允许范围内"}, 403)
             return
         if not os.path.isfile(path):
-            self._json({"ok": False, "error": "找不到文件：%s" % path}, 404)
+            self._json({"ok": False, "error": "没找到这个文件：%s" % path}, 404)
             return
         try:
             text, enc, newline = read_text(path)
@@ -828,6 +897,10 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
 
     def _api_save(self):
+        with WRITE_LOCK:
+            return self._api_save_impl()
+
+    def _api_save_impl(self):
         payload, err = self._body()
         if err:
             self._json({"ok": False, "error": err}, 400)
@@ -877,6 +950,10 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
 
     def _api_saveas(self):
+        with WRITE_LOCK:
+            return self._api_saveas_impl()
+
+    def _api_saveas_impl(self):
         """另存为：写到用户选定的绝对路径。
 
         与 /api/save 的区别：这里不受 ALLOW_ROOTS 限制（位置由系统保存对话框
@@ -897,14 +974,14 @@ class AppHandler(QuietHandler):
             return
         path = os.path.abspath(os.path.expanduser(raw))
         if os.path.splitext(path)[1].lower() not in (".txt", ".md", ".markdown"):
-            self._json({"ok": False, "error": "只能另存为 .txt / .md"}, 400)
+            self._json({"ok": False, "error": "只能另存为 .txt 或 .md 文件"}, 400)
             return
         parent = os.path.dirname(path)
         if not os.path.isdir(parent):
             self._json({"ok": False, "error": "目录不存在：%s" % parent}, 400)
             return
         if os.path.isdir(path):
-            self._json({"ok": False, "error": "目标是文件夹，不能覆盖"}, 400)
+            self._json({"ok": False, "error": "这个位置是文件夹，不能直接覆盖"}, 400)
             return
         try:
             prev_chars = count_chars(read_text(path)[0]) if os.path.isfile(path) else 0
@@ -926,12 +1003,19 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
 
     def _api_history(self):
-        """列出快照：data/backups 下的 .bak，按文件名（含时间戳）倒序。"""
+        """列出快照：data/backups 下的 .bak，按文件名（含时间戳）倒序。
+
+        数据 JSON（settings / library / lore / stats 等）的容错备份也放在
+        data/backups（名字形如 <file>.json.<stamp>.bak），它们不是稿件历史，
+        这里要排除掉，否则历史列表会被设置/设定的备份挤满。
+        """
         try:
             d = backup_dir()
             items = []
             for fn in os.listdir(d):
                 if not fn.endswith(".bak"):
+                    continue
+                if any(fn.startswith(pfx) for pfx in DATA_JSON_BACKUP_PREFIXES):
                     continue
                 p = os.path.join(d, fn)
                 try:
@@ -1391,7 +1475,7 @@ class AppHandler(QuietHandler):
                 save_library(lib)
                 self._json({"ok": True})
                 return
-        self._json({"ok": False, "error": "书库里没有这本"}, 404)
+        self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
 
     def _library_hit(self, lib, payload):
         """按 id 找书；id 缺失时按 path 兜底。"""
@@ -1418,7 +1502,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         hit["title"] = title[:80]
         try:
@@ -1442,7 +1526,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         lib["books"] = [b for b in lib["books"] if b is not hit]
         try:
@@ -1591,7 +1675,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         clean = []
         for t in raw:
@@ -1625,7 +1709,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         note = str(payload.get("note") or "").strip()[:1000]
         if note:
@@ -1648,7 +1732,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         fav = bool(payload.get("favorite"))
         if fav:
@@ -1677,7 +1761,7 @@ class AppHandler(QuietHandler):
         lib = load_library()
         hit = self._library_hit(lib, payload)
         if hit is None:
-            self._json({"ok": False, "error": "书库里没有这本书"}, 404)
+            self._json({"ok": False, "error": "书库里没找到这本书"}, 404)
             return
         bid = hit.get("id") or book_id(hit.get("path", ""))
         d = covers_dir()
@@ -1838,6 +1922,10 @@ class AppHandler(QuietHandler):
         self._json({"ok": True, "loreWorkId": meta["loreWorkId"]})
 
     def _api_project_chapter(self):
+        with WRITE_LOCK:
+            return self._api_project_chapter_impl()
+
+    def _api_project_chapter_impl(self):
         payload, err = self._body()
         if err:
             self._json({"ok": False, "error": err}, 400)
@@ -1856,7 +1944,7 @@ class AppHandler(QuietHandler):
                 meta = json.load(f)
             chaps = meta.get("chapters") or []
             if not chaps:
-                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                self._json({"ok": False, "error": "这个项目里还没有章节"}, 400)
                 return
             i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
             fp = os.path.join(d, "章节", chaps[i]["file"])
@@ -1971,7 +2059,7 @@ class AppHandler(QuietHandler):
                 return
             chaps = meta.get("chapters") or []
             if not chaps:
-                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                self._json({"ok": False, "error": "这个项目里还没有章节"}, 400)
                 return
             i = max(0, min(int(payload.get("index") or 0), len(chaps) - 1))
             src = os.path.join(d, "章节", chaps[i]["file"])
@@ -2036,7 +2124,7 @@ class AppHandler(QuietHandler):
                 return
             src = os.path.join(d, "回收", fn)
             if not os.path.isfile(src):
-                self._json({"ok": False, "error": "回收站里找不到该文件"}, 404)
+                self._json({"ok": False, "error": "回收站里没找到这个文件"}, 404)
                 return
             chaps = meta.get("chapters") or []
             volume = ""
@@ -2118,7 +2206,7 @@ class AppHandler(QuietHandler):
             chaps = meta.get("chapters") or []
             n = len(chaps)
             if not n:
-                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                self._json({"ok": False, "error": "这个项目里还没有章节"}, 400)
                 return
             i = int(payload.get("from") if payload.get("from") is not None
                     else payload.get("index") or 0)
@@ -2133,7 +2221,7 @@ class AppHandler(QuietHandler):
                 delta = -1 if int(payload.get("delta") or -1) < 0 else 1
                 j = i + delta
                 if not (0 <= j < n):
-                    self._json({"ok": False, "error": "已经到头了"}, 400)
+                    self._json({"ok": False, "error": "已经在最边上了，挪不动啦"}, 400)
                     return
                 chaps[i], chaps[j] = chaps[j], chaps[i]
             meta["chapters"] = chaps
@@ -2234,8 +2322,8 @@ class AppHandler(QuietHandler):
         d = payload.get("dir") or ""
         one = payload.get("index")
         fmt = str(payload.get("format") or "txt").lower()
-        if fmt not in ("txt", "md"):
-            self._json({"ok": False, "error": "只支持导出 txt 或 md"}, 400)
+        if fmt not in ("txt", "md", "docx"):
+            self._json({"ok": False, "error": "目前只支持导出 TXT / MD / DOCX"}, 400)
             return
         try:
             meta, _ = self._project_meta(d)
@@ -2244,7 +2332,7 @@ class AppHandler(QuietHandler):
                 return
             chaps = meta.get("chapters") or []
             if not chaps:
-                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                self._json({"ok": False, "error": "这个项目里还没有章节"}, 400)
                 return
             if one is None:
                 picked = list(enumerate(chaps))
@@ -2257,26 +2345,30 @@ class AppHandler(QuietHandler):
                     i = max(0, min(i, len(chaps) - 1))
                 picked = [(i, chaps[i])]
                 suffix = chaps[i]["name"]
-            parts = []
-            if fmt == "md":
-                parts.append("# " + (meta.get("title") or "未命名"))
+            chaps = []
             for _, c in picked:
                 fp = os.path.join(d, "章节", c["file"])
                 text = ""
                 if os.path.isfile(fp):
                     text, _, _ = read_text(fp)
-                if not text.strip():
-                    continue
-                if fmt == "md":
-                    parts.append("## " + c["name"] + "\n\n" + text.strip())
-                else:
-                    parts.append(c["name"] + "\r\n\r\n" + text.strip())
-            body = ("\n\n" if fmt == "md" else "\r\n\r\n\r\n").join(parts)
-            if not body:
-                self._json({"ok": False, "error": "所选章节都是空的"}, 400)
+                if text.strip():
+                    chaps.append((c["name"], text))
+            if not chaps:
+                self._json({"ok": False, "error": "选中的章节还没写内容呢"}, 400)
                 return
+            body = ""
+            if fmt == "md":
+                parts = ["# " + (meta.get("title") or "未命名")]
+                for name, text in chaps:
+                    parts.append("## " + name + "\n\n" + text.strip())
+                body = "\n\n".join(parts)
+            elif fmt == "txt":
+                parts = []
+                for name, text in chaps:
+                    parts.append(name + "\r\n\r\n" + text.strip())
+                body = "\r\n\r\n\r\n".join(parts)
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
-            ext = ".md" if fmt == "md" else ".txt"
+            ext = ".docx" if fmt == "docx" else (".md" if fmt == "md" else ".txt")
             out = ""
             if payload.get("mode") == "overwrite":
                 cand = (payload.get("path") or "").strip()
@@ -2293,14 +2385,19 @@ class AppHandler(QuietHandler):
                 safe = re.sub(r'[\\/:*?"<>|]+', "_", meta.get("title") or "导出")
                 fn = "%s_%s_%s%s" % (safe, suffix, time.strftime("%Y%m%d-%H%M%S"), ext)
                 out = os.path.join(EXPORTS_ROOT, re.sub(r'[\\/:*?"<>|]+', "_", fn))
-            if fmt == "md":
+            if fmt == "docx":
+                write_docx(out, meta.get("title") or "未命名", chaps)
+                chars = sum(count_chars(t) for _, t in chaps)
+            elif fmt == "md":
                 atomic_write(out, body, "utf-8", "\n")
+                chars = count_chars(body)
             else:
                 atomic_write(out, body, "utf-8-sig", "\r\n")
+                chars = count_chars(body)
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
             return
-        self._json({"ok": True, "path": out, "chars": count_chars(body),
+        self._json({"ok": True, "path": out, "chars": chars,
                     "format": fmt, "overwritten": overwritten})
 
     def _api_export_epub(self):
@@ -2318,7 +2415,7 @@ class AppHandler(QuietHandler):
                 return
             chaps = meta.get("chapters") or []
             if not chaps:
-                self._json({"ok": False, "error": "项目里没有章节"}, 400)
+                self._json({"ok": False, "error": "这个项目里还没有章节"}, 400)
                 return
             if one is None:
                 picked = list(enumerate(chaps))
@@ -2340,7 +2437,7 @@ class AppHandler(QuietHandler):
                 if text.strip():
                     chapters.append((c["name"], text))
             if not chapters:
-                self._json({"ok": False, "error": "所选章节都是空的"}, 400)
+                self._json({"ok": False, "error": "选中的章节还没写内容呢"}, 400)
                 return
             if payload.get("loreAppendix"):
                 try:
@@ -2433,7 +2530,7 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": "dataURL 解码失败"}, 400)
             return
         if len(raw) > 48 * 1024 * 1024:
-            self._json({"ok": False, "error": "图片太大（上限 48 MB）"}, 400)
+            self._json({"ok": False, "error": "图片太大了，上限是 48 MB"}, 400)
             return
         if raw[:8] != b"\x89PNG\r\n\x1a\n":
             self._json({"ok": False, "error": "内容不是 PNG"}, 400)
@@ -2456,14 +2553,32 @@ class AppHandler(QuietHandler):
         self._json({"ok": True, "path": out, "bytes": len(raw)})
 
     # ---------- 设置 ----------
+    def _api_fonts(self):
+        """本机已安装字体列表（设置里挑写作 / 阅读字体用）；结果缓存 7 天。"""
+        cache_p = os.path.join(app_dir(), "data", "fonts-cache.json")
+        try:
+            with open(cache_p, "r", encoding="utf-8") as f:
+                c = json.load(f)
+            if (isinstance(c, dict) and isinstance(c.get("fonts"), list) and c["fonts"]
+                    and time.time() - float(c.get("at") or 0) < 7 * 24 * 3600):
+                self._json({"ok": True, "fonts": c["fonts"],
+                            "scanned": bool(c.get("scanned")), "cached": True})
+                return
+        except Exception:
+            pass
+        fonts, scanned = _scan_system_fonts()
+        try:
+            os.makedirs(os.path.dirname(cache_p), exist_ok=True)
+            with open(cache_p, "w", encoding="utf-8") as f:
+                json.dump({"at": time.time(), "fonts": fonts, "scanned": scanned},
+                          f, ensure_ascii=False)
+        except Exception:
+            pass
+        self._json({"ok": True, "fonts": fonts, "scanned": scanned, "cached": False})
+
     def _api_settings_get(self):
         p = os.path.join(app_dir(), "data", "settings.json")
-        data = {}
-        try:
-            with open(p, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            data = {}
+        data, _ = store.load_json_fallback(p, "settings.json", lambda d: isinstance(d, dict))
         self._json({"ok": True, "settings": data if isinstance(data, dict) else {}})
 
     def _api_settings_set(self):
@@ -2478,6 +2593,16 @@ class AppHandler(QuietHandler):
         try:
             p = os.path.join(app_dir(), "data", "settings.json")
             os.makedirs(os.path.dirname(p), exist_ok=True)
+            # 内容没变就不写（设置页每次点击/输入都会触发保存，避免刷一堆无意义备份）
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    if json.load(f) == settings:
+                        self._json({"ok": True, "unchanged": True})
+                        return
+            except Exception:
+                pass
+            if os.path.exists(p):
+                make_backup(p)            # 写前留一份 .bak，损坏时可回退
             tmp = p + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(settings, f, ensure_ascii=False, indent=2)
@@ -2505,12 +2630,12 @@ class AppHandler(QuietHandler):
         root = os.path.normcase(os.path.abspath(music_dir()))
         target = os.path.normcase(os.path.abspath(path))
         if not target.startswith(root):
-            self._json({"ok": False, "error": "只能播放音乐目录里的文件"}, 403)
+            self._json({"ok": False, "error": "只能播放放在音乐目录里的音频哦"}, 403)
             return
 
         ext = os.path.splitext(path)[1].lower()
         if ext not in MUSIC_EXTS:
-            self._json({"ok": False, "error": "不支持的音频格式"}, 400)
+            self._json({"ok": False, "error": "这个音频格式暂时不支持"}, 400)
             return
 
         ctype = {
@@ -2522,7 +2647,7 @@ class AppHandler(QuietHandler):
         try:
             size = os.path.getsize(path)
         except Exception:
-            self._json({"ok": False, "error": "读不到文件大小"}, 500)
+            self._json({"ok": False, "error": "没能读到文件大小"}, 500)
             return
 
         start, end, partial = 0, size - 1, False
@@ -2591,7 +2716,7 @@ class AppHandler(QuietHandler):
             "name": str(w.get("name") or name or "未命名作品")[:60],
             "updated": str(w.get("updated") or ""),
         }
-        for k in ("characters", "entries", "outlines", "relations", "trash", "snapshots"):
+        for k in ("characters", "entries", "outlines", "relations", "trash", "snapshots", "ideas"):
             out[k] = w.get(k) if isinstance(w.get(k), list) else []
         return out
 
@@ -2604,8 +2729,8 @@ class AppHandler(QuietHandler):
         if not os.path.isfile(p):
             return self._lore_default()
         try:
-            with open(p, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            # 主文件损坏（半截 / 非法 JSON）时回退 data/backups 最新 .bak
+            data, _ = store.load_json_fallback(p, "lore.json", lambda d: isinstance(d, dict))
             if not isinstance(data, dict):
                 return self._lore_default()
             if isinstance(data.get("works"), list):
@@ -2630,6 +2755,8 @@ class AppHandler(QuietHandler):
     def _lore_save(self, data):
         p = self._lore_path()
         os.makedirs(os.path.dirname(p), exist_ok=True)
+        if os.path.exists(p):
+            make_backup(p)                # 写前留一份 .bak，损坏时可回退
         works = []
         if isinstance(data, dict) and isinstance(data.get("works"), list):
             for w in data["works"]:
@@ -2779,7 +2906,7 @@ class AppHandler(QuietHandler):
                 self._json({"ok": False, "error": "同步包不是合法 JSON"}, 400)
                 return
         if not isinstance(raw, dict):
-            self._json({"ok": False, "error": "同步包格式不正确"}, 400)
+            self._json({"ok": False, "error": "这个同步包的格式不太对，没法导入"}, 400)
             return
         work_in = raw.get("work") if isinstance(raw.get("work"), dict) else raw
         if isinstance(work_in.get("works"), list):
@@ -2969,7 +3096,7 @@ def work_area():
         return 1280, 800
 
 
-WINDOW_STATE_VERSION = 2
+WINDOW_STATE_VERSION = 3
 
 
 def window_state_file():
@@ -3089,10 +3216,22 @@ class Api:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    _closing_state = None      # main() 注册的关窗握手状态：{"allowed", "requested", "done": Event}
+
+    def flush_done(self):
+        """前端把未保存内容落盘完成（关窗握手用）：放行后端的最后一步关窗。"""
+        st = type(self)._closing_state
+        if st and st.get("done") is not None:
+            st["done"].set()
+        return True
+
     def close(self):
         w = self._win()
         if w:
             save_window_state(w)      # 关窗前记住位置与尺寸
+            st = type(self)._closing_state
+            if st is not None:
+                st["allowed"] = True  # 前端落盘后再调的：直接放行，不再握手
             w.destroy()
 
     def pick_file(self):
@@ -3115,7 +3254,7 @@ class Api:
         """在系统默认浏览器里打开 http/https 链接（发布页快捷跳转）。"""
         u = str(url or "").strip()
         if not re.match(r"^https?://", u, re.I):
-            return {"ok": False, "error": "只支持 http/https 链接"}
+            return {"ok": False, "error": "链接要以 http:// 或 https:// 开头"}
         try:
             if sys.platform.startswith("win"):
                 os.startfile(u)
@@ -3384,7 +3523,7 @@ def main():
         # 已经有实例在跑：把这次要打开的文件转交给它，自己退出
         if open_path:
             queue_open_request(open_path)
-        print(APP_NAME + "已经在运行了。")
+        print(APP_NAME + "物语工坊已经在运行啦")
         return 0
 
     root = web_root()
@@ -3414,8 +3553,8 @@ def main():
             st = {}
     except Exception:
         st = {}
-    default_w = min(1680, max(960, int(sw * 0.94)))
-    default_h = min(1060, max(640, int(sh * 0.94)))
+    default_w = min(2200, max(1120, int(sw * 0.96)))
+    default_h = min(1360, max(720, int(sh * 0.96)))
     width = int(st.get("width") or default_w)
     height = int(st.get("height") or default_h)
     width = max(1, min(width, sw))
@@ -3435,13 +3574,50 @@ def main():
         height=height,
         x=x,
         y=y,
-        min_size=(1120, 680),
+        min_size=(1180, 700),
         frameless=not framed,
         easy_drag=False,                      # 自己实现标题栏拖动，避免干扰正文选择
         background_color="#12161c",
         js_api=Api(),
     )
     window  # noqa: B018 - 持有引用，防止被回收
+
+    # ---------- 关窗握手：拦下关闭 → 通知前端落盘 → flush_done 或 3 秒超时 → 再关窗 ----------
+    closing_state = {"allowed": False, "requested": False, "done": threading.Event()}
+    Api._closing_state = closing_state
+
+    def _eval_before_close(win):
+        try:
+            win.evaluate_js("window.__wsBeforeClose && window.__wsBeforeClose()")
+        except Exception:
+            pass
+
+    def _finish_close(win):
+        threading.Thread(target=_eval_before_close, args=(win,), daemon=True).start()
+        closing_state["done"].wait(3.0)          # 兜底：最多等 3 秒
+        closing_state["allowed"] = True
+        try:
+            save_window_state(win)
+        except Exception:
+            pass
+        try:
+            win.destroy()
+        except Exception:
+            pass
+
+    def _on_closing():
+        if closing_state["allowed"]:
+            return None                          # 放行（不取消关闭）
+        if closing_state["requested"]:
+            return False
+        closing_state["requested"] = True
+        threading.Thread(target=_finish_close, args=(window,), daemon=True).start()
+        return False                             # 先取消这次关闭，等前端落盘
+
+    try:
+        window.events.closing += _on_closing
+    except Exception as exc:
+        _boot_log("closing handler 注册失败: %r" % (exc,))
 
     try:
         # private_mode 默认 True 会让 localStorage 每次启动都清空（音乐状态、滑块值全丢），

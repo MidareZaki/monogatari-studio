@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * scripts/build.mjs —— 按「接手说明」§7 打包物语工坊（exe 名 WuyuStudio.exe）。
+ * scripts/build.mjs —— 按「接手说明」§7 打包物语工坊（exe 名 物语工坊.exe）。
  *
  * 安全约定（重要）：
  * - 检测到 WritingStudio 正在运行就停下，绝不结束别人的进程；
- * - 只覆盖 dist 的 WuyuStudio.exe 与 _internal，data（书库/音乐/设置）永远不动；
+ * - 只覆盖 dist 的 物语工坊.exe 与 _internal，data（书库/音乐/设置）永远不动；
  * - 启动验证只关闭本脚本自己拉起的那个 PID；
  * - 任何一步失败都以非 0 退出，并保留 pack/ 与 build-pack/ 方便排查。
  *
@@ -13,7 +13,7 @@
  *   npm run build -- --no-start  # 只构建，不开窗口
  */
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,7 +23,7 @@ const PACK = path.join(AI, "pack-lab");
 const BUILD = path.join(AI, "build-pack-lab");
 const DIST_NEW = path.join(AI, "dist-new-lab");
 const DIST = path.join(AI, "dist-lab", "WritingStudio");
-const EXE = path.join(DIST, "WuyuStudio.exe");
+const DIST_PUB = path.join(AI, "dist-pub-lab", "WritingStudio");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,6 +33,15 @@ function run(cmd, args, opts = {}) {
 }
 
 function isRunning() {
+  /* 新 exe 名是中文「物语工坊.exe」：tasklist 在中文 Windows 上输出编码不可靠，用 PowerShell 只回 ASCII 的 YES/NO */
+  try {
+    const out = execFileSync("powershell", ["-NoProfile", "-Command",
+      "$p = Get-Process -Name '物语工坊' -ErrorAction SilentlyContinue; if ($p) { 'RUNNING' } else { 'IDLE' }"],
+      { encoding: "utf8" });
+    if (String(out).includes("RUNNING")) return true;
+  } catch {
+    /* PowerShell 不可用就退回到 tasklist */
+  }
   try {
     for (const name of ["WuyuStudio.exe", "WritingStudio.exe"]) {
       const out = execFileSync("tasklist",
@@ -60,6 +69,10 @@ function windowHandle(pid) {
 
 async function main() {
   const noStart = process.argv.includes("--no-start");
+  /* 默认 = 自用版（dist-lab，不带赞赏码）；--public = 发布版（dist-pub-lab，带赞赏码） */
+  const isPublic = process.argv.includes("--public");
+  const TARGET = isPublic ? DIST_PUB : DIST;
+  const EXE = path.join(TARGET, "物语工坊.exe");
 
   if (isRunning()) {
     console.error("物语工坊正在运行。请先正常关闭窗口再打包（脚本不会结束你的进程）。");
@@ -77,6 +90,16 @@ async function main() {
   }
   for (const d of ["web", "assets"]) {
     cpSync(path.join(ROOT, d), path.join(PACK, d), { recursive: true });
+  }
+  if (!isPublic) {
+    /* 自用版不带赞赏码：剥掉关于页那块 HTML 与两张赞赏码图；发布版用 npm run build:public */
+    const htmlPath = path.join(PACK, "web", "index.html");
+    const stripped = readFileSync(htmlPath, "utf8").replace(
+      /[ \t]*<!--\s*donate:start\s*-->[\s\S]*?<!--\s*donate:end\s*-->\r?\n?/g, "");
+    writeFileSync(htmlPath, stripped);
+    for (const f of ["donate-wechat.jpg", "donate-alipay.jpg"]) {
+      rmSync(path.join(PACK, "web", f), { force: true });
+    }
   }
 
   console.log("2/5 PyInstaller");
@@ -98,13 +121,16 @@ async function main() {
     process.exit(3);
   }
 
-  console.log("3/5 覆盖 dist（只动 exe 与 _internal，data 不碰）");
-  mkdirSync(DIST, { recursive: true });
-  rmSync(path.join(DIST, "_internal"), { recursive: true, force: true });
+  console.log("3/5 覆盖 " + (isPublic ? "dist-pub-lab（发布版，带赞赏码）" : "dist-lab（自用版，无赞赏码）") +
+    "（只动 exe 与 _internal，data 不碰）");
+  mkdirSync(TARGET, { recursive: true });
+  rmSync(path.join(TARGET, "_internal"), { recursive: true, force: true });
   cpSync(path.join(DIST_NEW, "WuyuStudio", "_internal"),
-    path.join(DIST, "_internal"), { recursive: true });
+    path.join(TARGET, "_internal"), { recursive: true });
   copyFileSync(builtExe, EXE);
-  rmSync(path.join(DIST, "WritingStudio.exe"), { force: true });   /* 旧 exe 名（已改名为 WuyuStudio.exe） */
+  for (const old of ["WuyuStudio.exe", "WritingStudio.exe"]) {
+    rmSync(path.join(TARGET, old), { force: true });   /* 旧 exe 名（现在叫 物语工坊.exe） */
+  }
 
   console.log("4/5 清理临时目录");
   for (const d of [PACK, BUILD, DIST_NEW]) rmSync(d, { recursive: true, force: true });

@@ -16,7 +16,7 @@
       id: p.dir, dir: p.dir, title: p.title, sub: "连载项目",
       ch: p.chapters, done: p.done, words: fmtWords(p.chars),
       chars: Number(p.chars) || 0,
-      c1: c[0], c2: c[1], real: true,
+      c1: c[0], c2: c[1], c3: c[2], art: c[3], real: true,
       cover: p.cover
         ? "/api/project/cover?dir=" + encodeURIComponent(p.dir) + "&v=" + encodeURIComponent(p.cover)
         : ""
@@ -68,7 +68,7 @@
         '<span class="cops">' +
           '<button data-op="up" title="上移">↑</button>' +
           '<button data-op="down" title="下移">↓</button>' +
-          '<button data-op="del" title="删除到回收">✕</button>' +
+          '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });
     box.innerHTML = html;
@@ -191,7 +191,7 @@
   function doDeleteChapter(index) {    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
       reloadSerialChapters(Math.max(0, index - 1));
-      flashStatus("已移到项目里的「回收」目录", "ok");
+      flashStatus("已放进项目里的「回收」目录", "ok");
     }).catch(function (e) {
       flashStatus("删除失败：" + e.message, "err");
     });
@@ -222,6 +222,16 @@
       b.addEventListener("click", function () { if (window.WSJump) window.WSJump.openLore(b.dataset.wid, "outlines", b.dataset.oid); });
     });
   }
+  /* 纸页页眉：左 = 项目名，右 = 当前章名（读 #wbTitle 的「项目 · 章」） */
+  function paintSerialPaperHead() {
+    var l = $("#paperHeadLeft"), r = $("#paperHeadRight");
+    if (!l || !r) return;
+    var raw = ($("#wbTitle") && $("#wbTitle").textContent) || "";
+    var parts = raw.split(" · ");
+    l.textContent = parts[0] || "";
+    r.textContent = parts.length > 1 ? parts.slice(1).join(" · ") : "";
+  }
+
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
@@ -234,6 +244,7 @@
       clearAutosave();
       setSaveState("已打开 " + r.title);
       $("#wbTitle").textContent = serialProject.title + " · " + r.title;
+      paintSerialPaperHead();
       $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + r.title;
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
@@ -246,13 +257,17 @@
       ? '<img class="cover-img" src="' + esc(p.cover) + '" alt="">' +
         '<i class="cv-progress" style="width:' + pct + '%"></i>' +
         '<span class="cvhover">继续写 →</span>'
-      : '<span class="cv-top">' + esc(p.sub) + '</span>' +
+      : '<i class="cv-art" aria-hidden="true"></i>' +
+        '<span class="cv-wm" aria-hidden="true">' + esc(coverMark(p.title)) + '</span>' +
+        '<span class="cv-top">' + esc(p.sub) + '</span>' +
         '<span class="cv-title">' + esc(p.title) + '</span>' +
         '<span class="cv-meta">已写 ' + p.done + ' / ' + p.ch + ' 章</span>' +
         '<i class="cv-progress" style="width:' + pct + '%"></i>' +
         '<span class="cvhover">继续写 →</span>';
     return '<button class="bookcard" data-id="' + esc(String(p.id)) + '" aria-label="打开项目 ' + esc(p.title) + '">' +
-      '<span class="cover' + (p.cover ? " has-img" : "") + '" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
+      '<span class="cover' + (p.cover ? " has-img" : "") + '"' +
+        (p.cover ? "" : ' data-art="' + (p.art || 0) + '"') +
+        ' style="--c1:' + p.c1 + ';--c2:' + p.c2 + ';--c3:' + (p.c3 || "#7f9cf5") + '">' +
         inner +
       '</span>' +
       '<span class="cardmeta"><b>' + esc(p.title) + '</b>' +
@@ -435,7 +450,7 @@
       ball.setAttribute("aria-label", "打开发布页：" + (active.name || "发布页"));
       ball.classList.remove("is-empty");
     } else {
-      ball.title = "发布页：未设置（左键或右键配置）";
+      ball.title = "发布页：还没设置，点一下就能配好";
       ball.setAttribute("aria-label", "配置发布页");
       ball.classList.add("is-empty");
     }
@@ -443,7 +458,7 @@
 
   function openExternalUrl(url) {
     var clean = pubNormalizeUrl(url);
-    if (!clean) { flashStatus("网页链接格式不正确（需 http/https）", "warn"); return false; }
+    if (!clean) { flashStatus("这个链接好像不太对，要带上 http:// 或 https:// 开头", "warn"); return false; }
     if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.open_external === "function") {
       try {
         window.pywebview.api.open_external(clean).then(function (r) {
@@ -466,7 +481,7 @@
   function openPubBallLink() {
     var active = pubActiveSite();
     if (!active) {
-      flashStatus("先添加一个发布页链接", "warn");
+      flashStatus("还没加过发布页链接，右键圆球就能添上", "warn");
       openPubLinkModal();
       return;
     }
@@ -507,8 +522,8 @@
     if (hint) {
       hint.className = "pub-link-tip";
       hint.textContent = cur
-        ? "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。"
-        : "还没有发布页，点「＋ 新建站点」添加第一个。";
+        ? "记得带上 http:// 或 https:// 开头，左键点圆球就能打开当前站点"
+        : "还没有发布页呢，点「＋ 新建站点」加上第一个吧";
     }
   }
 
@@ -572,7 +587,7 @@
       syncPubDraftField("url", this.value);
       if ($("#pubSiteHint")) {
         $("#pubSiteHint").className = "pub-link-tip";
-        $("#pubSiteHint").textContent = "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。";
+        $("#pubSiteHint").textContent = "记得带上 http:// 或 https:// 开头，左键点圆球就能打开当前站点";
       }
     });
     if ($("#pubSiteAdd")) $("#pubSiteAdd").addEventListener("click", function () {
@@ -615,7 +630,7 @@
           if ($("#pubSiteUrl")) $("#pubSiteUrl").value = raw;
           if ($("#pubSiteHint")) {
             $("#pubSiteHint").className = "pub-link-tip err";
-            $("#pubSiteHint").textContent = "「" + name + "」的网页链接格式不正确，请填 http:// 或 https:// 开头的网址。";
+            $("#pubSiteHint").textContent = "「" + name + "」的链接好像不太对，要填 http:// 或 https:// 开头的网址";
           }
           return;
         }

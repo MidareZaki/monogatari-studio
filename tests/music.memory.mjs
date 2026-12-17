@@ -233,6 +233,22 @@ async function main() {
         r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1;
     });
     ok("缩放下音乐球在视口内", ballInside);
+
+    /* 拖球要在缩放下紧紧跟手（曾经 clientX 没除 zoom → 越拖越偏） */
+    const bb = await page.locator("#musicBall").boundingBox();
+    const mcx = bb.x + bb.width / 2;
+    const mcy = bb.y + bb.height / 2;
+    await page.mouse.move(mcx, mcy);
+    await page.mouse.down();
+    await page.mouse.move(mcx - 70, mcy - 46, { steps: 8 });
+    await page.waitForTimeout(120);
+    const trailGap = await page.evaluate(({ mx, my }) => {
+      const r = document.querySelector("#musicBall").getBoundingClientRect();
+      return Math.hypot((r.left + r.width / 2) - mx, (r.top + r.height / 2) - my);
+    }, { mx: mcx - 70, my: mcy - 46 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    ok("缩放下拖球紧跟鼠标（偏差 < 6px）", trailGap < 6, String(trailGap));
     await page.evaluate(() => { document.body.style.zoom = ""; });
   } finally {
     await browser.close();

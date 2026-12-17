@@ -227,6 +227,7 @@
   /* 有 /api/music 时接管成真实播放；没有就保持演示 */
   var musicFiles = [];
   var musicDir = "";
+  var musicRel = "";
   var musicReal = false;
   var musicPoll = 0;
 
@@ -237,6 +238,7 @@
     window.WSAPI.music().then(function (r) {
       if (!r || !r.ok) return;
       musicDir = r.dir || "";
+      musicRel = r.rel || "";
       musicFiles = r.items || [];
       musicReal = musicFiles.length > 0;
       if (!musicReal) {
@@ -246,7 +248,7 @@
         prog = 0;
         playing = false;
         renderMusic();
-        if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
+        if (showMsg) flashStatus("音乐目录里还没有音频：" + (musicRel || musicDir), "warn");
         return;
       }
       var oldPath = (tracks[trackIdx] || {}).path || lastPath;
@@ -265,7 +267,7 @@
       trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
       if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
       renderMusic();
-      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
+      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + (musicRel || musicDir), "ok");
       /* 歌单就绪后，用后端那份状态再校准一次（localStorage 可能被 WebView2 清掉） */
       syncPrefsFromServer();
     }).catch(function (e) {
@@ -314,7 +316,7 @@
     });
 
     audio.addEventListener("error", function () {
-      flashStatus("这个音频解不开（编码可能不受支持）", "err");
+      flashStatus("这个音频放不出来，可能是编码不太支持", "err");
       playing = false;
       renderMusic();
     });

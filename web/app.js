@@ -68,6 +68,7 @@
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
   var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
+  var formatIndent = false;           /* 一键排版时每段首行缩进两格 */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
@@ -83,6 +84,8 @@
     kai: '"KaiTi", "STKaiti", "FangSong", serif'
   };
   var readFont = "default";
+  var writeFont = "";            /* 写作字体（系统字体名；空 = 跟随界面字体） */
+  var fontFavorites = [];        /* 收藏的字体（置顶在字体选择器里） */
   var readFontSize = 20;
   var UI_ZOOM_BASE = 1.2;         /* 界面缩放基准：100% = 旧版 120% 的观感 */
   var readLineWidthChars = 43;
@@ -99,7 +102,16 @@
   /* ---------------------------------------------------------- 模式切换 */
   function setMode(name) {
     if (!views[name]) return;
-    if (settingsOpen) {
+    if (trashPageOpen) {
+      /* 回收站页和设置页一样：点模式就离开它 */
+      hideTrashPageSilently();
+      if (name === current) {
+        views[name].classList.add("on");
+        $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === name); });
+        if ($("#wintitle")) $("#wintitle").textContent = titles[name];
+        return;
+      }
+    } else if (settingsOpen) {
       settingsOpen = false;
       document.body.classList.remove("settings-open");
       var sp = $("#view-settings");
@@ -189,7 +201,7 @@
     document.body.classList.add("batch-mode");
     ANIM.dockIn(dock);
     batchUpdate();
-    flashStatus("批量模式：点书卡多选，再点侧栏「批量」退出", "warn");
+    flashStatus("点书卡就能多选，再点一下侧栏「批量」就退出来", "warn");
   }
 
   function stopBatch() {
@@ -222,7 +234,7 @@
   $("#dockRemove").addEventListener("click", function () {
     if (!batchSel.size) return;
     var ids = Array.from(batchSel);
-    askConfirm("移出书库？", "把选中的 " + ids.length + " 本书从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+    askConfirm("移出书库？", "把选中的 " + ids.length + " 这本书只是从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
       .then(function (yes) {
         if (!yes) return null;
         var jobs = [];
@@ -310,7 +322,7 @@
     if (sub) {
       sub.textContent = hasNext
         ? ("下一章：" + (chapters[chapIdx + 1] || ""))
-        : "已经是最后一章了";
+        : "已经读到最后一章啦";
     }
     var nextBtn = $("#ceNext");
     if (nextBtn) {
@@ -623,8 +635,8 @@
     var b = $("#btnReadMode");
     if (b) {
       b.textContent = readPaged ? "翻页" : "滚动";
-      b.title = readPaged ? "当前左右翻页（← → 翻屏，到章末自动翻章）"
-                          : "当前上下滚动，点击切成左右翻页";
+      b.title = readPaged ? "左右翻页中，用 ← → 翻屏，读完自动接下一章"
+                          : "上下滚动中，点一下就能换成左右翻页";
     }
     /* 切换排版前先清位移，避免旧页偏移把正文留在视口外 */
     var text = $("#rtext");
@@ -655,7 +667,7 @@
       var now = Date.now();
       if (!readBottomAt || now - readBottomAt > 2500) {
         readBottomAt = now;
-        flashStatus("已到章末，再向下滚切换到下一章", "ok");
+        flashStatus("到章末啦，再往下滚就进入下一章", "ok");
         return;
       }
       if (now - readBottomAt >= 180) {
@@ -747,6 +759,10 @@
       closeSettings();
       handled = true;
     }
+    if (trashPageOpen) {
+      closeTrashPage();
+      handled = true;
+    }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
       handled = true;
@@ -769,7 +785,7 @@
     }
     if (e.ctrlKey && ["1", "2", "3"].indexOf(e.key) >= 0) {
       e.preventDefault();
-      setMode(["daily", "read", "serial"][Number(e.key) - 1]);
+      setMode(["read", "daily", "serial"][Number(e.key) - 1]);
     }
   });
 
@@ -800,16 +816,35 @@
   var nextId = 5;
   var grid = $("#thumbgrid");
 
+  /* 没有上传封面时的「程序化封面」：12 套底色（亮 / 深 / 点缀色）+ 6 种纹样，按书名哈希分配 */
   var COVERS = [
-    ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
-    ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
+    ["#2f4278", "#141a30", "#8ea6ff"],
+    ["#46356e", "#1c1634", "#c4a6ff"],
+    ["#275046", "#0f251f", "#79e0bc"],
+    ["#5a3f28", "#261a10", "#f0b376"],
+    ["#1f4152", "#0e1f29", "#74c7ef"],
+    ["#5a2f42", "#26131d", "#ff9cc0"],
+    ["#33443f", "#161e1c", "#9fe0c6"],
+    ["#552f2f", "#241212", "#ff9b9b"],
+    ["#24504e", "#0f2322", "#7fe1d8"],
+    ["#413272", "#18122f", "#b9a3ff"],
+    ["#5e4726", "#2a1f10", "#ffcf8a"],
+    ["#2f4550", "#151f24", "#a9d6e5"]
   ];
+  var COVER_ARTS = 6;
 
   function coverFor(key) {
     var h = 0, i;
     key = String(key || "");
     for (i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997;
-    return COVERS[h % COVERS.length];
+    var pal = COVERS[h % COVERS.length];
+    return [pal[0], pal[1], pal[2], Math.floor(h / COVERS.length) % COVER_ARTS];
+  }
+
+  /* 默认封面的大号水印字：书名第一个字（跳过空白与开头的标点） */
+  function coverMark(title) {
+    var t = String(title || "").replace(/^[\s\-_·。，、：:;；!！?？'"“”‘’《》〈〉()（）\[\]【】]+/, "");
+    return (t.charAt(0) || "书").toUpperCase();
   }
 
   /* 后端书 → 卡片数据结构（保留演示字段，缺省由演示值兜底） */
@@ -826,7 +861,7 @@
       cover = "/api/epub/asset?path=" + encodeURIComponent(b.path) +
         "&href=" + encodeURIComponent(b.epub_cover);
     }
-    var kind = isEpub ? ("EPUB" + (b.author ? " · " + b.author : "")) : "本地 txt";
+    var kind = isEpub ? ("EPUB" + (b.author ? " · " + b.author : "")) : "本地 TXT";
     return {
       id: b.id, path: b.path, title: b.title,
       sub: b.exists ? kind : "文件已丢失",
@@ -838,7 +873,7 @@
       favorite: !!b.favorite,
       tags: Array.isArray(b.tags) ? b.tags.slice() : [],
       note: b.note || "",
-      c1: c[0], c2: c[1], real: true,
+      c1: c[0], c2: c[1], c3: c[2], art: c[3], real: true,
       cover: cover,
       progress: b.progress || { chap: 0 },
       bookmarks: b.bookmarks || []
@@ -852,7 +887,7 @@
       books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
       if (!books.length && grid) {
-        grid.innerHTML = '<div class="libempty">书库是空的，点右上角「＋ 导入书籍」</div>';
+        grid.innerHTML = '<div class="libempty">书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧</div>';
         $("#libCount").textContent = "0 本";
       }
     }).catch(wsCatch("app"));
@@ -1082,12 +1117,16 @@
       ? '<img class="cover-img" src="' + esc(b.cover) + '" alt="">' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>'
-      : '<span class="cv-title">' + esc(b.title) + '</span>' +
+      : '<i class="cv-art" aria-hidden="true"></i>' +
+        '<span class="cv-wm" aria-hidden="true">' + esc(coverMark(b.title)) + '</span>' +
+        '<span class="cv-title">' + esc(b.title) + '</span>' +
         '<span class="cv-meta">' + b.ch + ' 章 · ' + b.words + ' 字</span>' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>';
     return '<button class="bookcard" data-id="' + b.id + '" aria-label="打开 ' + esc(b.title) + '">' +
-      '<span class="cover' + (b.cover ? " has-img" : "") + '" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
+      '<span class="cover' + (b.cover ? " has-img" : "") + '"' +
+        (b.cover ? "" : ' data-art="' + (b.art || 0) + '"') +
+        ' style="--c1:' + b.c1 + ';--c2:' + b.c2 + ';--c3:' + (b.c3 || "#7f9cf5") + '">' +
         tagHTML +
         inner +
       '</span>' +
@@ -1139,13 +1178,15 @@
     if (favs.length) html += sec("喜欢的书", favs);
     if (tagged.length) html += sec("已标签", tagged);
     if (rest.length || (!favs.length && !tagged.length)) {
-      html += sec((favs.length || tagged.length) ? "其它书" : "书库", rest);
+      /* 没有喜欢 / 标签分组时不再加小标题——大标题「书库」已经写在上面了 */
+      if (favs.length || tagged.length) html += sec("其他书", rest);
+      else html += rest.map(cardHTML).join("");
     }
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
       html = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没有匹配，正文命中见上方" : "没有匹配的书")
-            : "书库是空的，点右上角「＋ 导入书籍」") + "</div>";
+        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面" : "没找到符合的书，换个词试试")
+            : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
     }
     grid.innerHTML = html;
     $("#libCount").textContent = list.length + " 本";
@@ -1208,7 +1249,7 @@
         : window.WSAPI.book(b.path, start);
       reqP.then(function (r) {
         if (!r || !r.ok) {
-          flashStatus("打不开：" + ((r && r.error) || "未知错误"), "err");
+          flashStatus("没能打开：" + ((r && r.error) || "未知错误"), "err");
           return;
         }
         currentBook = b;
@@ -1220,7 +1261,7 @@
         if (b.isEpub) paintEpubChapter(r); else paintText(r.text);
         showReader(b);
       }).catch(function (e) {
-        flashStatus("打不开：" + e.message, "err");
+        flashStatus("没能打开：" + e.message, "err");
       });
       return;
     }
@@ -1414,7 +1455,7 @@
     }
 
     if (act === "delete") {
-      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
         .then(function (yes) {
           if (!yes) return;
           return window.WSAPI.libraryRemove(book.id, book.path).then(function (r) {
@@ -1560,7 +1601,7 @@
 
   function doImport(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法导入", "err");
+      flashStatus("还没连上本地服务，暂时没法导入", "err");
       return;
     }
     flashStatus("正在识别章节…", "warn");
@@ -1582,7 +1623,7 @@
   /* 批量导入：串行调用，避免 library.json 并发写 */
   function importMany(paths) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法导入", "err");
+      flashStatus("还没连上本地服务，暂时没法导入", "err");
       return;
     }
     var total = paths.length, done = 0, ok = 0, fail = 0, firstErr = "";
@@ -1633,7 +1674,7 @@
 
   $("#importByPath").addEventListener("click", function () {
     var raw = ($("#importPath").value || "").trim();
-    if (!raw) { flashStatus("先填一个 txt 路径", "warn"); return; }
+    if (!raw) { flashStatus("先贴一个 TXT 文件路径吧", "warn"); return; }
     /* 支持一次粘贴多行路径 */
     var paths = raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
     modal.hidden = true;
@@ -1731,7 +1772,7 @@
   function openFind() {
     if (!isReadMode() && !currentCM()) return;
     if (isReadMode() && $("#readerView").hidden) {
-      flashStatus("先打开一本书再查找", "warn");
+      flashStatus("先挑一本书打开再找吧", "warn");
       return;
     }
     if (fbOpen) {
@@ -2008,7 +2049,7 @@
   /* 替换：只有编辑器可写；阅读模式拒绝（不再假装改成功） */
   function replaceInActive(kw, to, all) {
     if (isReadMode()) {
-      flashStatus("阅读模式下只能查找，不能替换", "warn");
+      flashStatus("阅读模式只能帮你找内容，不能直接替换", "warn");
       return;
     }
     var v = currentCM();
@@ -2016,7 +2057,7 @@
     var text = v.state.doc.toString();
     var next = all ? text.split(kw).join(to) : text.replace(kw, to);
     if (next === text) {
-      flashStatus("没有可替换的内容", "warn");
+      flashStatus("没找到能替换的地方", "warn");
       return;
     }
     v.dispatch({ changes: { from: 0, to: text.length, insert: next } });
@@ -2154,6 +2195,8 @@
     readLineWidthChars = chars;
     document.documentElement.style.setProperty("--read-width", Math.round(chars * readFontSize + 52) + "px");
     $$(".editor").forEach(function (e) { e.style.maxWidth = (chars * 18) + "px"; });
+    /* 连载纸页宽度跟「每行字数」一起变（纸宽 = 文字列 + 左右页边距） */
+    document.documentElement.style.setProperty("--paper-editor-w", (chars * 18) + "px");
     if ($("#setLineWidth")) {
       $("#setLineWidth").value = chars;
       $("#setLineWidthVal").textContent = chars;
@@ -2309,7 +2352,7 @@
     rows.forEach(function (r) { if (r.t === "add") adds++; else if (r.t === "del") dels++; });
     if ($("#diffStats")) {
       $("#diffStats").textContent = (!adds && !dels)
-        ? "与当前编辑器内容完全一致"
+        ? "和你现在写的内容一模一样"
         : ("+" + adds + " 行新增 · -" + dels + " 行删除");
     }
     if (!adds && !dels && only) {
@@ -2356,9 +2399,9 @@
 
   if ($("#histDiffBtn")) {
     $("#histDiffBtn").addEventListener("click", function () {
-      if (!histSel) { flashStatus("先选一个历史版本", "warn"); return; }
+      if (!histSel) { flashStatus("先点选一份历史版本吧", "warn"); return; }
       if (!window.WSAPI || !window.WSAPI.available) {
-        flashStatus("未连接本地服务，无法对比", "err");
+        flashStatus("还没连上本地服务，暂时没法对比", "err");
         return;
       }
       window.WSAPI.historyContent(histSel).then(function (r) {
@@ -2392,11 +2435,11 @@
 
   $("#histRestore").addEventListener("click", function () {
     if (!histSel) {
-      flashStatus("先选一个历史版本", "warn");
+      flashStatus("先点选一份历史版本吧", "warn");
       return;
     }
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法恢复", "err");
+      flashStatus("还没连上本地服务，暂时没法恢复", "err");
       return;
     }
     window.WSAPI.historyContent(histSel).then(function (r) {
@@ -2444,6 +2487,8 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
+    writeFont: "", readFont: "default",
+    formatIndent: false,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
@@ -2474,6 +2519,7 @@
   function openSettings() {
     var page = $("#view-settings");
     if (!page || settingsOpen) return;
+    if (trashPageOpen) hideTrashPageSilently();
     if (openDrawerEl) closeSideDrawer();
     if (typeof closeFind === "function") closeFind();
     settingsOpen = true;
@@ -2551,6 +2597,14 @@
         break;
       }
       case "fontSize": setRangeValue("#setFontSize", SETTING_DEFAULTS.fontSize); break;
+      case "writeFont": applyWriteFont("", false); break;
+      case "readFont": applyReadFont("default", false); break;
+      case "formatIndent": {
+        formatIndent = false;
+        var fi = $("#setFormatIndent");
+        if (fi) fi.checked = false;
+        break;
+      }
       case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
       case "readBg": {
         var rb = $('#segReadBg .seg-btn[data-readbg="night"]');
@@ -2618,8 +2672,8 @@
 
   function refreshSettingsInfo() {
     if (!window.WSAPI || !window.WSAPI.available) {
-      if ($("#setDataDir")) $("#setDataDir").textContent = "浏览器模式：未连接本地服务";
-      if ($("#setWorkspaceDir")) $("#setWorkspaceDir").textContent = "浏览器模式：未连接本地服务";
+      if ($("#setDataDir")) $("#setDataDir").textContent = "浏览器模式：还没连上本地服务";
+      if ($("#setWorkspaceDir")) $("#setWorkspaceDir").textContent = "浏览器模式：还没连上本地服务";
       return;
     }
     window.WSAPI.health().then(function (h) {
@@ -2627,7 +2681,7 @@
       if ($("#setDataDir")) $("#setDataDir").textContent = h.data_dir || "未知";
       if ($("#setWorkspaceDir")) {
         $("#setWorkspaceDir").textContent = h.workspace
-          ? (h.workspace + (h.doc_exists ? "" : "（还没有主稿，可直接新建标签开始写）"))
+          ? (h.workspace + (h.doc_exists ? "" : "（还没有主稿，新建个标签就能开写）"))
           : "未知";
       }
     }).catch(wsCatch("app"));
@@ -2637,7 +2691,7 @@
     var box = $("#selfcheckList");
     if (!box) return;
     if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.selfcheck) {
-      box.innerHTML = '<div class="sc-empty">浏览器模式：未连接本地服务，无法自检。</div>';
+      box.innerHTML = '<div class="sc-empty">浏览器模式：还没连上本地服务，无法自检。</div>';
       return;
     }
     box.innerHTML = '<div class="sc-row" data-s="run"><span class="sc-dot"></span>' +
@@ -2694,8 +2748,8 @@
 
     var resetAll = $("#settingsResetAll");
     if (resetAll) resetAll.addEventListener("click", function () {
-      askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名等都会回到默认值；文稿与设定不受影响。")
-        .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("已恢复全部默认设置", "ok"); } });
+      askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名都会还原回默认，不过你的稿子和设定完全不受影响")
+        .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("所有设置都还原回默认了", "ok"); } });
     });
 
     var pickBg = $("#btnPickBg");
@@ -2727,7 +2781,7 @@
           scheduleSaveSettings();
           flashStatus("已设置背景图", "ok");
         };
-        img.onerror = function () { flashStatus("图片格式不支持", "warn"); };
+        img.onerror = function () { flashStatus("这张图片的格式暂时不支持", "warn"); };
         img.src = String(reader.result || "");
       };
       reader.readAsDataURL(file);
@@ -2793,6 +2847,13 @@
       flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
     });
 
+    var fmtIndentCb = $("#setFormatIndent");
+    if (fmtIndentCb) fmtIndentCb.addEventListener("change", function () {
+      formatIndent = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(formatIndent ? "排版会加首行缩进两格" : "排版不加首行缩进", "ok");
+    });
+
     var sc = $("#btnSelfcheck");
     if (sc) sc.addEventListener("click", runSelfcheck);
     var od = $("#btnOpenDataFolder");
@@ -2825,7 +2886,7 @@
       if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
       function go(path) {
         if (!path) return;
-        askConfirm("从备份恢复？", "会覆盖当前设置、书库、设定、稿件与音乐偏好（恢复前会自动备份当前数据）。").then(function (ok) {
+        askConfirm("从备份恢复？", "这会用备份覆盖现在的设置、书库、设定、稿子和音乐偏好；别担心，动手前会先帮你备份一份当前的").then(function (ok) {
           if (!ok) return;
           flashStatus("正在恢复备份…", "warn");
           window.WSAPI.backupRestore(path).then(function (r) {
@@ -2838,7 +2899,209 @@
       if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_backup) {
         window.pywebview.api.pick_backup().then(go);
       } else {
-        askText("输入备份 zip 路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+        askText("贴一下备份 ZIP 的路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+      }
+    });
+  })();
+
+  /* 关于页 · 反馈邮箱：点一下把邮箱复制走 */
+  var copyMailBtn = $("#btnCopyMail");
+  if (copyMailBtn) copyMailBtn.addEventListener("click", function () {
+    var mail = ($("#aboutMail") || {}).textContent || "";
+    var done = function () { flashStatus("邮箱已复制：" + mail, "ok"); };
+    var fallbackCopy = function () {
+      var ta = document.createElement("textarea");
+      ta.value = mail;
+      ta.style.cssText = "position:fixed;left:-9999px;top:0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { flashStatus("没能自动复制，直接选中邮箱就行", "warn"); }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(mail).then(done).catch(fallbackCopy);
+    } else fallbackCopy();
+  });
+
+  /* 关于页 · 赞赏码：默认模糊，点一下看清，再点一下糊回去 */
+  $$("#aboutDonate .donate-card").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var on = btn.classList.toggle("clear");
+      var hint = btn.querySelector(".donate-hint");
+      if (hint) hint.textContent = on ? "点一下糊回去" : "点一下看清";
+    });
+  });
+
+  /* ================================================================
+     回收站页（侧栏「设置」下面）：只收连载章节
+     项目里删掉的章节先待在项目自己的「回收」目录，这里集中列出来，
+     可以还原、彻底删除，或清空某个项目的回收站。
+     ================================================================ */
+  var trashPageOpen = false;
+  var trashPageData = [];
+
+  function hideTrashPageSilently() {
+    if (!trashPageOpen) return;
+    trashPageOpen = false;
+    document.body.classList.remove("trash-open");
+    if ($("#btnRecycle")) $("#btnRecycle").classList.remove("on");
+    var tp = $("#view-trash");
+    if (tp) tp.classList.remove("on");
+  }
+
+  function hideSettingsSilently() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    document.body.classList.remove("settings-open");
+    if ($("#btnTheme")) $("#btnTheme").classList.remove("on");
+    var sp = $("#view-settings");
+    if (sp) sp.classList.remove("on");
+  }
+
+  function trashPageRender() {
+    var box = $("#trashPageBody");
+    if (!box) return;
+    var groups = [];
+    trashPageData.forEach(function (g) { if (g.items && g.items.length) groups.push(g); });
+    var total = 0;
+    groups.forEach(function (g) { total += g.items.length; });
+    var info = $("#trashPageInfo");
+    if (info) info.textContent = total ? "共 " + total + " 个已删章节" : "回收站是空的";
+    if (!total) {
+      box.innerHTML =
+        '<div class="trash-empty">还没有删掉的章节。<br>在连载里删章时会先放进项目自己的「回收」目录，随时能来这里找回。</div>';
+      return;
+    }
+    var html = "";
+    groups.forEach(function (g) {
+      html += '<div class="trash-group">' +
+        '<div class="trash-group-head">' +
+        '<b>' + esc(g.title || "未命名项目") + '</b>' +
+        '<span class="trash-group-n">' + g.items.length + ' 个已删章节</span>' +
+        '<button class="btn ghost danger" data-tclear="' + esc(g.dir) + '">清空这个项目的回收站</button>' +
+        '</div>' +
+        '<div class="trash-list">';
+      g.items.forEach(function (it) {
+        var kb = Math.max(1, Math.round((Number(it.size) || 0) / 1024));
+        html += '<div class="trash-item" data-tdir="' + esc(g.dir) + '" data-tfile="' + esc(it.file) + '">' +
+          '<div class="trash-meta"><b>' + esc(it.name || it.file) + '</b>' +
+          '<span>' + esc(it.mtime || "") + ' · ' + kb + ' KB</span></div>' +
+          '<div class="trash-ops">' +
+          '<button class="btn ghost" data-tact="restore">还原</button>' +
+          '<button class="btn ghost danger" data-tact="purge">彻底删除</button>' +
+          '</div></div>';
+      });
+      html += '</div></div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function loadTrashPage() {
+    var box = $("#trashPageBody");
+    if (!box) return;
+    if (!window.WSAPI || !window.WSAPI.available) {
+      box.innerHTML = '<div class="trash-empty">浏览器模式读不到本地项目，回收站看不到内容</div>';
+      if ($("#trashPageInfo")) $("#trashPageInfo").textContent = "";
+      return;
+    }
+    box.innerHTML = '<div class="trash-empty">正在读取回收站…</div>';
+    window.WSAPI.projects().then(function (r) {
+      var list = (r && r.items) || [];
+      if (!list.length) { trashPageData = []; trashPageRender(); return; }
+      Promise.all(list.map(function (p) {
+        return window.WSAPI.projectTrash(p.dir).then(function (t) {
+          return { dir: p.dir, title: p.title || "", items: (t && t.items) || [] };
+        }).catch(function () {
+          return { dir: p.dir, title: p.title || "", items: [] };
+        });
+      })).then(function (groups) {
+        trashPageData = groups;
+        trashPageRender();
+      });
+    }).catch(function (e) {
+      box.innerHTML = '<div class="trash-empty">读取失败：' + esc((e && e.message) || "") + '</div>';
+    });
+  }
+
+  function openTrashPage() {
+    var page = $("#view-trash");
+    if (!page || trashPageOpen) return;
+    if (settingsOpen) hideSettingsSilently();
+    if (openDrawerEl) closeSideDrawer();
+    if (typeof closeFind === "function") closeFind();
+    var from = (views && views[current]) || null;
+    trashPageOpen = true;
+    document.body.classList.add("trash-open");
+    if (window.ANIM && ANIM.switchView) ANIM.switchView(from, page);
+    else { if (from) from.classList.remove("on"); page.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.remove("on"); });
+    if ($("#btnRecycle")) $("#btnRecycle").classList.add("on");
+    if ($("#wintitle")) $("#wintitle").textContent = "回收站";
+    loadTrashPage();
+  }
+
+  function closeTrashPage() {
+    if (!trashPageOpen) return;
+    var page = $("#view-trash");
+    trashPageOpen = false;
+    document.body.classList.remove("trash-open");
+    if ($("#btnRecycle")) $("#btnRecycle").classList.remove("on");
+    var to = (views && views[current]) || null;
+    if (page && to && window.ANIM && ANIM.switchView) ANIM.switchView(page, to);
+    else { if (page) page.classList.remove("on"); if (to) to.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === current); });
+    if ($("#wintitle")) $("#wintitle").textContent = titles[current] || "";
+  }
+
+  (function () {
+    var btn = $("#btnRecycle");
+    if (btn) btn.addEventListener("click", function () {
+      if (trashPageOpen) closeTrashPage(); else openTrashPage();
+    });
+    var closeBtn = $("#trashPageClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeTrashPage);
+    var reloadBtn = $("#trashReload");
+    if (reloadBtn) reloadBtn.addEventListener("click", function () { loadTrashPage(); });
+    var box = $("#trashPageBody");
+    if (box) box.addEventListener("click", function (e) {
+      var clearBtn = e.target.closest("[data-tclear]");
+      if (clearBtn) {
+        var cd = clearBtn.getAttribute("data-tclear");
+        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了").then(function (ok) {
+          if (!ok) return;
+          window.WSAPI.projectTrashPurge(cd, "", true).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "清空失败");
+            flashStatus("回收站已清空", "ok");
+            loadTrashPage();
+          }).catch(function (err) { flashStatus("清空失败：" + err.message, "err"); });
+        });
+        return;
+      }
+      var actBtn = e.target.closest("[data-tact]");
+      if (!actBtn) return;
+      var item = actBtn.closest(".trash-item");
+      if (!item) return;
+      var dir = item.getAttribute("data-tdir");
+      var file = item.getAttribute("data-tfile");
+      if (actBtn.getAttribute("data-tact") === "restore") {
+        window.WSAPI.projectTrashRestore(dir, file).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "还原失败");
+          flashStatus("已还原到项目章节末尾", "ok");
+          /* 还原的正好是当前开着的项目：把连载里的章节列表也刷新一下 */
+          if (typeof reloadSerialChapters === "function" && serialProject && serialProject.dir === dir) {
+            reloadSerialChapters(serialChapter || 0);
+          }
+          loadTrashPage();
+        }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
+      } else {
+        askConfirm("彻底删除这份章节备份？", "删完就找不回来了").then(function (ok) {
+          if (!ok) return;
+          window.WSAPI.projectTrashPurge(dir, file).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "彻底删除失败");
+            flashStatus("已彻底删除", "ok");
+            loadTrashPage();
+          }).catch(function (err) { flashStatus("彻底删除失败：" + err.message, "err"); });
+        });
       }
     });
   })();
@@ -2869,18 +3132,72 @@
     });
   });
 
-  /* 状态栏反馈 */
+  /* ---------- 保存串行化 + 失败重试 ----------
+     同一时刻只允许一个保存请求在飞；在飞期间的保存请求只记一个标记，
+     等它回来再用最新内容存一次 —— 避免两次 fetch 乱序把新内容盖回旧内容。
+     失败时保留 dirty（未保存状态），5 秒后自动重试。 */
+  var saveInFlight = null;
+  var saveQueued = false;
+  var saveRetryTimer = 0;
+  var SAVE_RETRY_MS = 5000;
+
+  function clearSaveRetry() {
+    clearTimeout(saveRetryTimer);
+    saveRetryTimer = 0;
+  }
+
+  function scheduleSaveRetry() {
+    clearSaveRetry();
+    saveRetryTimer = setTimeout(function () {
+      saveRetryTimer = 0;
+      if (dirty) saveNow(true);
+    }, SAVE_RETRY_MS);
+  }
+
+  function onSaveFailed(msg) {
+    setSaveState("保存失败 · 稍后重试");
+    if (window.osd) window.osd("这次没存上，过几秒会再帮你试一次");
+    flashStatus("保存失败：" + (msg || "未知错误") + "（5 秒后自动重试）", "err");
+    scheduleSaveRetry();
+  }
+
+  /* 外面调用的保存入口：串行排队，返回本次保存的 Promise */
   function saveNow(auto) {
+    if (saveInFlight) {
+      saveQueued = true;
+      return saveInFlight;
+    }
+    var p;
+    try {
+      p = doSave(auto);
+    } catch (e) {
+      onSaveFailed((e && e.message) || String(e));
+      p = Promise.resolve();
+    }
+    saveInFlight = Promise.resolve(p).catch(function () { /* 错误已在内部处理 */ })
+      .then(function () {
+        saveInFlight = null;
+        if (saveQueued) {
+          saveQueued = false;
+          if (dirty) saveNow(true);
+        }
+      });
+    return p;
+  }
+
+  /* 状态栏反馈 */
+  function doSave(auto) {
     if (!auto) flashStatus("保存中…", "warn");
 
     /* 连载模式：写当前项目的章节文件 */
     if (document.body.dataset.mode === "serial" && serialProject && serialProject.dir &&
         cmSerial && window.WSAPI && window.WSAPI.available) {
       var stext = cmSerial.state.doc.toString();
-      window.WSAPI.saveChapter(serialProject.dir, serialChapter, stext).then(function (r) {
+      return window.WSAPI.saveChapter(serialProject.dir, serialChapter, stext).then(function (r) {
         if (r && r.ok) {
           dirty = false;
           clearAutosave();
+          clearSaveRetry();
           setSaveState("已保存 " + r.time);
           loadStats();
           var newChars = (stext || "").replace(/\s/g, "").length;
@@ -2900,14 +3217,11 @@
             (auto ? "自动保存 · " : "已保存 · ") + r.time +
             " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
         } else {
-          setSaveState("保存失败");
-          flashStatus("保存失败：" + ((r && r.error) || "未知错误"), "err");
+          onSaveFailed((r && r.error) || "未知错误");
         }
       }).catch(function (e) {
-        setSaveState("保存失败");
-        flashStatus("保存失败：" + e.message, "err");
+        onSaveFailed(e && e.message);
       });
-      return;
     }
 
     var text = cmDaily ? cmDaily.state.doc.toString() : "";
@@ -2917,26 +3231,26 @@
       setSaveState("未保存");
       if (defaultSaveDir) {
         /* 已设置默认保存文件夹：直接保存到默认目录（重名自动加序号，不覆盖已有文件） */
-        saveToDefaultDir(text);
-        return;
+        return saveToDefaultDir(text);
       }
       if (!auto) {
-        flashStatus("这个文件还没保存到本地，请先另存为…", "warn");
-        if (window.osd) window.osd("请选择保存位置");
+        flashStatus("这一篇还没存到本地呢，先另存为吧", "warn");
+        if (window.osd) window.osd("选个保存位置");
         openFileDialog("saveas");
       }
-      return;
+      return Promise.resolve();
     }
 
     /* 有本地服务就写回真实文件（原子写 + 自动备份） */
     if (window.WSAPI && window.WSAPI.available && currentDoc) {
-      window.WSAPI.save(currentDoc, text).then(function (r) {
+      return window.WSAPI.save(currentDoc, text).then(function (r) {
         if (r && r.ok) {
           dirty = false;
           clearAutosave();
+          clearSaveRetry();
           if (r.skipped) {
             setSaveState("已保存（无变化）");
-            if (!auto) flashStatus("内容没有变化，未写盘", "ok");
+            if (!auto) flashStatus("和上次一样，不用重复写盘", "ok");
             return;
           }
           setSaveState("已保存 " + r.time);
@@ -2946,27 +3260,28 @@
             (auto ? "自动保存 · " : "已保存 · ") + r.time +
             " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
         } else {
-          setSaveState("保存失败");
-          flashStatus("保存失败：" + ((r && r.error) || "未知错误"), "err");
+          onSaveFailed((r && r.error) || "未知错误");
         }
       }).catch(function (e) {
-        setSaveState("保存失败");
-        flashStatus("保存失败：" + e.message, "err");
+        onSaveFailed(e && e.message);
       });
-      return;
     }
 
     /* 浏览器模式：退回 localStorage */
-    setTimeout(function () {
-      try {
-        if (cmDaily) localStorage.setItem("mn.doc.daily", text);
-        if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
-      } catch (e) { /* 隐私模式等场景静默 */ }
-      dirty = false;
-      clearAutosave();
-      setSaveState("已保存（本地）");
-      if (!auto) flashStatus("已保存（浏览器本地）", "ok");
-    }, 300);
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        try {
+          if (cmDaily) localStorage.setItem("mn.doc.daily", text);
+          if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
+        } catch (e) { /* 隐私模式等场景静默 */ }
+        dirty = false;
+        clearAutosave();
+        clearSaveRetry();
+        setSaveState("已保存（本地）");
+        if (!auto) flashStatus("已保存（浏览器本地）", "ok");
+        resolve();
+      }, 300);
+    });
   }
 
   /* 撤销 / 重做：接到 CodeMirror 的命令上 */
@@ -3097,10 +3412,10 @@
   }
 
   function saveToDefaultDir(text) {
-    if (!defaultSaveDir) return;
-    if (!window.WSAPI || !window.WSAPI.available) { setSaveState("未保存"); return; }
+    if (!defaultSaveDir) return Promise.resolve();
+    if (!window.WSAPI || !window.WSAPI.available) { setSaveState("未保存"); return Promise.resolve(); }
     flashStatus("正在保存到默认文件夹…", "warn");
-    uniqueSavePath(defaultSaveDir, (currentTabName() || "未命名.txt")).then(function (path) {
+    return uniqueSavePath(defaultSaveDir, (currentTabName() || "未命名.txt")).then(function (path) {
       return window.WSAPI.saveas(path, text);
     }).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
@@ -3111,14 +3426,14 @@
       saveDailyDrafts();
       dirty = false;
       clearAutosave();
+      clearSaveRetry();
       setSaveState("已保存 " + r.time);
       if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
       if ($("#stRight")) $("#stRight").textContent = r.time;
       loadStats();
       flashStatus("已保存到默认文件夹：" + r.path, "ok");
     }).catch(function (e) {
-      setSaveState("保存失败");
-      flashStatus("保存失败：" + e.message, "err");
+      onSaveFailed(e && e.message);
     });
   }
 
@@ -3253,7 +3568,7 @@
       flashStatus("已打开 " + name, "ok");
       updateDailyEmpty();
     }).catch(function (e) {
-      flashStatus("打不开：" + e.message, "err");
+      flashStatus("没能打开：" + e.message, "err");
     });
   }
 
@@ -3281,7 +3596,7 @@
       if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_file) {
         window.pywebview.api.pick_file().then(function (p) { if (p) openDailyFile(p); });
       } else {
-        flashStatus("桌面版才能选文件；浏览器里请用阅读模式的导入", "warn");
+        flashStatus("只有桌面版能直接选文件，浏览器里可以先用阅读模式的导入", "warn");
       }
     });
   }
@@ -3745,16 +4060,64 @@
 
 /* ===== src/app/09-daily-tools.js ===== */
   /* ---------- 错别字 / 重复词 / 标点检查 ---------- */
+  /* 常见错别字词典：[错, 对]。
+     只收「几乎不会写对」的固定搭配和同音/形近词，避免把正常写法误报。 */
   var TYPO_PAIRS = [
-    ["即然", "既然"], ["必竟", "毕竟"], ["一如即往", "一如既往"], ["迫不急待", "迫不及待"],
-    ["莫明其妙", "莫名其妙"], ["按步就班", "按部就班"], ["再接再励", "再接再厉"], ["不可思意", "不可思议"],
-    ["无精打彩", "无精打采"], ["走头无路", "走投无路"], ["穿流不息", "川流不息"], ["甘败下风", "甘拜下风"],
-    ["名符其实", "名副其实"], ["金榜提名", "金榜题名"], ["阴谋鬼计", "阴谋诡计"], ["一愁莫展", "一筹莫展"],
+    /* 成语 / 固定搭配 */
+    ["一愁莫展", "一筹莫展"], ["迫不急待", "迫不及待"], ["甘败下风", "甘拜下风"], ["走头无路", "走投无路"],
+    ["无精打彩", "无精打采"], ["自抱自弃", "自暴自弃"], ["按步就班", "按部就班"], ["穿流不息", "川流不息"],
+    ["再接再励", "再接再厉"], ["金榜提名", "金榜题名"], ["名符其实", "名副其实"], ["阴谋鬼计", "阴谋诡计"],
     ["悬梁刺骨", "悬梁刺股"], ["不径而走", "不胫而走"], ["世外桃园", "世外桃源"], ["针贬时弊", "针砭时弊"],
-    ["布署", "部署"], ["震憾", "震撼"]
+    ["一如即往", "一如既往"], ["莫明其妙", "莫名其妙"], ["不可思意", "不可思议"], ["美仑美奂", "美轮美奂"],
+    ["谈笑风声", "谈笑风生"], ["出奇不意", "出其不意"], ["出类拔粹", "出类拔萃"], ["一诺千斤", "一诺千金"],
+    ["再所不惜", "在所不惜"], ["迫在眉捷", "迫在眉睫"], ["相形见拙", "相形见绌"], ["重蹈复辙", "重蹈覆辙"],
+    ["饮鸠止渴", "饮鸩止渴"], ["趋之若骛", "趋之若鹜"], ["金壁辉煌", "金碧辉煌"], ["沤心沥血", "呕心沥血"],
+    ["鬼鬼崇崇", "鬼鬼祟祟"], ["默守成规", "墨守成规"], ["破斧沉舟", "破釜沉舟"], ["人才倍出", "人才辈出"],
+    ["前扑后继", "前仆后继"], ["病入膏盲", "病入膏肓"], ["草管人命", "草菅人命"], ["娇揉造作", "矫揉造作"],
+    ["竭泽而鱼", "竭泽而渔"], ["滥芋充数", "滥竽充数"], ["黄梁美梦", "黄粱美梦"], ["流言霏语", "流言蜚语"],
+    ["声名狼籍", "声名狼藉"], ["滔滔不决", "滔滔不绝"], ["天翻地复", "天翻地覆"], ["甜言密语", "甜言蜜语"],
+    ["熙熙嚷嚷", "熙熙攘攘"], ["忧心冲冲", "忧心忡忡"], ["有持无恐", "有恃无恐"], ["仗义直言", "仗义执言"],
+    ["指手划脚", "指手画脚"], ["专心至志", "专心致志"], ["星罗其布", "星罗棋布"], ["毛骨耸然", "毛骨悚然"],
+    ["兴高彩烈", "兴高采烈"], ["不能自己", "不能自已"], ["白璧微暇", "白璧微瑕"], ["抱撼终身", "抱憾终身"],
+    ["不记其数", "不计其数"], ["不落巢臼", "不落窠臼"], ["惨绝人圜", "惨绝人寰"], ["苍海桑田", "沧海桑田"],
+    ["层峦叠障", "层峦叠嶂"], ["蝉连冠军", "蝉联冠军"], ["成群结对", "成群结队"], ["唇枪舌箭", "唇枪舌剑"],
+    ["人才挤挤", "人才济济"], ["虎视耽耽", "虎视眈眈"], ["心无旁鹜", "心无旁骛"], ["独挡一面", "独当一面"],
+    ["两全奇美", "两全其美"], ["破镜重园", "破镜重圆"], ["蓬壁生辉", "蓬荜生辉"], ["慢不经心", "漫不经心"],
+    ["急言厉色", "疾言厉色"], ["望而怯步", "望而却步"], ["一劳永役", "一劳永逸"], ["心浮气燥", "心浮气躁"],
+    ["好高鹜远", "好高骛远"], ["哀声叹气", "唉声叹气"], ["安份守己", "安分守己"], ["汗流夹背", "汗流浃背"],
+    ["应接不瑕", "应接不暇"], ["名不符实", "名不副实"], ["以逸代劳", "以逸待劳"], ["提纲契领", "提纲挈领"],
+    ["明察秋豪", "明察秋毫"], ["集思广议", "集思广益"], ["群策群利", "群策群力"], ["同心胁力", "同心协力"],
+    ["以诚相代", "以诚相待"], ["融汇贯通", "融会贯通"], ["各行其事", "各行其是"], ["雷历风行", "雷厉风行"],
+    ["励精图志", "励精图治"], ["厉兵抹马", "厉兵秣马"], ["胜卷在握", "胜券在握"], ["手屈一指", "首屈一指"],
+    ["轻歌慢舞", "轻歌曼舞"], ["迫不得以", "迫不得已"], ["沽名钩誉", "沽名钓誉"], ["振耳欲聋", "震耳欲聋"],
+    ["毋庸质疑", "毋庸置疑"], ["既往不究", "既往不咎"], ["老奸巨滑", "老奸巨猾"], ["有条不素", "有条不紊"],
+    ["脍灸人口", "脍炙人口"], ["阵阵有词", "振振有词"], ["心恢意冷", "心灰意冷"], ["无济于是", "无济于事"],
+    ["变本加利", "变本加厉"], ["扑天盖地", "铺天盖地"], ["山青水秀", "山清水秀"], ["一张一驰", "一张一弛"],
+
+    /* 常用词 / 形近字 */
+    ["即然", "既然"], ["必竟", "毕竟"], ["布署", "部署"], ["震憾", "震撼"], ["婉惜", "惋惜"], ["装璜", "装潢"],
+    ["侯车", "候车"], ["稍侯", "稍候"], ["帐户", "账户"], ["帐号", "账号"], ["帐本", "账本"], ["记帐", "记账"],
+    ["欣尝", "欣赏"], ["品偿", "品尝"], ["观尝", "观赏"], ["尝还", "偿还"], ["赔尝", "赔偿"], ["补尝", "补偿"],
+    ["抵毁", "诋毁"], ["欧打", "殴打"], ["汇萃", "荟萃"], ["精采", "精彩"], ["色采", "色彩"], ["喝采", "喝彩"],
+    ["记裁", "记载"], ["记念", "纪念"], ["纪载", "记载"], ["联续", "连续"], ["连系", "联系"], ["连络", "联络"],
+    ["复盖", "覆盖"], ["幅射", "辐射"], ["膨涨", "膨胀"], ["痉孪", "痉挛"], ["部置", "布置"], ["按排", "安排"],
+    ["按装", "安装"], ["安照", "按照"], ["按耐不住", "按捺不住"], ["按奈不住", "按捺不住"], ["原故", "缘故"],
+    ["精典", "经典"], ["胜名", "盛名"], ["名信片", "明信片"], ["震奋", "振奋"], ["振撼", "震撼"], ["振灾", "赈灾"],
+    ["坐位", "座位"], ["请座", "请坐"], ["做为", "作为"], ["过份", "过分"], ["份内", "分内"], ["养份", "养分"],
+    ["成份", "成分"], ["缘份", "缘分"], ["辈份", "辈分"], ["松驰", "松弛"], ["急燥", "急躁"], ["干躁", "干燥"],
+    ["烦燥", "烦躁"], ["暴燥", "暴躁"], ["脉膊", "脉搏"], ["气慨", "气概"], ["安祥", "安详"], ["凑和", "凑合"],
+    ["狼籍", "狼藉"], ["沉缅", "沉湎"], ["重迭", "重叠"], ["防碍", "妨碍"], ["陨命", "殒命"], ["取谛", "取缔"],
+    ["通辑", "通缉"], ["编缉", "编辑"], ["迫在眉稍", "迫在眉睫"], ["一劳永易", "一劳永逸"],
+    ["形像", "形象"], ["偶而", "偶尔"], ["既使", "即使"], ["以经", "已经"], ["已前", "以前"], ["已后", "以后"],
+    ["辩别", "辨别"], ["辩认", "辨认"], ["分辩", "分辨"], ["既将", "即将"], ["因该", "应该"]
   ];
   var EN_TO_ZH_PUNCT = { ",": "，", ".": "。", "!": "！", "?": "？", ":": "：", ";": "；" };
   var typoHits = [];
+  var typoIgnored = {};      /* 本次会话里点过「忽略」的条目：kind + "|" + msg */
+
+  function typoKey(h) {
+    return h.kind + "|" + h.msg;
+  }
 
   function writingEditor() {
     return current === "serial" ? cmSerial : cmDaily;
@@ -3823,23 +4186,36 @@
     var box = $("#typoList");
     if (!ed || !box) return;
     var text = ed.state.doc.toString();
-    typoHits = scanTextIssues(text);
+    var rawHits = scanTextIssues(text);
+    typoHits = rawHits.filter(function (h) { return !typoIgnored[typoKey(h)]; });
+    var ignoredCount = rawHits.length - typoHits.length;
+    if ($("#typoClearIgnore")) $("#typoClearIgnore").hidden = ignoredCount === 0;
     if ($("#typoSummary")) {
-      $("#typoSummary").textContent = typoHits.length
-        ? ("共发现 " + typoHits.length + " 处疑似问题（最多显示 200 处），点击可跳转定位。")
-        : "未发现常见错别字、误叠词或标点问题。";
+      if (typoHits.length) {
+        $("#typoSummary").textContent = "共发现 " + typoHits.length + " 处疑似问题（最多显示 200 处），点击可跳转定位。" +
+          (ignoredCount ? "已忽略 " + ignoredCount + " 处。" : "");
+      } else {
+        $("#typoSummary").textContent = ignoredCount
+          ? "没有待处理的问题（本次已忽略 " + ignoredCount + " 处，可点「恢复已忽略」）。"
+          : "没扫出常见错别字、误叠词或标点问题，写得很顺";
+      }
     }
     if (!typoHits.length) {
       box.innerHTML = '<div class="trash-empty">检查完成，未发现问题</div>';
       return;
     }
     box.innerHTML = typoHits.map(function (h, i) {
+      var sameCount = h.fix ? typoHits.filter(function (x) {
+        return x.kind === h.kind && x.fix === h.fix;
+      }).length : 0;
       return '<div class="trash-item" data-typo-i="' + i + '">' +
         '<div class="trash-meta" style="cursor:pointer" data-typo-jump="' + i + '">' +
         '<b>第 ' + h.lineNo + ' 行 · [' + esc(h.kind) + '] ' + esc(h.msg) + '</b>' +
         '<span>…' + esc(h.preview) + '…</span></div>' +
         '<div class="trash-ops">' +
         (h.fix ? ('<button class="btn ghost" data-typo-fix="' + i + '">替换为「' + esc(h.fix) + '」</button>') : '') +
+        (sameCount > 1 ? ('<button class="btn ghost" data-typo-fixall="' + i + '">全部替换（' + sameCount + '）</button>') : '') +
+        '<button class="btn ghost" data-typo-ignore="' + i + '">忽略</button>' +
         '<button class="btn ghost" data-typo-jump="' + i + '">定位</button>' +
         '</div></div>';
     }).join("");
@@ -3847,7 +4223,7 @@
 
   if ($("#btnTypoCheck")) {
     $("#btnTypoCheck").addEventListener("click", function () {
-      if (current === "read") { flashStatus("请在日常或连载写作模式下使用校对", "warn"); return; }
+      if (current === "read") { flashStatus("切到日常或连载模式就能用校对了", "warn"); return; }
       if ($("#typoModal")) {
         $("#typoModal").hidden = false;
         runTypoCheck();
@@ -3855,6 +4231,12 @@
     });
   }
   if ($("#typoRescan")) $("#typoRescan").addEventListener("click", runTypoCheck);
+  if ($("#typoClearIgnore")) {
+    $("#typoClearIgnore").addEventListener("click", function () {
+      typoIgnored = {};
+      runTypoCheck();
+    });
+  }
   if ($("#typoClose")) {
     $("#typoClose").addEventListener("click", function () {
       if ($("#typoModal")) $("#typoModal").hidden = true;
@@ -3881,6 +4263,34 @@
         });
         runTypoCheck();
         flashStatus("已替换为「" + fh.fix + "」", "ok");
+        return;
+      }
+      var allBtn = e.target.closest("[data-typo-fixall]");
+      if (allBtn) {
+        var ai = Number(allBtn.dataset.typoFixall);
+        var ah = typoHits[ai];
+        if (!ah || !ah.fix) return;
+        var same = typoHits.filter(function (x) { return x.kind === ah.kind && x.fix === ah.fix; });
+        if (!same.length) return;
+        /* 一次事务里全部替换（按文档顺序），可一次 Ctrl+Z 撤销 */
+        var changes = same.slice().sort(function (a, b) { return a.pos - b.pos; })
+          .map(function (x) { return { from: x.pos, to: x.pos + x.len, insert: x.fix }; });
+        ed.dispatch({
+          changes: changes,
+          selection: { anchor: same[0].pos, head: same[0].pos + (ah.fix || "").length },
+          effects: window.CM6.EditorView.scrollIntoView(same[0].pos, { y: "center" })
+        });
+        runTypoCheck();
+        flashStatus("已全部替换为「" + ah.fix + "」（" + same.length + " 处）", "ok");
+        return;
+      }
+      var ignBtn = e.target.closest("[data-typo-ignore]");
+      if (ignBtn) {
+        var ni = Number(ignBtn.dataset.typoIgnore);
+        var nh = typoHits[ni];
+        if (!nh) return;
+        typoIgnored[typoKey(nh)] = 1;
+        runTypoCheck();
         return;
       }
       var jumpBtn = e.target.closest("[data-typo-jump]");
@@ -3911,6 +4321,72 @@
     if (window.osd) window.osd("正文字号 " + v + "px");
   });
 
+  /* ---------- 一键排版（Ctrl+Shift+L）----------
+     1) 去行尾空白   2) 连续空行压成一行   3) 中文标点规范化（英文标点 / 中文间空格）
+     4) 可选每段首行缩进两个全角空格（设置 → 写作「排版时首行缩进两格」）
+     全部按行生成 CM6 changes 一次 dispatch —— 一次 Ctrl+Z 即可整体撤销。 */
+  function fixChinesePunctInLine(s) {
+    var out = s.replace(/([\u4e00-\u9fa5])([,\.!?:;])/g, function (m, ch, p) {
+      return ch + (EN_TO_ZH_PUNCT[p] || p);
+    });
+    out = out.replace(/([\u4e00-\u9fa5])[ \t]+(?=[\u4e00-\u9fa5])/g, "$1");   /* 中文 中文 → 中文中文 */
+    out = out.replace(/([，。！？：；、”」）])[ \t]+/g, "$1");                    /* 标点后的空格 */
+    out = out.replace(/[ \t]+([，。！？：；、“「（])/g, "$1");                    /* 标点前的空格 */
+    return out;
+  }
+
+  function computeFormatChanges(text) {
+    var changes = [];
+    var lines = text.split("\n");
+    var pos = 0;
+    var blankRun = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var start = pos;
+      pos += line.length + 1;
+      var fixed = fixChinesePunctInLine(line.replace(/[ \t]+$/, ""));
+      if (!fixed.trim()) {
+        blankRun++;
+        if (blankRun > 1) {
+          var end = start + line.length;
+          if (end < text.length) end += 1;                 /* 连带删掉这一行的换行 */
+          if (end > start) changes.push({ from: start, to: end, insert: "" });
+          continue;
+        }
+        if (fixed !== line) changes.push({ from: start, to: start + line.length, insert: fixed });
+        continue;
+      }
+      blankRun = 0;
+      if (formatIndent) {
+        fixed = "\u3000\u3000" + fixed.replace(/^[ \t\u3000]+/, "");
+      }
+      if (fixed !== line) changes.push({ from: start, to: start + line.length, insert: fixed });
+    }
+    return changes;
+  }
+
+  function formatCurrentDoc() {
+    if (current === "read") { flashStatus("切到日常或连载模式就能用排版了", "warn"); return; }
+    var ed = writingEditor();
+    if (!ed) return;
+    var text = ed.state.doc.toString();
+    var changes = computeFormatChanges(text);
+    if (!changes.length) {
+      flashStatus("已经很整齐了，不用再排", "ok");
+      return;
+    }
+    ed.dispatch({ changes: changes });
+    flashStatus("已排版：" + changes.length + " 处小调整，不顺眼的话按 Ctrl+Z 就能撤销", "ok");
+  }
+  window.__wsFormatDoc = formatCurrentDoc;
+  if ($("#btnFormatDoc")) $("#btnFormatDoc").addEventListener("click", formatCurrentDoc);
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey && e.shiftKey)) return;
+    if ((e.key || "").toLowerCase() !== "l") return;
+    e.preventDefault();
+    formatCurrentDoc();
+  });
+
 /* ===== src/app/10-serial-core.js ===== */
   /* ================================================================
      连载项目库：与阅读书库是两套数据（阅读=导入的 txt，连载=写作项目）
@@ -3930,7 +4406,7 @@
       id: p.dir, dir: p.dir, title: p.title, sub: "连载项目",
       ch: p.chapters, done: p.done, words: fmtWords(p.chars),
       chars: Number(p.chars) || 0,
-      c1: c[0], c2: c[1], real: true,
+      c1: c[0], c2: c[1], c3: c[2], art: c[3], real: true,
       cover: p.cover
         ? "/api/project/cover?dir=" + encodeURIComponent(p.dir) + "&v=" + encodeURIComponent(p.cover)
         : ""
@@ -3982,7 +4458,7 @@
         '<span class="cops">' +
           '<button data-op="up" title="上移">↑</button>' +
           '<button data-op="down" title="下移">↓</button>' +
-          '<button data-op="del" title="删除到回收">✕</button>' +
+          '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });
     box.innerHTML = html;
@@ -4105,7 +4581,7 @@
   function doDeleteChapter(index) {    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
       reloadSerialChapters(Math.max(0, index - 1));
-      flashStatus("已移到项目里的「回收」目录", "ok");
+      flashStatus("已放进项目里的「回收」目录", "ok");
     }).catch(function (e) {
       flashStatus("删除失败：" + e.message, "err");
     });
@@ -4136,6 +4612,16 @@
       b.addEventListener("click", function () { if (window.WSJump) window.WSJump.openLore(b.dataset.wid, "outlines", b.dataset.oid); });
     });
   }
+  /* 纸页页眉：左 = 项目名，右 = 当前章名（读 #wbTitle 的「项目 · 章」） */
+  function paintSerialPaperHead() {
+    var l = $("#paperHeadLeft"), r = $("#paperHeadRight");
+    if (!l || !r) return;
+    var raw = ($("#wbTitle") && $("#wbTitle").textContent) || "";
+    var parts = raw.split(" · ");
+    l.textContent = parts[0] || "";
+    r.textContent = parts.length > 1 ? parts.slice(1).join(" · ") : "";
+  }
+
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
@@ -4148,6 +4634,7 @@
       clearAutosave();
       setSaveState("已打开 " + r.title);
       $("#wbTitle").textContent = serialProject.title + " · " + r.title;
+      paintSerialPaperHead();
       $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + r.title;
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
@@ -4160,13 +4647,17 @@
       ? '<img class="cover-img" src="' + esc(p.cover) + '" alt="">' +
         '<i class="cv-progress" style="width:' + pct + '%"></i>' +
         '<span class="cvhover">继续写 →</span>'
-      : '<span class="cv-top">' + esc(p.sub) + '</span>' +
+      : '<i class="cv-art" aria-hidden="true"></i>' +
+        '<span class="cv-wm" aria-hidden="true">' + esc(coverMark(p.title)) + '</span>' +
+        '<span class="cv-top">' + esc(p.sub) + '</span>' +
         '<span class="cv-title">' + esc(p.title) + '</span>' +
         '<span class="cv-meta">已写 ' + p.done + ' / ' + p.ch + ' 章</span>' +
         '<i class="cv-progress" style="width:' + pct + '%"></i>' +
         '<span class="cvhover">继续写 →</span>';
     return '<button class="bookcard" data-id="' + esc(String(p.id)) + '" aria-label="打开项目 ' + esc(p.title) + '">' +
-      '<span class="cover' + (p.cover ? " has-img" : "") + '" style="--c1:' + p.c1 + ';--c2:' + p.c2 + '">' +
+      '<span class="cover' + (p.cover ? " has-img" : "") + '"' +
+        (p.cover ? "" : ' data-art="' + (p.art || 0) + '"') +
+        ' style="--c1:' + p.c1 + ';--c2:' + p.c2 + ';--c3:' + (p.c3 || "#7f9cf5") + '">' +
         inner +
       '</span>' +
       '<span class="cardmeta"><b>' + esc(p.title) + '</b>' +
@@ -4349,7 +4840,7 @@
       ball.setAttribute("aria-label", "打开发布页：" + (active.name || "发布页"));
       ball.classList.remove("is-empty");
     } else {
-      ball.title = "发布页：未设置（左键或右键配置）";
+      ball.title = "发布页：还没设置，点一下就能配好";
       ball.setAttribute("aria-label", "配置发布页");
       ball.classList.add("is-empty");
     }
@@ -4357,7 +4848,7 @@
 
   function openExternalUrl(url) {
     var clean = pubNormalizeUrl(url);
-    if (!clean) { flashStatus("网页链接格式不正确（需 http/https）", "warn"); return false; }
+    if (!clean) { flashStatus("这个链接好像不太对，要带上 http:// 或 https:// 开头", "warn"); return false; }
     if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.open_external === "function") {
       try {
         window.pywebview.api.open_external(clean).then(function (r) {
@@ -4380,7 +4871,7 @@
   function openPubBallLink() {
     var active = pubActiveSite();
     if (!active) {
-      flashStatus("先添加一个发布页链接", "warn");
+      flashStatus("还没加过发布页链接，右键圆球就能添上", "warn");
       openPubLinkModal();
       return;
     }
@@ -4421,8 +4912,8 @@
     if (hint) {
       hint.className = "pub-link-tip";
       hint.textContent = cur
-        ? "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。"
-        : "还没有发布页，点「＋ 新建站点」添加第一个。";
+        ? "记得带上 http:// 或 https:// 开头，左键点圆球就能打开当前站点"
+        : "还没有发布页呢，点「＋ 新建站点」加上第一个吧";
     }
   }
 
@@ -4486,7 +4977,7 @@
       syncPubDraftField("url", this.value);
       if ($("#pubSiteHint")) {
         $("#pubSiteHint").className = "pub-link-tip";
-        $("#pubSiteHint").textContent = "链接需以 http:// 或 https:// 开头；左键单击圆球会打开当前站点。";
+        $("#pubSiteHint").textContent = "记得带上 http:// 或 https:// 开头，左键点圆球就能打开当前站点";
       }
     });
     if ($("#pubSiteAdd")) $("#pubSiteAdd").addEventListener("click", function () {
@@ -4529,7 +5020,7 @@
           if ($("#pubSiteUrl")) $("#pubSiteUrl").value = raw;
           if ($("#pubSiteHint")) {
             $("#pubSiteHint").className = "pub-link-tip err";
-            $("#pubSiteHint").textContent = "「" + name + "」的网页链接格式不正确，请填 http:// 或 https:// 开头的网址。";
+            $("#pubSiteHint").textContent = "「" + name + "」的链接好像不太对，要填 http:// 或 https:// 开头的网址";
           }
           return;
         }
@@ -4664,7 +5155,7 @@
       }).join("");
     }
     if ($("#streakText")) {
-      $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没写";
+      $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没动笔呢";
     }
   }
 
@@ -4679,6 +5170,7 @@
     $("#wbTitle").textContent = p.title;
     $("#wbMeta").textContent =
       "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字";
+    if (typeof paintSerialPaperHead === "function") paintSerialPaperHead();
     paintSerialSide(p);
     paintSerialLore();
     $("#serialLibrary").hidden = true;
@@ -4688,9 +5180,9 @@
     serialCols.classList.remove("collapsed");
     serialCols.classList.add("gauge-off");
     $("#btnSerialSide").classList.remove("on");
-    $("#btnSerialSide").title = "收起目录 (Ctrl+[)";
+    $("#btnSerialSide").title = "收起目录（Ctrl+[）";
     $("#btnSerialGauge").classList.add("on");
-    $("#btnSerialGauge").title = "展开仪表 (Ctrl+])";
+    $("#btnSerialGauge").title = "展开仪表（Ctrl+]）";
     $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
   }
@@ -4700,11 +5192,13 @@
     $("#serialLibrary").hidden = false;
     document.body.classList.remove("writing-serial");
     $("#wintitle").textContent = "连载 · 项目库";
+    /* 写作界面里字数/进度会变：回列表时重新拉一次项目，卡片才不会还停在旧数字 */
+    if (typeof loadProjects === "function") loadProjects();
   }
 
   if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
     e.stopPropagation();
-    if (!serialProject || !serialProject.dir) { flashStatus("先进一个项目", "warn"); return; }
+    if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
     if (!window.WSAPI || !window.WSAPI.lore) return;
     window.WSAPI.lore().then(function (r) {
       var ws = (r && r.lore && r.lore.works) || [];
@@ -4735,7 +5229,7 @@
   /* 导入 TXT 拆章：一个或多个 txt/md → 每个按章拆成连载项目 */
   function importProjectsFromPaths(paths) {
     paths = (paths || []).filter(function (p) { return /\.(txt|md)$/i.test(String(p || "")); });
-    if (!paths.length) { flashStatus("请选择 .txt / .md 文件", "warn"); return; }
+    if (!paths.length) { flashStatus("挑一个 .txt 或 .md 文件", "warn"); return; }
     var i = 0, okCount = 0, failCount = 0, firstErr = "";
     function step() {
       if (i >= paths.length) {
@@ -4759,7 +5253,7 @@
         window.pywebview.api.pick_files().then(function (list) { if (list && list.length) importProjectsFromPaths(list); });
         return;
       }
-      askText("导入 TXT 拆章（输入 .txt / .md 文件路径）", "", false).then(function (v) {
+      askText("导入 TXT 拆章（粘贴 .txt 或 .md 文件路径）", "", false).then(function (v) {
         if (v == null) return;
         importProjectsFromPaths([String(v).trim()]);
       });
@@ -4818,7 +5312,7 @@
     var c = coverFor(name + Date.now());
     var p = {
       id: nextProjectId++, title: name, sub: "新项目",
-      ch: 1, done: 0, words: "0", c1: c[0], c2: c[1]
+      ch: 1, done: 0, words: "0", c1: c[0], c2: c[1], c3: c[2], art: c[3]
     };
     projects.unshift(p);
     renderSerialLibrary($("#serialSearch").value);
@@ -4868,7 +5362,7 @@
   $("#btnNewChapter").addEventListener("click", function (e) {
     e.stopPropagation();
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     if (menuIsOpen()) { closeMenu(); return; }
@@ -4928,12 +5422,12 @@
       };
     }
     return [
-      { id: "book", label: "导出整本（txt）", act: withDir(function () {
+      { id: "book", label: "导出整本（TXT）", act: withDir(function () {
           runExport(undefined).catch(function (err) {
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
-      { id: "chapter", label: "导出当前章（txt）", act: withDir(function () {
+      { id: "chapter", label: "导出当前章（TXT）", act: withDir(function () {
           runExport(serialChapter).catch(function (err) {
             flashStatus("导出失败：" + err.message, "err");
           });
@@ -4948,6 +5442,16 @@
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
+      { id: "book-docx", label: "导出整本（DOCX）", act: withDir(function () {
+          runExport(undefined, { format: "docx" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
+      { id: "chapter-docx", label: "导出当前章（DOCX）", act: withDir(function () {
+          runExport(serialChapter, { format: "docx" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
@@ -4959,11 +5463,11 @@
           ? "覆盖上次导出（" + shortExportName(rec.path) + "）"
           : "覆盖上次导出",
         disabled: !rec || !rec.path,
-        title: rec && rec.path ? rec.path : "这次运行还没导出过",
+        title: rec && rec.path ? rec.path : "这次打开还没导出过呢",
         act: withDir(function () {
           var r = lastExport(serialProject.dir);
           if (!r || !r.path) {
-            flashStatus("还没导出过，先导出一次", "warn");
+            flashStatus("还没导出过，先导一次再覆盖吧", "warn");
             return;
           }
           runExport(r.index === null ? undefined : r.index,
@@ -5034,16 +5538,16 @@
 
   function exportChapterImage() {
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     if (!cmSerial) {
-      flashStatus("编辑器还没准备好", "warn");
+      flashStatus("编辑器还在准备，稍等一秒", "warn");
       return;
     }
     var text = cmSerial.state.doc.toString();
     if (!text.trim()) {
-      flashStatus("本章还是空的", "warn");
+      flashStatus("这一章还没写内容呢", "warn");
       return;
     }
     var title = ($("#wbTitle").textContent || serialProject.title || "导出").trim();
@@ -5077,7 +5581,7 @@
 
   function runExport(index, opts) {
     var fmt = (opts && opts.format) || "txt";
-    var label = (fmt === "md" ? "Markdown " : "") + (index === undefined ? "整本" : "本章");
+    var label = (fmt === "md" ? "Markdown " : (fmt === "docx" ? "DOCX " : "")) + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
       rememberExport(serialProject.dir, index, r.path, r.format || fmt);
@@ -5088,7 +5592,7 @@
 
   $("#btnExportChapter").addEventListener("click", function (e) {
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     e.stopPropagation();
@@ -5126,7 +5630,7 @@
   if ($("#btnSerialTrash")) {
     $("#btnSerialTrash").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) {
-        flashStatus("先进一个项目", "warn");
+        flashStatus("先打开一个连载项目吧", "warn");
         return;
       }
       if ($("#trashModal")) {
@@ -5160,7 +5664,7 @@
           flashStatus("已还原章节", "ok");
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else if (btn.dataset.trashOp === "purge") {
-        askConfirm("彻底删除？", "会从磁盘永久移除这份章节备份，无法再恢复。")
+        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了")
           .then(function (ok) {
             if (!ok) return;
             return window.WSAPI.projectTrashPurge(serialProject.dir, file, false).then(function (r) {
@@ -5175,7 +5679,7 @@
   if ($("#trashClearAll")) {
     $("#trashClearAll").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) return;
-      askConfirm("清空回收站？", "会永久删除该项目回收站里的所有章节备份。")
+      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了")
         .then(function (ok) {
           if (!ok) return;
           return window.WSAPI.projectTrashPurge(serialProject.dir, "", true).then(function (r) {
@@ -5187,7 +5691,7 @@
     });
   }
 
-  /* ---------- 章节右键菜单：上移 / 下移 / 重命名 / 删除到回收 / 导出本章 ---------- */
+  /* ---------- 章节右键菜单：上移 / 下移 / 重命名 / 放进回收站 / 导出本章 ---------- */
   var ctxIndex = 0;
 
   function chapterAction(act) {
@@ -5221,14 +5725,14 @@
     }
 
     if (act === "delete") {
-      askConfirm("删除这一章？", "会移到项目里的「回收」目录，不会真删文件。")
+      askConfirm("删除这一章？", "会先放进项目里的「回收」目录，不会真的删掉")
         .then(function (yes) {
           if (!yes) return;
           return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
             renderSerialChapters(r.chapters, r.index, r.volumes || []);
             loadSerialChapter();
-            flashStatus("已移到项目里的「回收」目录", "ok");
+            flashStatus("已放进项目里的「回收」目录", "ok");
           });
         }).catch(function (err) {
           flashStatus("删除失败：" + err.message, "err");
@@ -5254,7 +5758,7 @@
       { id: "up", label: "上移", act: function () { chapterAction("up"); } },
       { id: "down", label: "下移", act: function () { chapterAction("down"); } },
       { id: "rename", label: "重命名", act: function () { chapterAction("rename"); } },
-      { id: "delete", label: "删除到回收", danger: true,
+      { id: "delete", label: "放进回收站", danger: true,
         act: function () { chapterAction("delete"); } },
       { id: "export", label: "导出本章", act: function () { chapterAction("export"); } }
     ], { x: e.clientX, y: e.clientY });
@@ -5429,12 +5933,15 @@
       lineHeight: Number(($("#readLineHeight") || {}).value) || 1.9,
       readFont: readFont,
       readFontSize: readFontSize,
+      writeFont: writeFont,
+      fontFavorites: fontFavorites.slice(),
       notebookLines: notebookLines,
       libCardSize: Number(($("#libCardSize") || {}).value) || 150,
-      serialCardSize: Number(($("#serialCardSize") || {}).value) || 150,
+      serialCardSize: Number(($("#serialCardSize") || {}).value) || 200,
       railWidth: Number(($("#setRailWidth") || {}).value) || 184,
       dailyGoal: dailyGoal,
       statsIncludeSerial: statsIncludeSerial,
+      formatIndent: !!formatIndent,
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
@@ -5528,6 +6035,10 @@
       if ($("#readLineHeightVal")) $("#readLineHeightVal").textContent = s.lineHeight;
     }
     if (s.readFont) applyReadFont(s.readFont, true);
+    if (typeof s.writeFont === "string") applyWriteFont(s.writeFont, true);
+    if (Array.isArray(s.fontFavorites)) {
+      fontFavorites = s.fontFavorites.filter(function (x) { return typeof x === "string" && x.length > 0; });
+    }
     if (s.readFontSize) applyReadFontSize(s.readFontSize, true);
     if (typeof s.notebookLines === "boolean") applyNotebookLines(s.notebookLines, true);
     if (s.libCardSize && $("#thumbgrid")) {
@@ -5560,6 +6071,8 @@
     }
     if (typeof s.statsIncludeSerial === "boolean") statsIncludeSerial = s.statsIncludeSerial;
     if ($("#setStatsSerial")) $("#setStatsSerial").checked = statsIncludeSerial;
+    if (typeof s.formatIndent === "boolean") formatIndent = s.formatIndent;
+    if ($("#setFormatIndent")) $("#setFormatIndent").checked = formatIndent;
     if (s.boot) {
       bootMode = s.boot;
       $$("#segBoot .seg-btn").forEach(function (b) {
@@ -5635,32 +6148,51 @@
   /* ---------- 新手指引（首次启动命名后出现；帮助里可重看） ---------- */
   var GUIDE_STEPS = [
     {
-      title: "四个模式，各管一摊",
-      body: "左侧可以在四种模式之间切换：<br>" +
-        "· <b>日常</b>：写正文、管文件，最常用的写作区<br>" +
-        "· <b>阅读</b>：读参考文稿与主稿<br>" +
-        "· <b>连载</b>：按卷、按章整理长文并导出<br>" +
-        "· <b>设定</b>：管人物卡、世界观、大纲和关系图"
+      title: "这是什么软件？",
+      body: "<p>是专门为你的故事打造的工坊。</p>" +
+        "<p>这里不联网，也不上传数据。<br>你的稿件、设定与藏书，都只保存在本地磁盘中。</p>" +
+        "<p>左侧切换四个模式：</p>" +
+        "<ul>" +
+        "<li><b>阅读</b>：导入 TXT、MD 与 EPUB，自动分章。支持翻页与滚动、全文搜索、书签和插图放大。</li>" +
+        "<li><b>日常</b>：多标签撰写草稿与片段，内置错别字校对、一键排版与实时字数统计。</li>" +
+        "<li><b>连载</b>：按卷与章管理长篇，支持拖拽排序、今日目标与近 7 天字数统计。</li>" +
+        "<li><b>设定</b>：收齐角色卡、世界观、关系星图与大纲伏笔。每部作品相互独立，互不干扰。</li>" +
+        "</ul>"
     },
     {
-      title: "写就是了，默认自动保存",
-      body: "停手约 <b>1.5 秒</b>就会自动保存，状态栏中间显示「未保存 / 已保存」。<br>" +
-        "新文件第一次保存会弹出另存为；另存为后可以把所在的文件夹设为<b>默认保存文件夹</b>，以后新文件就会直接存进去（重名自动加序号，不覆盖）。",
-      hint: "自动保存间隔：设置 → 写作 → 自动保存　·　默认文件夹：设置 → 数据与备份"
+      title: "如何避免丢稿与误改？",
+      body: "<p>你不必频繁手动保存。<br>停笔 1.5 秒后，软件会自动将内容写入本地。</p>" +
+        "<p><b>日常</b>与<b>连载</b>每次保存前，都会留存历史版本（每个文件最多保留 20 份）。<br>如需回看或还原，在侧栏「历史」中对比并恢复即可。</p>" +
+        "<p><b>设定</b>中可随时保存命名的「里程碑快照」。<br>误删的角色、词条与连线，也会先保留在回收站里。</p>" +
+        "<p>自动保存间隔可在「设置 → 写作」中调整。<br>默认保存文件夹可在「设置 → 数据与备份」中指定。</p>"
     },
     {
-      title: "导入旧稿，或用文件菜单",
-      body: "左侧<b>书库</b>可以把 .txt / .md 导入成书；把文件直接<b>拖进窗口</b>也会新建标签打开。<br>" +
-        "底部工具栏右侧的「文件」菜单里有新建、打开、保存、另存为。"
+      title: "如何接续旧稿与查阅设定？",
+      body: "<p>已有的 <code>.txt</code> 或 <code>.md</code> 文稿，直接拖入窗口即可打开。<br>长篇 TXT 也可在<b>连载</b>中导入，软件会按「第 X 章」自动拆分为章节。</p>" +
+        "<p>写作时若需核对设定，可展开右侧「速查」抽屉，搜索角色、词条或大纲。<br>点击结果，即可将内容插入光标处。</p>" +
+        "<p>按住 <kbd>Ctrl</kbd> 点击正文中的角色名，也能直接打开对应的角色卡。<br>临时想到的句子或画面，可先存入「灵感卡片」备用。</p>" +
+        "<p>常规的新建、打开、保存与另存为，都在底部工具栏右侧的「文件」菜单里。</p>"
     },
     {
-      title: "几个常用快捷键",
-      body: "<kbd>Ctrl</kbd>+<kbd>S</kbd> 保存　<kbd>Ctrl</kbd>+<kbd>F</kbd> 查找　<kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏　<kbd>F9</kbd> 专注　<kbd>Esc</kbd> 关闭弹层<br>" +
-        "日常工具栏最左边还有 <b>查找 / 历史 / 专注</b> 三个快捷按钮。"
+      title: "常用快捷键与发布导出",
+      body: "<p>无需刻意记住全部快捷键，日常最常用的是这几组：</p>" +
+        "<ul>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>：搜索整个工坊</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>F</kbd>：在当前页查找与替换</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>：一键整理格式</li>" +
+        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>：插入「」</li>" +
+        "<li><kbd>F9</kbd> 专注模式 · <kbd>F11</kbd> 全屏阅读 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏</li>" +
+        "</ul>" +
+        "<p>连载完成后，点击「导出」可生成 TXT、MD、EPUB（可选附带设定附录）、DOCX 或长图。</p>" +
+        "<p>连载页右下角的发布页圆球，左键直达当前站点，右键可管理多个常用站点。</p>"
     },
     {
-      title: "随时回来",
-      body: "这份指引以后可以在左侧<b>帮助</b>里重新查看；所有偏好都在<b>设置</b>里，改完即时生效。<br>好了，开始写下第一句吧。"
+      title: "调整环境与数据备份",
+      body: "<p>打开左下角「设置」，你可以按习惯挑选 12 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
+        "<p>侧栏自带本地音乐播放器。<br>需要节省空间时，可收起为悬浮球，双击即可放回侧栏。</p>" +
+        "<p>如需更换电脑或重装系统，可在「设置 → 数据与备份」中将全部数据打包为 ZIP 备份，并随时恢复。<br>若遇运行异常，也可通过那里的「一键自检」排查环境状态。</p>" +
+        "<p>这份指引不必一次记住，之后随时可从左下角「帮助」中重新打开。</p>" +
+        "<p><b>现在，可以开始写你的故事了。</b></p>"
     }
   ];
 
@@ -5845,15 +6377,15 @@
   var DAILY_TEXT = [
     "物语工坊",
     "",
-    "在这里写下今天的第一段文字。",
+    "今天想写点什么？从这里开始吧",
     "",
-    "……（CodeMirror 6 已接管编辑：支持输入、撤销/重做、查找替换与自动保存）"
+    "……（支持输入、撤销 / 重做、查找替换和自动保存）"
   ].join("\n");
 
   var SERIAL_TEXT = [
     "第一章 启程",
     "",
-    "在这里写下这一章的正文。",
+    "这一章的故事，从这里开始",
     "",
     "……（写作区 · 自动保存 · 每行字数可调）"
   ].join("\n");
@@ -5932,7 +6464,7 @@
         clearAutosave();
         setSaveState("日常区已清空");
         var restoredBlank = restoreDailyDrafts(false);
-        flashStatus(restoredBlank ? ("已恢复 " + restoredBlank + " 份未保存草稿") : "日常区已清空，稿子在连载项目里", "ok");
+        flashStatus(restoredBlank ? ("已恢复 " + restoredBlank + " 份未保存草稿") : "日常区已经清空，长篇稿子都在连载项目里", "ok");
         return null;
       }
       return window.WSAPI.doc();
@@ -5965,15 +6497,15 @@
         paintWordCount();
         dirty = false;
         clearAutosave();
-        setSaveState("空白草稿 · 还没有主稿");
+        setSaveState("空白草稿，还没有主稿");
         if ($("#wintitle")) $("#wintitle").textContent = titles.daily;
         if (typeof updateDailyEmpty === "function") updateDailyEmpty();
-        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件开始写作", "ok");
+        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件就能开写", "ok");
         return;
       }
       var hint = (window.WSAPI && window.WSAPI.available)
         ? "主稿读取失败：" + msg
-        : "浏览器模式：未连接本地服务（保存只写浏览器）";
+        : "浏览器模式：还没连上本地服务，先帮你暂存在浏览器里";
       flashStatus(hint, "warn");
     });
   }
@@ -5982,6 +6514,39 @@
 
   /* 调试钩子：压测脚本用它直接操作编辑器（不影响正常使用） */
   window.__WS_DEBUG__ = { daily: cmDaily, serial: cmSerial, CM6: window.CM6 };
+
+  /* ================================================================
+     关窗前的落盘握手
+     窗口关闭事件（或自绘 ✕）先调 window.__wsFlushAll()：把未保存的正文、
+     设置与草稿立刻落盘；后端最多等 3 秒（见 app.py 的 closing 处理）再关窗。
+     ================================================================ */
+  function wsFlushAll() {
+    var jobs = [];
+    try {
+      if (dirty && window.WSAPI && window.WSAPI.available) {
+        clearAutosave();
+        jobs.push(saveNow(true));
+      }
+    } catch (e) { wsLog("app", e); }
+    try { if (typeof saveSettingsNow === "function") saveSettingsNow(); } catch (e) { wsLog("app", e); }
+    try { if (typeof saveDailyDrafts === "function") saveDailyDrafts(); } catch (e) { wsLog("app", e); }
+    return Promise.all(jobs.map(function (p) {
+      return Promise.resolve(p).catch(function () { return null; });
+    }));
+  }
+  window.__wsFlushAll = wsFlushAll;
+
+  /* pywebview 的关闭事件会调这个：落盘完成后回 flush_done，让后端真正关窗 */
+  window.__wsBeforeClose = function () {
+    wsFlushAll().then(function () {
+      try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.flush_done) {
+          window.pywebview.api.flush_done();
+        }
+      } catch (e) { /* 忽略 */ }
+    });
+    return true;
+  };
 
   /* ================================================================
      桌面壳（pywebview）：自绘标题栏 → 最小化 / 最大化 / 关闭 / 拖动
@@ -6005,7 +6570,20 @@
           document.body.classList.toggle("winmax", !!maxed);
         });
       } else if (act === "close") {
-        api().close();
+        /* 先落盘再关：最多等 2 秒；后端 closing 事件还有 3 秒兜底 */
+        var doClose = function () { try { api().close(); } catch (err) { /* 忽略 */ } };
+        if (typeof window.__wsFlushAll === "function") {
+          var guard = setTimeout(doClose, 2000);
+          Promise.resolve(window.__wsFlushAll()).then(function () {
+            clearTimeout(guard);
+            doClose();
+          }, function () {
+            clearTimeout(guard);
+            doClose();
+          });
+        } else {
+          doClose();
+        }
       }
     });
 
@@ -6136,13 +6714,13 @@
       }
       if (act === "paste") {
         readClipboard().then(function (text) {
-          if (!text) { flashStatus("剪贴板是空的", "warn"); return; }
+          if (!text) { flashStatus("剪贴板里空空的", "warn"); return; }
           v.focus();
           v.dispatch(v.state.replaceSelection(text));
           markDirty();
           flashStatus("已粘贴 " + text.length + " 字", "ok");
         }).catch(function () {
-          flashStatus("读不到剪贴板", "err");
+          flashStatus("没能读到剪贴板里的内容", "err");
         });
       }
   }
@@ -6176,7 +6754,7 @@
       { label: "复制选中", act: function () {
           var sel = window.getSelection();
           var txt = sel ? sel.toString() : "";
-          if (!txt) { flashStatus("先选中要复制的文字", "warn"); return; }
+          if (!txt) { flashStatus("先选一下要复制的内容", "warn"); return; }
           try {
             document.execCommand("copy");
             flashStatus("已复制 " + txt.length + " 字", "ok");
@@ -6243,7 +6821,7 @@
         setMode("serial");
         function go() {
           var p = null; projects.forEach(function (x) { if (x.dir === dir) p = x; });
-          if (!p) { flashStatus("找不到连载项目", "warn"); return; }
+          if (!p) { flashStatus("没找到这个连载项目", "warn"); return; }
           if (typeof target === "string" && target) {
             window.WSAPI.project(dir).then(function (r) { var idx = ((r && r.files) || []).indexOf(target); openSerialBook(p.id, idx >= 0 ? idx : undefined); }).catch(wsCatch("app"));
           } else openSerialBook(p.id, typeof target === "number" ? target : undefined);
@@ -6280,6 +6858,256 @@
       var b = $("#lhcOpen"); if (b) b.addEventListener("click", function () { hideCard(); window.WSJump.openLore(hit.workId, "characters", hit.id); });
     }, true);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); }, true);
+  })();
+
+  /* ================================================================
+     资料速查抽屉：写作页右侧可拖宽，搜设定里的角色 / 词条 / 大纲，
+     点条目把名字插到当前编辑器的光标处。
+     ================================================================ */
+  (function bindQuickRef() {
+    var qrDrawer = $("#quickRefDrawer");
+    if (!qrDrawer) return;
+    var QR_W_KEY = "ws.quickRefWidth";
+    var qrAll = [];                       /* 当前设定作品拍平后的条目 */
+
+    function qrClamp(w) { return Math.max(220, Math.min(520, w)); }
+
+    function applyQuickRefWidth(w) {
+      var px = qrClamp(Number(w) || 280);
+      qrDrawer.style.width = px + "px";
+      return px;
+    }
+    try { applyQuickRefWidth(Number(localStorage.getItem(QR_W_KEY)) || 280); } catch (err) { applyQuickRefWidth(280); }
+
+    function qrFlatten(lore) {
+      var out = [];
+      var works = (lore && lore.works) || [];
+      var w = null;
+      for (var i = 0; i < works.length; i++) if (works[i].id === lore.active) w = works[i];
+      if (!w && works.length) w = works[0];
+      if (!w) return out;
+      (w.characters || []).forEach(function (c) {
+        out.push({ kind: "角色", title: c.name || "未命名",
+          sub: [c.role, c.faction, c.traits].filter(Boolean).join(" · "), insert: c.name || "" });
+      });
+      (w.entries || []).forEach(function (e) {
+        out.push({ kind: "词条", title: e.name || "未命名",
+          sub: [e.category].concat(e.tags || []).filter(Boolean).join(" · "), insert: e.name || "" });
+      });
+      (w.outlines || []).forEach(function (o) {
+        out.push({ kind: "大纲", title: o.title || "未命名",
+          sub: [o.status, o.notes].filter(Boolean).join(" · ").slice(0, 60), insert: o.title || "" });
+      });
+      return out;
+    }
+
+    function qrRender() {
+      var box = $("#qrList");
+      if (!box) return;
+      if (!qrAll.length) {
+        box.innerHTML = '<div class="qr-empty">还没有设定。先到「设定」里写角色、词条或大纲。</div>';
+        return;
+      }
+      var q = (($("#qrSearch") || {}).value || "").trim().toLowerCase();
+      var hits = qrAll.filter(function (it) {
+        return !q || (it.title + " " + it.sub + " " + it.kind).toLowerCase().indexOf(q) >= 0;
+      });
+      if (!hits.length) { box.innerHTML = '<div class="qr-empty">没有匹配的设定</div>'; return; }
+      box.innerHTML = hits.slice(0, 80).map(function (it) {
+        var idx = qrAll.indexOf(it);
+        return '<button type="button" class="qr-item" data-qr-i="' + idx + '" title="点击插入到光标">' +
+          '<span class="qr-kind">' + esc(it.kind) + "</span>" +
+          "<b>" + esc(it.title) + "</b>" +
+          (it.sub ? "<em>" + esc(it.sub) + "</em>" : "") +
+          "</button>";
+      }).join("");
+    }
+
+    function qrLoad() {
+      if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { qrAll = []; qrRender(); return; }
+      window.WSAPI.lore().then(function (r) {
+        qrAll = qrFlatten((r && r.lore) || null);
+        qrRender();
+      }).catch(function () { qrAll = []; qrRender(); });
+    }
+
+    function qrOpen() {
+      qrDrawer.classList.add("open");
+      qrDrawer.setAttribute("aria-hidden", "false");
+      if ($("#btnQuickRef")) $("#btnQuickRef").classList.add("on");
+      qrRender();
+      qrLoad();
+      var inp = $("#qrSearch");
+      if (inp) setTimeout(function () { try { inp.focus(); } catch (err) { /* 忽略 */ } }, 60);
+    }
+    function qrClose() {
+      qrDrawer.classList.remove("open");
+      qrDrawer.setAttribute("aria-hidden", "true");
+      if ($("#btnQuickRef")) $("#btnQuickRef").classList.remove("on");
+    }
+
+    function qrInsert(text) {
+      if (!text) return false;
+      var v = (typeof currentCM === "function") ? currentCM() : null;
+      if (!v) return false;
+      var sel = v.state.selection.main;
+      v.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: text },
+        selection: { anchor: sel.from + text.length },
+        effects: window.CM6.EditorView.scrollIntoView(sel.from + text.length, { y: "center" })
+      });
+      v.focus();
+      return true;
+    }
+    window.__wsInsertText = qrInsert;   /* 灵感卡片等也复用它插入到光标 */
+
+    if ($("#btnQuickRef")) {
+      $("#btnQuickRef").addEventListener("click", function () {
+        if (qrDrawer.classList.contains("open")) qrClose(); else qrOpen();
+      });
+    }
+    if ($("#qrClose")) $("#qrClose").addEventListener("click", qrClose);
+    if ($("#qrSearch")) $("#qrSearch").addEventListener("input", qrRender);
+    if ($("#qrList")) {
+      $("#qrList").addEventListener("click", function (e) {
+        var item = e.target.closest("[data-qr-i]");
+        if (!item) return;
+        var it = qrAll[Number(item.dataset.qrI)];
+        if (!it) return;
+        if (qrInsert(it.insert)) flashStatus("已插入「" + it.insert + "」", "ok");
+      });
+    }
+    /* 拖左边缘调宽度（按界面缩放折算），双击恢复默认；宽度记在 localStorage */
+    var grip = $("#qrGrip");
+    if (grip) {
+      grip.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        var startX = e.clientX;
+        var startW = parseFloat(qrDrawer.style.width) || 280;
+        var z = parseFloat(document.body.style.zoom) || 1;
+        function onMove(ev) {
+          qrDrawer.style.width = qrClamp(startW + (startX - ev.clientX) / z) + "px";
+        }
+        function onUp() {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+          try { localStorage.setItem(QR_W_KEY, String(Math.round(qrDrawer.offsetWidth))); } catch (err2) { /* 忽略 */ }
+        }
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+      grip.addEventListener("dblclick", function () {
+        applyQuickRefWidth(280);
+        try { localStorage.setItem(QR_W_KEY, "280"); } catch (err3) { /* 忽略 */ }
+      });
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e && e.key === "Escape" && qrDrawer.classList.contains("open")) qrClose();
+    });
+  })();
+
+  /* ================================================================
+     灵感卡片：随手记句子 / 画面 / 桥段，挂在当前设定作品（WSLore.ideas），
+     可置顶、搜索、删除，点「插入」把内容放进正文光标处。
+     ================================================================ */
+  (function bindIdeas() {
+    var ideasModal = $("#ideasModal");
+    if (!ideasModal) return;
+
+    function ideasApi() {
+      return (window.WSLore && window.WSLore.ideas) ? window.WSLore.ideas : null;
+    }
+
+    function renderIdeas() {
+      var box = $("#ideaList");
+      if (!box) return;
+      var A = ideasApi();
+      if (!A) { box.innerHTML = '<div class="trash-empty">设定数据还没准备好</div>'; return; }
+      if ($("#ideaWorkName")) $("#ideaWorkName").textContent = "· " + (A.workName ? (A.workName() || "未命名作品") : "");
+      var q = (($("#ideaSearch") || {}).value || "").trim().toLowerCase();
+      var list = A.list().slice();
+      list.sort(function (a, b) {
+        if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+        return String(b.created || "").localeCompare(String(a.created || ""));
+      });
+      if (q) list = list.filter(function (it) { return (it.text || "").toLowerCase().indexOf(q) >= 0; });
+      if (!list.length) {
+        box.innerHTML = '<div class="trash-empty">' + (q ? "没找到符合的灵感，换个词试试" : "还没记过灵感，抓到什么先写下来吧") + "</div>";
+        return;
+      }
+      box.innerHTML = list.map(function (it) {
+        return '<div class="trash-item" data-idea-id="' + esc(it.id) + '">' +
+          '<div class="trash-meta"><div class="idea-text">' + esc(it.text || "") + "</div>" +
+          "<span>" + esc(it.created || "") + (it.pinned ? " · 已置顶" : "") + "</span></div>" +
+          '<div class="trash-ops">' +
+          '<button class="btn ghost" data-idea-insert="1">插入</button>' +
+          '<button class="btn ghost' + (it.pinned ? " idea-pin-on" : "") + '" data-idea-pin="1">' +
+          (it.pinned ? "取消置顶" : "置顶") + "</button>" +
+          '<button class="btn ghost danger" data-idea-del="1">删除</button>' +
+          "</div></div>";
+      }).join("");
+    }
+
+    function addIdea() {
+      var A = ideasApi();
+      var inp = $("#ideaInput");
+      if (!A || !inp) return;
+      var t = String(inp.value || "").trim();
+      if (!t) { flashStatus("先写点什么再加吧", "warn"); return; }
+      A.add(t);
+      inp.value = "";
+      renderIdeas();
+      flashStatus("已记下一条灵感", "ok");
+    }
+
+    if ($("#btnIdeas")) {
+      $("#btnIdeas").addEventListener("click", function () {
+        ideasModal.hidden = false;
+        if ($("#ideaSearch")) $("#ideaSearch").value = "";
+        renderIdeas();
+        var inp = $("#ideaInput");
+        if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* 忽略 */ } }, 60);
+      });
+    }
+    if ($("#ideasClose")) $("#ideasClose").addEventListener("click", function () { ideasModal.hidden = true; });
+    ideasModal.addEventListener("click", function (e) { if (e.target === ideasModal) ideasModal.hidden = true; });
+    if ($("#ideaAdd")) $("#ideaAdd").addEventListener("click", addIdea);
+    if ($("#ideaInput")) {
+      $("#ideaInput").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); addIdea(); }
+      });
+    }
+    if ($("#ideaSearch")) $("#ideaSearch").addEventListener("input", renderIdeas);
+    if ($("#ideaList")) {
+      $("#ideaList").addEventListener("click", function (e) {
+        var item = e.target.closest("[data-idea-id]");
+        if (!item) return;
+        var id = item.dataset.ideaId;
+        var A = ideasApi();
+        if (!A) return;
+        var it = A.list().filter(function (x) { return x.id === id; })[0];
+        if (!it) return;
+        if (e.target.closest("[data-idea-pin]")) { A.togglePin(id); renderIdeas(); return; }
+        if (e.target.closest("[data-idea-del]")) {
+          A.remove(id);
+          renderIdeas();
+          flashStatus("已删除这条灵感", "ok");
+          return;
+        }
+        if (e.target.closest("[data-idea-insert]")) {
+          var mode = document.body.dataset.mode || "";
+          var writing = mode === "daily" || mode === "serial";
+          if (!writing && typeof setMode === "function") setMode("daily");
+          setTimeout(function () {
+            if (window.__wsInsertText && window.__wsInsertText(it.text)) {
+              ideasModal.hidden = true;
+              flashStatus("灵感已经插进正文啦", "ok");
+            }
+          }, writing ? 0 : 140);
+        }
+      });
+    }
   })();
 
 /* ===== src/app/15-layout.js ===== */
@@ -6329,12 +7157,12 @@
     }, "ws.lineHeight", 1.9);
 
   /* 书库 / 项目库卡片尺寸（各自独立） */
-  [["#libCardSize", "#thumbgrid", "ws.libCardSize"],
-   ["#serialCardSize", "#serialGrid", "ws.serialCardSize"]].forEach(function (cfg) {
+  [["#libCardSize", "#thumbgrid", "ws.libCardSize", 150],
+   ["#serialCardSize", "#serialGrid", "ws.serialCardSize", 200]].forEach(function (cfg) {
     var el = $(cfg[0]);
     var host = $(cfg[1]);
     if (!el || !host) return;
-    var v = Number(lsGet(cfg[2], 150)) || 150;
+    var v = Number(lsGet(cfg[2], cfg[3])) || cfg[3];
     el.value = v;
     host.style.setProperty("--card-min", v + "px");
     el.addEventListener("input", function () {
@@ -6348,15 +7176,150 @@
     function (v) { AUTOSAVE_MS = Math.max(1, v) * 1000; }, "ws.autosaveSec", 1.5);
 
   function applyReadFont(key, silent) {
-    readFont = READ_FONTS[key] ? key : "default";
-    document.documentElement.style.setProperty("--read-font", READ_FONTS[readFont]);
-    if ($("#readFontSelect")) $("#readFontSelect").value = readFont;
+    /* 四档预设（default/serif/sans/kai），或 "font:<系统字体名>"（设置里的系统字体） */
+    if (typeof key === "string" && key.indexOf("font:") === 0 && key.length > 5) {
+      var nm = key.slice(5).replace(/"/g, "");
+      readFont = "font:" + nm;
+      document.documentElement.style.setProperty("--read-font",
+        '"' + nm + '", "Source Han Serif SC", "Noto Serif SC", "SimSun", serif');
+      if ($("#readFontSelect")) $("#readFontSelect").value = "default";
+    } else {
+      readFont = READ_FONTS[key] ? key : "default";
+      document.documentElement.style.setProperty("--read-font", READ_FONTS[readFont]);
+      if ($("#readFontSelect")) $("#readFontSelect").value = readFont;
+    }
+    if ($("#setReadFontBtn")) {
+      $("#setReadFontBtn").textContent = (readFont.indexOf("font:") === 0) ? readFont.slice(5) : "默认（四档预设）";
+    }
     requestAnimationFrame(function () { paginate(); });
     if (!silent) scheduleSaveSettings();
   }
   if ($("#readFontSelect")) {
     $("#readFontSelect").addEventListener("change", function () {
       applyReadFont(this.value, false);
+    });
+  }
+
+  /* ---------- 写作字体（系统字体）与字体选择器 ---------- */
+  function applyWriteFont(name, silent) {
+    writeFont = String(name || "").trim();
+    if (writeFont) {
+      document.documentElement.style.setProperty("--write-font",
+        '"' + writeFont.replace(/"/g, "") + '", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif');
+    } else {
+      document.documentElement.style.removeProperty("--write-font");
+    }
+    if ($("#setWriteFontBtn")) $("#setWriteFontBtn").textContent = writeFont || "跟随界面字体";
+    if (!silent) scheduleSaveSettings();
+  }
+
+  var fontSystemList = null;       /* 系统字体（本次会话缓存；null = 还没扫描过） */
+  var fontPickerTarget = "write";  /* 正在选「写作」还是「阅读」字体 */
+
+  function fontFavToggle(name) {
+    var i = fontFavorites.indexOf(name);
+    if (i >= 0) fontFavorites.splice(i, 1);
+    else fontFavorites.push(name);
+    try { localStorage.setItem("ws.fontFavorites", JSON.stringify(fontFavorites)); } catch (e) { /* 忽略 */ }
+    if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+  }
+
+  function fontSortedList() {
+    var all = (fontSystemList || []).slice();
+    var rest = all.filter(function (n) { return fontFavorites.indexOf(n) < 0; });
+    return fontFavorites.concat(rest);
+  }
+
+  function renderFontPickerList() {
+    var box = $("#fontPickerList");
+    if (!box) return;
+    if (fontSystemList === null) {
+      box.innerHTML = '<div class="trash-empty">正在扫描本机字体…</div>';
+      return;
+    }
+    var q = (($("#fontPickerSearch") || {}).value || "").trim().toLowerCase();
+    var list = fontSortedList().filter(function (n) { return !q || n.toLowerCase().indexOf(q) >= 0; });
+    if (!list.length) {
+      box.innerHTML = '<div class="trash-empty">没有找到匹配的字体</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (nm) {
+      var fav = fontFavorites.indexOf(nm) >= 0;
+      return '<div class="trash-item" data-font-pick="' + esc(nm) + '">' +
+        '<div class="trash-meta" style="cursor:pointer">' +
+        '<b style="font-family:\'' + esc(nm) + '\', sans-serif">' + esc(nm) + '</b>' +
+        (fav ? "<span>已收藏</span>" : "") +
+        '</div>' +
+        '<div class="trash-ops">' +
+        '<button class="btn ghost" data-font-fav="' + esc(nm) + '" title="收藏 / 取消收藏">' + (fav ? "★" : "☆") + '</button>' +
+        '</div></div>';
+    }).join("");
+  }
+
+  function loadFontsIntoPicker(force) {
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.listFonts) {
+      fontSystemList = [];
+      renderFontPickerList();
+      return;
+    }
+    window.WSAPI.listFonts(!!force).then(function (r) {
+      fontSystemList = (r && Array.isArray(r.fonts)) ? r.fonts : [];
+      renderFontPickerList();
+    }).catch(function () {
+      fontSystemList = [];
+      renderFontPickerList();
+    });
+  }
+
+  function openFontPicker(target) {
+    fontPickerTarget = target === "read" ? "read" : "write";
+    var m = $("#fontPickerModal");
+    if (!m) return;
+    if ($("#fontPickerTitle")) {
+      $("#fontPickerTitle").textContent = fontPickerTarget === "read" ? "选择阅读字体" : "选择写作字体";
+    }
+    if ($("#fontPickerSearch")) $("#fontPickerSearch").value = "";
+    m.hidden = false;
+    renderFontPickerList();
+    if (fontSystemList === null) loadFontsIntoPicker(false);
+  }
+
+  function closeFontPicker() {
+    var m = $("#fontPickerModal");
+    if (m) m.hidden = true;
+  }
+
+  if ($("#setWriteFontBtn")) $("#setWriteFontBtn").addEventListener("click", function () { openFontPicker("write"); });
+  if ($("#setReadFontBtn")) $("#setReadFontBtn").addEventListener("click", function () { openFontPicker("read"); });
+  if ($("#fontPickerClose")) $("#fontPickerClose").addEventListener("click", closeFontPicker);
+  if ($("#fontPickerModal")) {
+    $("#fontPickerModal").addEventListener("click", function (e) { if (e.target === this) closeFontPicker(); });
+  }
+  if ($("#fontPickerSearch")) $("#fontPickerSearch").addEventListener("input", renderFontPickerList);
+  if ($("#fontPickerScan")) {
+    $("#fontPickerScan").addEventListener("click", function () { loadFontsIntoPicker(true); });
+  }
+  if ($("#fontPickerDefault")) {
+    $("#fontPickerDefault").addEventListener("click", function () {
+      if (fontPickerTarget === "read") applyReadFont("default", false);
+      else applyWriteFont("", false);
+      closeFontPicker();
+    });
+  }
+  if ($("#fontPickerList")) {
+    $("#fontPickerList").addEventListener("click", function (e) {
+      var favBtn = e.target.closest("[data-font-fav]");
+      if (favBtn) {
+        fontFavToggle(favBtn.dataset.fontFav);
+        renderFontPickerList();
+        return;
+      }
+      var item = e.target.closest("[data-font-pick]");
+      if (!item) return;
+      var nm = item.dataset.fontPick;
+      if (fontPickerTarget === "read") applyReadFont("font:" + nm, false);
+      else applyWriteFont(nm, false);
+      closeFontPicker();
     });
   }
 

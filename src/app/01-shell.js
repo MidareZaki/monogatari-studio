@@ -43,6 +43,7 @@
   var bgDim = 40;                  /* 背景遮罩浓度 0–80 */
   var bgBlur = 0;                  /* 背景图静态模糊 px */
   var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
+  var formatIndent = false;           /* 一键排版时每段首行缩进两格 */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
@@ -58,6 +59,8 @@
     kai: '"KaiTi", "STKaiti", "FangSong", serif'
   };
   var readFont = "default";
+  var writeFont = "";            /* 写作字体（系统字体名；空 = 跟随界面字体） */
+  var fontFavorites = [];        /* 收藏的字体（置顶在字体选择器里） */
   var readFontSize = 20;
   var UI_ZOOM_BASE = 1.2;         /* 界面缩放基准：100% = 旧版 120% 的观感 */
   var readLineWidthChars = 43;
@@ -74,7 +77,16 @@
   /* ---------------------------------------------------------- 模式切换 */
   function setMode(name) {
     if (!views[name]) return;
-    if (settingsOpen) {
+    if (trashPageOpen) {
+      /* 回收站页和设置页一样：点模式就离开它 */
+      hideTrashPageSilently();
+      if (name === current) {
+        views[name].classList.add("on");
+        $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === name); });
+        if ($("#wintitle")) $("#wintitle").textContent = titles[name];
+        return;
+      }
+    } else if (settingsOpen) {
       settingsOpen = false;
       document.body.classList.remove("settings-open");
       var sp = $("#view-settings");
@@ -164,7 +176,7 @@
     document.body.classList.add("batch-mode");
     ANIM.dockIn(dock);
     batchUpdate();
-    flashStatus("批量模式：点书卡多选，再点侧栏「批量」退出", "warn");
+    flashStatus("点书卡就能多选，再点一下侧栏「批量」就退出来", "warn");
   }
 
   function stopBatch() {
@@ -197,7 +209,7 @@
   $("#dockRemove").addEventListener("click", function () {
     if (!batchSel.size) return;
     var ids = Array.from(batchSel);
-    askConfirm("移出书库？", "把选中的 " + ids.length + " 本书从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+    askConfirm("移出书库？", "把选中的 " + ids.length + " 这本书只是从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
       .then(function (yes) {
         if (!yes) return null;
         var jobs = [];

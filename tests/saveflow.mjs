@@ -3,9 +3,9 @@
 
    覆盖：
    1. 新建未落盘标签点保存（Ctrl+S）→ 先提示并自动打开「另存为」窗口
-   2. 另存为成功 → 弹出「设置为默认保存文件夹？」
-      - 勾选「我知道了，不再展示」+ 暂不设置 → noDefaultDirTip=true，defaultSaveDir 仍为空
-   3. 重置为新设备：另存为后点「设为默认」→ defaultSaveDir 写入 settings.json
+   2. 另存为成功 → 弹出「要把这个设成默认保存文件夹吗？」
+      - 勾选「知道了，不用再问」+ 先不用 → noDefaultDirTip=true，defaultSaveDir 仍为空
+   3. 重置为新设备：另存为后点「设成默认」→ defaultSaveDir 写入 settings.json
    4. 已设置默认文件夹后：新标签点保存 → 不弹另存为、不弹询问，直接保存到默认目录；
       同名文件已存在时不覆盖，自动加序号另存
    5. 设置页：默认保存文件夹显示 / 手动输入选择 / 清除
@@ -134,16 +134,16 @@ async function main() {
     await page.locator("#ddNever").check();
     await page.locator("#ddLater").click();
     await page.waitForTimeout(350);
-    ok("点「暂不设置」后弹窗关闭", await page.locator("#defaultDirModal").isHidden());
+    ok("点「先不用」后弹窗关闭", await page.locator("#defaultDirModal").isHidden());
     const st1 = await waitSettings(server.base, (s) => s.noDefaultDirTip === true);
     ok("勾选「不再展示」已写入设置", st1.noDefaultDirTip === true && !st1.defaultSaveDir,
       JSON.stringify({ tip: st1.noDefaultDirTip, dir: st1.defaultSaveDir }));
     await c1.ctx.close();
     await new Promise((r) => setTimeout(r, 500));
 
-    /* ================= 第二轮：设为默认 → 新标签直接保存到默认目录 ================= */
+    /* ================= 第二轮：设成默认 → 新标签直接保存到默认目录 ================= */
     await postSettings(server.base, { onboarded: true, workshopName: "物语工坊", penName: "" });
-    console.log("第二轮：另存为后设为默认 → 新标签直接保存到默认目录");
+    console.log("第二轮：另存为后设成默认 → 新标签直接保存到默认目录");
     const c2 = await openApp(browser, server.base, jsErrors);
     const page2 = c2.page;
     await newTabAndType(page2, "保存流程测试二");
@@ -155,7 +155,7 @@ async function main() {
     await page2.waitForSelector("#defaultDirModal", { state: "visible", timeout: 5000 });
     await page2.locator("#ddOk").click();
     await page2.waitForTimeout(400);
-    ok("点「设为默认」后弹窗关闭", await page2.locator("#defaultDirModal").isHidden());
+    ok("点「设成默认」后弹窗关闭", await page2.locator("#defaultDirModal").isHidden());
     const st2 = await waitSettings(server.base, (s) => !!s.defaultSaveDir);
     ok("默认保存文件夹写入设置", normPath(st2.defaultSaveDir) === normPath(server.savedDir), st2.defaultSaveDir);
 
@@ -187,6 +187,38 @@ async function main() {
     ok("同名文件未被覆盖（自动换名另存）", originalKept && !!directName && directName !== conflictName,
       conflictName + " / " + directName);
     ok("自动换名的文件名带序号", directName.includes("(2)"), directName);
+
+    /* 保存失败（模拟 /api/save 返回 500）→ 状态栏提示稍后重试、dirty 保留 → 5 秒后自动重试成功 */
+    let failNextSave = true;
+    await page2.route("**/api/save", (route) => {
+      if (failNextSave) {
+        failNextSave = false;
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json; charset=utf-8",
+          body: JSON.stringify({ ok: false, error: "模拟磁盘忙" }),
+        });
+      }
+      return route.continue();
+    });
+    await page2.locator("#dailyEditor .cm-content").click();
+    await page2.keyboard.insertText("保存失败自动重试测试");
+    await page2.waitForTimeout(2200);        /* 1.5 秒自动保存撞上失败 */
+    const failState = ((await page2.locator("#stSave").textContent()) || "").trim();
+    ok("保存失败后状态栏提示稍后重试", failState.includes("保存失败") && failState.includes("重试"), failState);
+    let retried = true;
+    try {
+      await page2.waitForFunction(
+        () => {
+          const t = ((document.querySelector("#stSave") || {}).textContent || "");
+          return t.includes("自动保存") || t.includes("已保存") || t.includes("已保存到默认文件夹");
+        }, null, { timeout: 9000 });
+    } catch (e) { retried = false; }
+    const docAfterRetry = directName ? await readFile(path.join(server.savedDir, directName), "utf8") : "";
+    ok("保存失败后 5 秒自动重试成功并落盘",
+      retried && docAfterRetry.includes("保存失败自动重试测试"),
+      ((await page2.locator("#stSave").textContent()) || "").trim());
+    await page2.unroute("**/api/save");
 
     /* ================= 设置页：显示 / 清除 / 手动输入设置 ================= */
     console.log("设置页：默认保存文件夹查看 / 清除 / 手动设置");

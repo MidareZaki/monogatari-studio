@@ -234,7 +234,7 @@ class SmokeTest(unittest.TestCase):
         code, j = call(self.url("/api/project/rename"), {"dir": pdir, "index": 0, "name": "改名章"})
         self.assertTrue(j["ok"])
 
-        # 删除到回收（不真删文件）：回收目录在项目根下
+        # 放进回收站（不真删文件）：回收目录在项目根下
         code, j = call(self.url("/api/project/delete"), {"dir": pdir, "index": 1})
         self.assertTrue(j["ok"])
         self.assertTrue(os.path.isdir(os.path.join(pdir, "回收")))
@@ -1021,6 +1021,133 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(w2["trash"][0]["item"]["name"], "回收角色")
         self.assertEqual(len(w2.get("snapshots") or []), 1)
         self.assertEqual(w2["snapshots"][0]["name"], "里程碑一")
+
+    def test_33_json_fallback(self):
+        """数据文件损坏时回退 data/backups 里能解析的最新 .bak（settings / lore）。"""
+        code, _ = call(self.url("/api/settings"), {"settings": {"workshopName": "回退前工坊", "onboarded": True}})
+        self.assertEqual(code, 200)
+        code, _ = call(self.url("/api/settings"), {"settings": {"workshopName": "回退后工坊", "onboarded": True}})
+        self.assertEqual(code, 200)
+        bdir = os.path.join(self.dir_data, "backups")
+        self.assertTrue([fn for fn in os.listdir(bdir) if fn.startswith("settings.json.")],
+                        "写入 settings.json 前应留一份 .bak")
+        with open(os.path.join(self.dir_data, "settings.json"), "w", encoding="utf-8") as f:
+            f.write("{ 这不是合法 JSON")
+        code, j = call(self.url("/api/settings"))
+        self.assertEqual(code, 200)
+        self.assertEqual(j["settings"].get("workshopName"), "回退前工坊", j["settings"])
+        code, j = call(self.url("/api/selfcheck"))
+        self.assertIn("fallback", [it.get("key") for it in j.get("items", [])])
+        code, _ = call(self.url("/api/settings"), {"settings": {"workshopName": "物语工坊", "onboarded": True}})
+        self.assertEqual(code, 200)
+
+        # lore：改个名字保存一次（写前会把上一份留成 .bak）→ 破坏主文件 → 读回退到上一份
+        code, j = call(self.url("/api/lore"))
+        doc = j["lore"]
+        old_name = doc["works"][0]["name"]
+        doc["works"][0]["name"] = "回退测试作品"
+        code, _ = call(self.url("/api/lore"), {"lore": doc})
+        self.assertEqual(code, 200)
+        with open(os.path.join(self.dir_data, "lore.json"), "w", encoding="utf-8") as f:
+            f.write("{坏掉")
+        code, j = call(self.url("/api/lore"))
+        self.assertTrue(j.get("ok"))
+        self.assertEqual(j["lore"]["works"][0]["name"], old_name)
+
+    def test_34_fonts(self):
+        """系统字体列表 /api/fonts：返回 ok + 字体数组，第二次走缓存。"""
+        code, j = call(self.url("/api/fonts"))
+        self.assertEqual(code, 200)
+        self.assertTrue(j.get("ok"))
+        fonts = j.get("fonts") or []
+        self.assertIsInstance(fonts, list)
+        self.assertGreaterEqual(len(fonts), 4, fonts[:10])
+        self.assertTrue(all(isinstance(x, str) and x and not x.startswith("@") for x in fonts))
+        code, j2 = call(self.url("/api/fonts"))
+        self.assertEqual(code, 200)
+        self.assertTrue(j2.get("cached"), j2)
+
+    def test_35_export_docx(self):
+        """导出 DOCX：最小 OOXML 包（Content_Types / rels / document / styles）。"""
+        import zipfile as _zip
+        src = os.path.join(self.tmp, "docx测试.txt")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("第一章 起笔\n春江潮水连海平\n\n海上明月共潮生\n第二章 续笔\n云想衣裳花想容\n")
+        code, j = call(self.url("/api/project/import"), {"path": src})
+        self.assertEqual(code, 200, j)
+        d = j.get("dir") or ""
+        code, r = call(self.url("/api/export"), {"dir": d, "format": "docx"})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(r.get("ok"), r)
+        p = r.get("path") or ""
+        self.assertTrue(p.lower().endswith(".docx"), p)
+        self.assertTrue(os.path.isfile(p))
+        with _zip.ZipFile(p) as z:
+            names = z.namelist()
+            self.assertIn("[Content_Types].xml", names)
+            self.assertIn("_rels/.rels", names)
+            self.assertIn("word/document.xml", names)
+            self.assertIn("word/styles.xml", names)
+            self.assertIn("word/_rels/document.xml.rels", names)
+            doc = z.read("word/document.xml").decode("utf-8")
+        self.assertIn("docx测试", doc)
+        self.assertIn("第一章 起笔", doc)
+        self.assertIn("春江潮水连海平", doc)
+        self.assertIn('w:val="Heading1"', doc)
+        self.assertIn("w:firstLine=", doc)
+        code, r2 = call(self.url("/api/export"), {"dir": d, "format": "docx", "index": 0})
+        self.assertEqual(code, 200, r2)
+        self.assertTrue(r2.get("ok"), r2)
+        code, r3 = call(self.url("/api/export"), {"dir": d, "format": "docx", "mode": "overwrite", "path": p})
+        self.assertTrue(r3.get("overwritten"), r3)
+
+
+class JsonFallbackUnitTest(unittest.TestCase):
+    """store.py 的容错读：主文件坏 → 回退 .bak；坏掉的 .bak 跳过继续往前找。"""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ws-fallback-")
+        os.makedirs(os.path.join(self.tmp, "data", "backups"), exist_ok=True)
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        import store as store_mod
+        self.store = store_mod
+        self._orig_app_dir = store_mod.app_dir
+        store_mod.app_dir = lambda: self.tmp
+        store_mod.FALLBACK_NOTES.clear()
+
+    def tearDown(self):
+        self.store.app_dir = self._orig_app_dir
+        self.store.FALLBACK_NOTES.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _write(self, rel, text):
+        p = os.path.join(self.tmp, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return p
+
+    def test_library_falls_back_to_backup(self):
+        self.store.save_library({"v": 2, "books": [{"id": "b1", "title": "旧书", "path": "D:/x/旧书.txt"}]})
+        self.store.save_library({"v": 2, "books": []})      # 写前把上一份留成 .bak
+        self._write("data/library.json", "{坏")
+        got = self.store.load_library()
+        self.assertEqual(len(got.get("books") or []), 1)
+        self.assertEqual(got["books"][0]["title"], "旧书")
+        self.assertTrue(any("library.json" in n for n in self.store.FALLBACK_NOTES))
+
+    def test_stats_falls_back_and_skips_broken_backups(self):
+        self.store.save_stats({"days": {"2026-01-01": 120}, "baseline": {}})
+        self.store.save_stats({"days": {"2026-01-02": 240}, "baseline": {}})   # .bak = 01-01 那份
+        self._write("data/backups/stats.json.99991231-235959-999999.bak", "{坏")
+        self._write("data/stats.json", "{坏")
+        got = self.store.load_stats()
+        self.assertEqual(got["days"].get("2026-01-01"), 120)
+
+    def test_missing_file_is_not_a_fallback(self):
+        got = self.store.load_json_fallback(os.path.join(self.tmp, "data", "nope.json"), "nope.json")
+        self.assertEqual(got, (None, False))
 
 class CleanEnvTest(unittest.TestCase):
     """干净环境启动：不设任何 WS_* 环境变量、空数据目录（全新用户机器）。"""

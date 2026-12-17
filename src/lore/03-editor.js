@@ -65,7 +65,7 @@
           renderEditor();
           flashStatus("已导入同步包", "ok");
         } catch (e) {
-          flashStatus("同步包格式不正确", "err");
+          flashStatus("这个同步包的格式不太对，没法导入", "err");
         }
       }
     };
@@ -219,7 +219,7 @@
   function deleteCharacterById(id) {
     var ch = charById(id);
     if (!ch) return;
-    askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "角色会连同相关关系一起移到回收站，可在顶部「回收站」恢复。").then(function (ok) {
+    askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "角色和 TA 的关系会一起先放进回收站，随时能从顶部找回").then(function (ok) {
       if (!ok) return;
       var rels = (data.relations || []).filter(function (r) { return r.from === id || r.to === id; });
       pushTrashRecord("character", ch, rels);
@@ -338,10 +338,10 @@
     connectMode = { fromId: fromId, targetId: "" };
     var canvas = $("#loreGraphCanvas");
     if (canvas) canvas.classList.add("linking");
-    setLinkHint("连线中：点击目标角色完成 · 点空白 / Esc / 右键取消");
+    setLinkHint("正在连线：点目标角色就能连上，点空白、Esc 或右键取消");
     var from = charById(fromId);
     updateLinkPreview(fromId, (from.gx / 100) * STAGE_W, (from.gy / 100) * STAGE_H, "");
-    flashStatus("连线模式：点击目标角色完成连线", "ok");
+    flashStatus("正在连线：点目标角色就能连上", "ok");
   }
 
   /* ---------- 关系编辑弹窗 ---------- */

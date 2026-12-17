@@ -42,6 +42,7 @@
   padding-top: 10px;
   font-size: 18px;
   line-height: 1.85;
+  font-family: var(--write-font, inherit);   /* 设置里的「写作字体」；未设就是跟随界面 */
 }
 .doc-p {
   margin: 0 0 .9em;
@@ -162,7 +163,7 @@
 .rtext p { margin: 0 0 1em; text-indent: 2em; }
 .rtext p.dim { color: var(--sub); font-size: 15px; }
 .rtitle {
-  font-family: "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.45em;
   font-weight: 650;
   letter-spacing: .02em;

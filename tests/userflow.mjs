@@ -278,13 +278,8 @@ async function main() {
     await page.locator("#btnSerialGauge").click();
     await page.waitForTimeout(450);
     ok("连载仪表盘可展开", await page.locator("#serialEditor .gauge").isVisible());
-    const ballOverlap = await page.evaluate(() => {
-      const b = document.getElementById("serialPubBall").getBoundingClientRect();
-      const s = document.getElementById("sparkBars").getBoundingClientRect();
-      const hit = !(b.right <= s.left || b.left >= s.right || b.bottom <= s.top || b.top >= s.bottom);
-      return { hit, ball: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)], spark: [Math.round(s.left), Math.round(s.top), Math.round(s.right), Math.round(s.bottom)] };
-    });
-    ok("发布球不遮挡仪表柱状图", !ballOverlap.hit, JSON.stringify(ballOverlap));
+    ok("进入连载写作界面时发布球收起（只在项目库显示）",
+      await page.locator("#serialPubBall").isHidden());
     const cname = ((await page.locator("#serialList .cname").first().textContent()) || "").trim();
     ok("连载章节列表不重复显示序号", cname === "第一章", cname);
     await page.locator("#serialEditorBody .cm-content").click();
@@ -305,6 +300,7 @@ async function main() {
     ok("连载导出菜单打开", await page.locator("#menu").isVisible());
     const exportMenuText = ((await page.locator("#menu").textContent()) || "");
     ok("导出菜单包含 Markdown 选项", exportMenuText.includes("导出整本（Markdown）") && exportMenuText.includes("导出当前章（Markdown）"), exportMenuText.slice(0, 160));
+    ok("导出菜单包含 DOCX 选项", exportMenuText.includes("导出整本（DOCX）") && exportMenuText.includes("导出当前章（DOCX）"), exportMenuText.slice(0, 220));
     await page.waitForTimeout(260);
     await shot(page, "16-serial-export-menu");
     await page.keyboard.press("Escape");
@@ -314,6 +310,10 @@ async function main() {
     await page.locator("#btnSerialBack").click();
     await page.waitForTimeout(600);
     ok("返回连载项目库", await page.locator("#serialLibrary").isVisible());
+    await page.waitForTimeout(500);
+    ok("返回项目库后项目卡进度/字数已刷新",
+      ((await page.locator("#serialGrid").textContent()) || "").includes("1/1"),
+      ((await page.locator("#serialGrid").textContent()) || "").slice(0, 140));
     const importTxt = path.join(server.tmp, "导入拆章测试.txt");
     await writeFile(importTxt, "第一章 导入甲\r\n导入正文甲\r\n第二章 导入乙\r\n导入正文乙\r\n", "utf8");
     const beforeBooks = await page.locator("#serialGrid .bookcard").count();
@@ -335,7 +335,7 @@ async function main() {
       window.open = function (u) { window.__openedUrls.push(String(u)); return null; };
     });
     const ball = page.locator("#serialPubBall");
-    ok("连载页显示发布页圆球", await ball.isVisible());
+    ok("回到连载项目库后发布页圆球重新出现", await ball.isVisible());
     const ballGeom = await ball.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);

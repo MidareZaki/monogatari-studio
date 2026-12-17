@@ -42,7 +42,7 @@
   function openFind() {
     if (!isReadMode() && !currentCM()) return;
     if (isReadMode() && $("#readerView").hidden) {
-      flashStatus("先打开一本书再查找", "warn");
+      flashStatus("先挑一本书打开再找吧", "warn");
       return;
     }
     if (fbOpen) {
@@ -319,7 +319,7 @@
   /* 替换：只有编辑器可写；阅读模式拒绝（不再假装改成功） */
   function replaceInActive(kw, to, all) {
     if (isReadMode()) {
-      flashStatus("阅读模式下只能查找，不能替换", "warn");
+      flashStatus("阅读模式只能帮你找内容，不能直接替换", "warn");
       return;
     }
     var v = currentCM();
@@ -327,7 +327,7 @@
     var text = v.state.doc.toString();
     var next = all ? text.split(kw).join(to) : text.replace(kw, to);
     if (next === text) {
-      flashStatus("没有可替换的内容", "warn");
+      flashStatus("没找到能替换的地方", "warn");
       return;
     }
     v.dispatch({ changes: { from: 0, to: text.length, insert: next } });

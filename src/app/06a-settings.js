@@ -91,6 +91,8 @@
     readLineWidthChars = chars;
     document.documentElement.style.setProperty("--read-width", Math.round(chars * readFontSize + 52) + "px");
     $$(".editor").forEach(function (e) { e.style.maxWidth = (chars * 18) + "px"; });
+    /* 连载纸页宽度跟「每行字数」一起变（纸宽 = 文字列 + 左右页边距） */
+    document.documentElement.style.setProperty("--paper-editor-w", (chars * 18) + "px");
     if ($("#setLineWidth")) {
       $("#setLineWidth").value = chars;
       $("#setLineWidthVal").textContent = chars;
@@ -246,7 +248,7 @@
     rows.forEach(function (r) { if (r.t === "add") adds++; else if (r.t === "del") dels++; });
     if ($("#diffStats")) {
       $("#diffStats").textContent = (!adds && !dels)
-        ? "与当前编辑器内容完全一致"
+        ? "和你现在写的内容一模一样"
         : ("+" + adds + " 行新增 · -" + dels + " 行删除");
     }
     if (!adds && !dels && only) {
@@ -293,9 +295,9 @@
 
   if ($("#histDiffBtn")) {
     $("#histDiffBtn").addEventListener("click", function () {
-      if (!histSel) { flashStatus("先选一个历史版本", "warn"); return; }
+      if (!histSel) { flashStatus("先点选一份历史版本吧", "warn"); return; }
       if (!window.WSAPI || !window.WSAPI.available) {
-        flashStatus("未连接本地服务，无法对比", "err");
+        flashStatus("还没连上本地服务，暂时没法对比", "err");
         return;
       }
       window.WSAPI.historyContent(histSel).then(function (r) {
@@ -329,11 +331,11 @@
 
   $("#histRestore").addEventListener("click", function () {
     if (!histSel) {
-      flashStatus("先选一个历史版本", "warn");
+      flashStatus("先点选一份历史版本吧", "warn");
       return;
     }
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法恢复", "err");
+      flashStatus("还没连上本地服务，暂时没法恢复", "err");
       return;
     }
     window.WSAPI.historyContent(histSel).then(function (r) {

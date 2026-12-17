@@ -154,6 +154,8 @@ body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
   color: var(--sub);
   border-radius: 8px;
   font-size: 15px;
+  white-space: nowrap;
+  flex: none;
 }
 .bt-btn:hover { background: var(--hover); color: var(--text); }
 .bt-btn .ico {
@@ -167,6 +169,15 @@ body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
   padding: 0 12px;
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px;
+}
+/* 文字按钮（校对 / 排版 / 速查 / 灵感）：按内容撑宽，不换行、不被压扁 */
+#btnTypoCheck, #btnFormatDoc, #btnQuickRef, #btnIdeas {
+  width: auto;
+  padding: 0 11px;
+  white-space: nowrap;
+  flex: none;
+  font-size: 13px;
+  letter-spacing: 0;
 }
 .bt-sep { width: 1px; height: 20px; background: var(--line); margin: 0 12px; }
 

@@ -13,7 +13,7 @@
     if (sub) {
       sub.textContent = hasNext
         ? ("下一章：" + (chapters[chapIdx + 1] || ""))
-        : "已经是最后一章了";
+        : "已经读到最后一章啦";
     }
     var nextBtn = $("#ceNext");
     if (nextBtn) {
@@ -326,8 +326,8 @@
     var b = $("#btnReadMode");
     if (b) {
       b.textContent = readPaged ? "翻页" : "滚动";
-      b.title = readPaged ? "当前左右翻页（← → 翻屏，到章末自动翻章）"
-                          : "当前上下滚动，点击切成左右翻页";
+      b.title = readPaged ? "左右翻页中，用 ← → 翻屏，读完自动接下一章"
+                          : "上下滚动中，点一下就能换成左右翻页";
     }
     /* 切换排版前先清位移，避免旧页偏移把正文留在视口外 */
     var text = $("#rtext");
@@ -358,7 +358,7 @@
       var now = Date.now();
       if (!readBottomAt || now - readBottomAt > 2500) {
         readBottomAt = now;
-        flashStatus("已到章末，再向下滚切换到下一章", "ok");
+        flashStatus("到章末啦，再往下滚就进入下一章", "ok");
         return;
       }
       if (now - readBottomAt >= 180) {

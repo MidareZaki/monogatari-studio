@@ -70,10 +70,10 @@
   function renderMusic() {
     /* 目录里没有音频：明确显示空态，不再用演示曲目冒充在播放 */
     if (!tracks.length) {
-      var dirText = musicDir || "data\\music";
+      var dirText = musicRel || "data\\music";
       $("#musicTitle").textContent = "♪ 没有音频";
-      $("#musicState").textContent = "音乐目录是空的";
-      $("#mpTitle").textContent = "音乐目录是空的";
+      $("#musicState").textContent = "音乐目录里还没有歌";
+      $("#mpTitle").textContent = "音乐目录里还没有歌";
       $("#mpSub").textContent = dirText;
       $("#mpPlay").textContent = "▶";
       $("#mpPlay").dataset.playing = "0";
@@ -131,12 +131,12 @@
             '<span class="mp-fav' + (isFav ? " on" : "") + '" data-fav-i="' + i + '" title="收藏/取消收藏">' + (isFav ? "★" : "☆") + '</span>' +
             '<span class="mp-dur">' + fmt(x.sec) + '</span></button>';
         }).join("")
-      : '<div class="mp-empty">' + (kw ? ('没有匹配「' + esc(musicFilter) + '」的歌曲') : '当前歌单还是空的，右键歌曲可加入') + '</div>';
+      : '<div class="mp-empty">' + (kw ? ('没有匹配「' + esc(musicFilter) + '」的歌曲') : '这个歌单还空着，右键喜欢的歌就能加进来') + '</div>';
   }
 
   function setPlaying(v) {
     if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      flashStatus("音乐目录里还没歌呢，点「打开文件夹」放几首陪你写稿吧", "warn");
       return;
     }
     playing = !!v;
@@ -198,7 +198,7 @@
 
   function playIdx(i) {
     if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      flashStatus("音乐目录里还没歌呢，点「打开文件夹」放几首陪你写稿吧", "warn");
       return;
     }
     trackIdx = (i + tracks.length) % tracks.length;

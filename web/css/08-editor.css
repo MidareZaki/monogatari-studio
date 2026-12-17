@@ -66,3 +66,103 @@ body.notebook-lines .editor .cm-content {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
 }
+
+/* ============================================================================
+   连载纸页（.paper-page）——写作者面对的是一张纸，桌面仍用主题底色
+   ============================================================================ */
+.editorwrap.paper-desk {
+  align-items: flex-start;
+  padding: 22px clamp(18px, 3.2vw, 40px) 30px;
+}
+.paper-page {
+  position: relative;
+  flex: 0 0 auto;
+  /* 一屏高的下限（内容更多时随内容增长） */
+  min-height: 100%;
+  width: 100%;
+  max-width: calc(var(--paper-editor-w, 774px) + 128px);
+  margin: 0 auto;
+  padding: 32px clamp(28px, 4.4vw, 64px) 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--paper-ink);
+  background-color: var(--paper-a);
+  background-image:
+    radial-gradient(circle at 96% 4%, var(--paper-glow), transparent 32%),
+    linear-gradient(135deg, var(--paper-a), var(--paper-b));
+  border: 1px solid var(--paper-border);
+  border-radius: 4px 4px 2px 2px;
+  box-shadow: var(--paper-shadow);
+  /* 不用 overflow:hidden：body 有 zoom（界面缩放）时它会把纸内 padding 的内容裁掉 */
+  transition: background-color var(--t-slow), border-color var(--t-slow),
+              box-shadow var(--t-slow), color var(--t-slow);
+}
+.paper-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--paper-noise);
+  opacity: .028;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 0;
+}
+.paper-page > * { position: relative; z-index: 1; }
+
+.paper-head {
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  margin-bottom: 24px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--paper-line);
+  font-family: Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 12px;
+  letter-spacing: .1em;
+  color: var(--paper-ink-sub);
+}
+.paper-head span {
+  min-width: 0;
+  max-width: 48%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.paper-head span:last-child { text-align: right; }
+
+.paper-page .editor {
+  flex: 1 1 auto;
+  width: 100%;
+  margin: 0 auto;
+  padding-top: 0;
+  padding-bottom: 42px;   /* 纸底留给章末装饰；横线铺到这条 padding 的上沿 */
+  display: flex;
+  flex-direction: column;
+  color: var(--paper-ink);
+}
+/* 纸页高度链：.editor → .cm-editor → .cm-scroller → .cm-content 全部拉满，
+   笔记本横线（画在 .cm-content 上的 repeating-linear-gradient）才会一直铺到纸的末端 */
+.paper-page .editor .cm-editor { flex: 1 1 auto; }
+.paper-page .editor .cm-scroller { flex: 1 1 auto; align-items: stretch !important; }
+.paper-page .editor .cm-content { flex: 1 1 auto; min-height: 0; color: var(--paper-ink); }
+body.notebook-lines .paper-page .editor .cm-content {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.85em - 1px),
+    var(--paper-line) calc(1.85em - 1px),
+    var(--paper-line) 1.85em
+  );
+  background-attachment: local;
+}
+.paper-page > .paper-end {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 14px;
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  pointer-events: none;
+}
+.paper-end span { width: 30px; height: 1px; background: var(--paper-line); }
+.paper-end em {
+  width: 6px; height: 6px;
+  transform: rotate(45deg);
+  background: var(--paper-line);
+}

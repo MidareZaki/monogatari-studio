@@ -170,7 +170,7 @@
     }
 
     if (act === "delete") {
-      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里去掉，磁盘上的 txt 不会被删除，随时可以重新导入。")
+      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
         .then(function (yes) {
           if (!yes) return;
           return window.WSAPI.libraryRemove(book.id, book.path).then(function (r) {
@@ -316,7 +316,7 @@
 
   function doImport(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法导入", "err");
+      flashStatus("还没连上本地服务，暂时没法导入", "err");
       return;
     }
     flashStatus("正在识别章节…", "warn");
@@ -338,7 +338,7 @@
   /* 批量导入：串行调用，避免 library.json 并发写 */
   function importMany(paths) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("未连接本地服务，无法导入", "err");
+      flashStatus("还没连上本地服务，暂时没法导入", "err");
       return;
     }
     var total = paths.length, done = 0, ok = 0, fail = 0, firstErr = "";
@@ -389,7 +389,7 @@
 
   $("#importByPath").addEventListener("click", function () {
     var raw = ($("#importPath").value || "").trim();
-    if (!raw) { flashStatus("先填一个 txt 路径", "warn"); return; }
+    if (!raw) { flashStatus("先贴一个 TXT 文件路径吧", "warn"); return; }
     /* 支持一次粘贴多行路径 */
     var paths = raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
     modal.hidden = true;

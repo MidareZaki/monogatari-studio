@@ -6,3 +6,6 @@ build/
 dist/
 *.spec
 data/
+
+.ruff_cache/
+.tmp/

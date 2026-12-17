@@ -105,6 +105,10 @@ async function main() {
     ok("侧栏页面组只剩四个模式",
       (await page.locator("#nav .modeitem").count()) === 4 &&
       (await page.locator("#nav #btnFind, #nav #btnHistory, #nav #btnFocus").count()) === 0);
+    ok("侧栏模式顺序为 阅读 / 日常 / 连载 / 设定",
+      (await page.evaluate(() =>
+        Array.from(document.querySelectorAll("#nav .modeitem")).map((b) => b.dataset.mode).join(",")
+      )) === "read,daily,serial,lore");
     await page.locator("#btnFind").click();
     await page.waitForTimeout(320);
     ok("工具栏查找按钮可打开查找栏", await page.locator("#findbar").isVisible());
@@ -127,6 +131,19 @@ async function main() {
     ok("日常输入后字数实时刷新", (await page.locator("#stLeft").textContent()).trim() !== leftBefore,
       leftBefore + " → " + (await page.locator("#stLeft").textContent()).trim());
     ok("底部保存条已移除（改为默认自动保存）", await page.locator("#saveBar").count() === 0);
+
+    /* 关窗前的落盘握手：__wsFlushAll 立刻把「未保存」的内容落盘（窗口关闭/✕ 都走它） */
+    ok("关窗落盘钩子存在", await page.evaluate(() =>
+      typeof window.__wsFlushAll === "function" && typeof window.__wsBeforeClose === "function"));
+    const flushResp = await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/api/save") && r.request().method() === "POST", { timeout: 4000 }),
+      page.evaluate(() => window.__wsFlushAll()),
+    ]);
+    ok("__wsFlushAll 立刻触发保存", flushResp[0].ok());
+    await page.waitForTimeout(300);
+    ok("flush 后状态不再是未保存",
+      !((await page.locator("#stSave").textContent()) || "").includes("未保存"),
+      await page.locator("#stSave").textContent());
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Backspace");
     await page.waitForTimeout(300);
@@ -236,6 +253,9 @@ async function main() {
     await page.waitForTimeout(600);
     ok("切到阅读", await page.evaluate(() => document.body.dataset.mode) === "read");
     ok("书卡出现", await page.locator("#thumbgrid .bookcard").count() >= 1);
+    ok("没有封面时用程序化书封（纹样 + 首字水印）",
+      (await page.locator("#thumbgrid .bookcard .cover[data-art] .cv-art").count()) >= 1 &&
+      (await page.locator("#thumbgrid .bookcard .cv-wm").count()) >= 1);
 
     // 书库正文搜索：命中 → 点结果直接进对应章节
     await page.fill("#libSearch", "正文");
@@ -414,11 +434,73 @@ async function main() {
     await page.waitForTimeout(600);
     ok("切到连载", await page.evaluate(() => document.body.dataset.mode) === "serial");
     ok("项目卡出现", await page.locator("#serialGrid .bookcard").count() >= 1);
+    ok("项目卡默认比书卡大（--card-min 200）",
+      (await page.evaluate(() => getComputedStyle(document.querySelector("#serialGrid")).getPropertyValue("--card-min").trim())) === "200px");
 
     await page.locator("#serialGrid .bookcard").first().click();
     await page.waitForTimeout(900);
     ok("写作界面打开", await page.locator("#serialEditor").isVisible());
     ok("章节列表非空", await page.locator("#serialList .citem").count() >= 1);
+
+    /* 连载写作区是一张纸（纸页包裹编辑器，且纸比文字列宽、与桌面底色不同） */
+    ok("连载写作区是纸页（包裹编辑器）",
+      (await page.locator("#serialEditor .paper-page #serialEditorBody").count()) === 1 &&
+      (await page.locator("#serialPaper .cm-editor").count()) === 1);
+    const paperInfo = await page.evaluate(() => {
+      const p = document.querySelector("#serialPaper");
+      const ed = document.querySelector("#serialEditorBody");
+      const pr = p.getBoundingClientRect();
+      const er = ed.getBoundingClientRect();
+      const cs = getComputedStyle(p);
+      return {
+        bg: cs.backgroundColor,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        paperA: getComputedStyle(document.documentElement).getPropertyValue("--paper-a").trim(),
+        wider: pr.width > er.width + 20,
+        radius: parseFloat(cs.borderTopLeftRadius) || 0,
+        tall: pr.height > 300,
+        shadow: cs.boxShadow,
+      };
+    });
+    ok("纸页底色与桌面底色不同（是一张纸）",
+      paperInfo.bg !== paperInfo.bodyBg && paperInfo.bg !== "rgba(0, 0, 0, 0)", JSON.stringify(paperInfo));
+    ok("纸页比文字列宽（左右有页边距）", paperInfo.wider, JSON.stringify(paperInfo));
+    ok("纸页有圆角、高度与投影", paperInfo.radius > 0 && paperInfo.tall && paperInfo.shadow !== "none", JSON.stringify(paperInfo));
+    const paperHeadInfo = await page.evaluate(() => ({
+      left: (document.querySelector("#paperHeadLeft") || {}).textContent.trim(),
+      right: (document.querySelector("#paperHeadRight") || {}).textContent.trim(),
+      wb: (document.querySelector("#wbTitle") || {}).textContent.trim(),
+    }));
+    ok("纸页页眉显示项目名", paperHeadInfo.left.length > 0 && paperHeadInfo.wb.includes(paperHeadInfo.left), JSON.stringify(paperHeadInfo));
+
+    /* 纸页高度：短内容一屏高、内容变多随文字变长；笔记本横线始终铺满纸页内容区 */
+    const paperMetrics = () => page.evaluate(() => {
+      const w = document.querySelector("#serialEditor .editorwrap");
+      const cm = document.querySelector("#serialEditorBody .cm-editor");
+      const cont = document.querySelector("#serialEditorBody .cm-content");
+      return {
+        gap: w.scrollHeight - w.clientHeight,
+        cmH: Math.round(cm.getBoundingClientRect().height),
+        contH: Math.round(cont.getBoundingClientRect().height),
+        paperH: Math.round(document.querySelector("#serialPaper").getBoundingClientRect().height),
+      };
+    });
+    const paperShort = await paperMetrics();
+    ok("短内容时纸页一屏高、不出多余滚动条", paperShort.gap <= 2, JSON.stringify(paperShort));
+    ok("笔记本横线铺满纸页内容区", Math.abs(paperShort.contH - paperShort.cmH) < 3, JSON.stringify(paperShort));
+    await page.locator("#serialEditor .cm-content").click();
+    await page.keyboard.insertText(Array.from({ length: 40 }, (_, i) =>
+      "第 " + (i + 1) + " 段。潮水退去的时候，礁石会露出字来。").join("\n\n"));
+    await page.waitForTimeout(500);
+    const paperLong = await paperMetrics();
+    ok("纸页随内容变长（末端跟着文字走）",
+      paperLong.paperH > paperShort.paperH + 300 && paperLong.gap > 300,
+      JSON.stringify({ short: paperShort.paperH, long: paperLong.paperH, gap: paperLong.gap }));
+    ok("纸变长后横线继续铺满", Math.abs(paperLong.contH - paperLong.cmH) < 3, JSON.stringify(paperLong));
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(500);
+    const paperBack = await paperMetrics();
+    ok("撤销后纸页回到一屏高", Math.abs(paperBack.paperH - paperShort.paperH) < 6, JSON.stringify(paperBack));
 
     /* 新建章节：标题留空应当自动编号并真的建出来
        （曾经的 bug：askText 把空串当取消，点确认后毫无反应）
@@ -534,6 +616,37 @@ async function main() {
     await page.locator("#cfCancel").click();
     await page.waitForTimeout(300);
 
+    /* ---- 回收站页（侧栏「设置」下面）：删一章 → 页面里能看到 → 还原 ---- */
+    const chapCountBefore = await page.locator("#serialList .citem").count();
+    await page.locator("#serialList .citem").first().click({ button: "right" });
+    await page.waitForTimeout(400);
+    await page.locator('#menu [data-act="delete"]').click();
+    await page.waitForTimeout(400);
+    await page.locator("#cfOk").click();
+    await page.waitForTimeout(900);
+    await page.locator("#btnRecycle").click();
+    await page.waitForTimeout(1000);
+    ok("回收站页打开", await page.locator("#view-trash").isVisible());
+    ok("回收站页列出项目分组", (await page.locator("#trashPageBody .trash-group").count()) >= 1);
+    ok("回收站页列出已删章节", (await page.locator("#trashPageBody .trash-item").count()) >= 1);
+    await page.locator('#trashPageBody [data-tact="restore"]').first().click();
+    await page.waitForTimeout(1100);
+    ok("还原后回收站条目消失", (await page.locator("#trashPageBody .trash-item").count()) === 0);
+    await page.locator("#trashPageClose").click();
+    await page.waitForTimeout(600);
+    ok("关闭回收站页回到连载",
+      (await page.locator("#view-serial").isVisible()) && (await page.locator("#view-trash").isHidden()));
+    await page.waitForTimeout(600);
+    ok("还原的章节回到连载章节列表",
+      (await page.locator("#serialList .citem").count()) === chapCountBefore,
+      `count=${await page.locator("#serialList .citem").count()} before=${chapCountBefore} names=${JSON.stringify(await page.locator("#serialList .citem .cname").allTextContents())}`);
+    await page.locator("#btnRecycle").click();
+    await page.waitForTimeout(700);
+    ok("再点回收站按钮能打开", await page.locator("#view-trash").isVisible());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    ok("Esc 关闭回收站页", await page.locator("#view-trash").isHidden());
+
     /* 章节拖拽排序 */
     const beforeOrder = await page.locator("#serialList .citem .cname").allTextContents();
     await page.locator("#serialList .citem").first()
@@ -624,6 +737,42 @@ async function main() {
       return !!o && o.classList.contains("show") && o.textContent === "测试提示";
     }));
 
+    // 写作 / 阅读字体：系统字体选择弹层（用 route 模拟 /api/fonts，不依赖本机字体扫描）
+    await page.route("**/api/fonts*", (route) => route.fulfill({
+      status: 200, contentType: "application/json; charset=utf-8",
+      body: JSON.stringify({ ok: true, fonts: ["测试字体甲", "测试字体乙", "宋体"], scanned: true, cached: false }),
+    }));
+    await page.locator('#setNav .set-nav-item[data-sec="read"]').click();
+    await page.waitForTimeout(250);
+    ok("设置里有写作字体 / 阅读字体两项",
+      await page.locator("#setWriteFontBtn").isVisible() && await page.locator("#setReadFontBtn").isVisible());
+    await page.locator("#setWriteFontBtn").click();
+    await page.waitForSelector("#fontPickerModal", { state: "visible", timeout: 3000 });
+    await page.waitForSelector('#fontPickerList [data-font-pick="测试字体甲"]', { state: "visible", timeout: 3000 });
+    ok("字体选择弹层列出系统字体",
+      (await page.locator("#fontPickerList [data-font-pick]").count()) === 3,
+      String(await page.locator("#fontPickerList [data-font-pick]").count()));
+    await page.fill("#fontPickerSearch", "甲");
+    await page.waitForTimeout(150);
+    ok("字体搜索能过滤", (await page.locator("#fontPickerList [data-font-pick]").count()) === 1);
+    await page.locator("#fontPickerList [data-font-fav]").first().click();
+    await page.waitForTimeout(150);
+    ok("点 ☆ 收藏字体变成 ★",
+      ((await page.locator("#fontPickerList [data-font-fav]").first().textContent()) || "").includes("★"));
+    await page.locator("#fontPickerList [data-font-pick]").first().click();
+    await page.waitForTimeout(250);
+    ok("选写作字体后弹层关闭、--write-font 生效",
+      await page.locator("#fontPickerModal").isHidden() &&
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--write-font"))).includes("测试字体甲"));
+    await page.locator("#setReadFontBtn").click();
+    await page.waitForSelector("#fontPickerModal", { state: "visible", timeout: 3000 });
+    await page.waitForTimeout(250);
+    await page.locator('#fontPickerList [data-font-pick="测试字体乙"]').click();
+    await page.waitForTimeout(250);
+    ok("选阅读字体后 --read-font 生效",
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("测试字体乙"));
+    await page.unroute("**/api/fonts*");
+
     // 切到「写作」分类再改今日目标
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
     await page.waitForTimeout(250);
@@ -653,6 +802,21 @@ async function main() {
     await page.waitForTimeout(220);
     ok("切到关于分类", await page.locator('#view-settings .set-sec[data-sec="about"]').isVisible());
 
+    ok("关于页有联系邮箱（带复制按钮）",
+      ((await page.locator("#aboutMail").textContent()) || "").trim() === "2031530984@qq.com" &&
+      (await page.locator("#btnCopyMail").count()) === 1);
+
+    /* 关于页 · 赞赏码：默认模糊，点一下看清 */
+    ok("关于页有赞赏码卡片（默认模糊）",
+      (await page.locator("#aboutDonate .donate-card img").count()) === 2 &&
+      (await page.evaluate(() => getComputedStyle(document.querySelector("#aboutDonate .donate-card img")).filter)).includes("blur"));
+    await page.locator("#aboutDonate .donate-card").first().click();
+    await page.waitForTimeout(250);
+    ok("点一下赞赏码变清晰",
+      await page.locator("#aboutDonate .donate-card").first().evaluate((el) => el.classList.contains("clear")));
+    await page.locator("#aboutDonate .donate-card").first().click();
+    await page.waitForTimeout(200);
+
     // 数据与备份：自检
     await page.locator('#setNav .set-nav-item[data-sec="data"]').click();
     await page.waitForTimeout(250);
@@ -675,14 +839,136 @@ async function main() {
     await page.waitForTimeout(250);
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+a");
-    await page.keyboard.type("即然如此，的的，你好,");
+    await page.keyboard.type("即然如此，即然如此，的的，你好,");
     await page.locator("#btnTypoCheck").click();
     await page.waitForTimeout(200);
     ok("校对弹窗打开", await page.locator("#typoModal").isVisible());
     ok("校对检出问题", (await page.locator("#typoList .trash-item").count()) >= 3);
+
+    /* 全部替换：同一个错词出现两次，一次事务改掉 */
+    ok("同词多次命中出现「全部替换」按钮",
+      (await page.locator("#typoList [data-typo-fixall]").count()) >= 1);
+    await page.locator("#typoList [data-typo-fixall]").first().click();
+    await page.waitForTimeout(200);
+    const afterAll = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
+    ok("全部替换把两处「即然」都改成「既然」",
+      !afterAll.includes("即然") && (afterAll.match(/既然/g) || []).length === 2, afterAll);
+
+    /* 忽略一条 → 列表变短、出现「恢复已忽略」→ 点它恢复 */
+    const beforeIgn = await page.locator("#typoList .trash-item").count();
+    await page.locator("#typoList [data-typo-ignore]").first().click();
+    await page.waitForTimeout(150);
+    ok("点「忽略」后该条不再列出",
+      (await page.locator("#typoList .trash-item").count()) === beforeIgn - 1);
+    ok("忽略后出现「恢复已忽略」按钮", await page.locator("#typoClearIgnore").isVisible());
+    await page.locator("#typoClearIgnore").click();
+    await page.waitForTimeout(150);
+    ok("恢复已忽略后条目回来",
+      (await page.locator("#typoList .trash-item").count()) === beforeIgn);
     await page.locator('#typoList [data-typo-fix]').first().click();
     await page.waitForTimeout(150);
     await page.locator("#typoClose").click();
+
+    /* 一键排版：去行尾空白 / 压空行 / 中文标点规范化 / 中文间空格；一次 Ctrl+Z 可撤销 */
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("第一段 文字   \n\n\n\n第二段，中文 中间 空格,好\n");
+    await page.waitForTimeout(700);        /* 超过 CM6 历史合并窗口（500ms），让排版单独成一步 */
+    await page.locator("#btnFormatDoc").click();
+    await page.waitForTimeout(300);
+    const fmtText = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
+    ok("一键排版：去行尾空白 / 压空行 / 清中文间空格 / 英文逗号转全角",
+      fmtText === "第一段文字\n\n第二段，中文中间空格，好\n", JSON.stringify(fmtText));
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(200);
+    const fmtUndo = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
+    ok("一键排版可一次 Ctrl+Z 撤销", fmtUndo.includes("第一段 文字   "), JSON.stringify(fmtUndo));
+
+    /* 资料速查抽屉：搜设定里的角色 → 点条目插入到光标 */
+    await page.route("**/api/lore", (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      return route.fulfill({
+        status: 200, contentType: "application/json; charset=utf-8",
+        body: JSON.stringify({
+          ok: true,
+          lore: {
+            v: 2, active: "w1",
+            works: [{
+              id: "w1", name: "速查作品",
+              characters: [{ id: "c1", name: "沈知微", role: "主角", faction: "北境旧部", traits: "冷静" }],
+              entries: [{ id: "e1", name: "星图", category: "器物", tags: ["重要"] }],
+              outlines: [{ id: "o1", title: "第一章 起", status: "idea", notes: "" }],
+              relations: [],
+            }],
+          },
+        }),
+      });
+    });
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.locator("#btnQuickRef").click();
+    await page.waitForTimeout(300);
+    ok("点「速查」打开资料速查抽屉",
+      await page.locator("#quickRefDrawer").evaluate((el) => el.classList.contains("open")));
+    await page.waitForTimeout(400);
+    ok("速查抽屉列出设定条目",
+      (await page.locator("#qrList .qr-item").count()) === 3,
+      String(await page.locator("#qrList .qr-item").count()));
+    await page.fill("#qrSearch", "沈知微");
+    await page.waitForTimeout(200);
+    ok("速查能按关键词过滤设定", (await page.locator("#qrList .qr-item").count()) === 1);
+    await page.locator("#qrList .qr-item").first().click();
+    await page.waitForTimeout(250);
+    const qrText = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
+    ok("点速查条目把名字插入到光标", qrText.includes("沈知微"), qrText.slice(-30));
+    await page.locator("#qrClose").click();
+    await page.waitForTimeout(200);
+    ok("速查抽屉可关闭",
+      await page.locator("#quickRefDrawer").evaluate((el) => !el.classList.contains("open")));
+    await page.unroute("**/api/lore");
+
+    /* 灵感卡片：添加 / 置顶 / 搜索 / 插入正文 / 删除（挂在 WSLore.ideas） */
+    await page.locator("#btnIdeas").click();
+    await page.waitForSelector("#ideasModal", { state: "visible", timeout: 3000 });
+    ok("点「灵感」打开灵感卡片弹层", await page.locator("#ideasModal").isVisible());
+    await page.fill("#ideaInput", "雨夜的钟声会倒着走");
+    await page.locator("#ideaAdd").click();
+    await page.waitForTimeout(200);
+    await page.fill("#ideaInput", "沈照第一次听见河底钟声");
+    await page.locator("#ideaAdd").click();
+    await page.waitForTimeout(250);
+    ok("灵感卡片能添加（列表 2 条）",
+      (await page.locator("#ideaList .trash-item").count()) === 2,
+      String(await page.locator("#ideaList .trash-item").count()));
+    await page.locator("#ideaList .trash-item").first().locator('[data-idea-pin="1"]').click();
+    await page.waitForTimeout(200);
+    const firstIdea = (await page.locator("#ideaList .trash-item").first().textContent()) || "";
+    ok("点「置顶」后该条排到最前", firstIdea.includes("沈照第一次听见河底钟声") && firstIdea.includes("已置顶"), firstIdea.slice(0, 60));
+    await page.fill("#ideaSearch", "雨夜");
+    await page.waitForTimeout(200);
+    ok("灵感可按关键词搜索", (await page.locator("#ideaList .trash-item").count()) === 1);
+    await page.fill("#ideaSearch", "");
+    await page.waitForTimeout(150);
+    await page.locator("#ideasClose").click();
+    await page.waitForTimeout(200);
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.locator("#btnIdeas").click();
+    await page.waitForTimeout(300);
+    await page.locator("#ideaList .trash-item").first().locator('[data-idea-insert="1"]').click();
+    await page.waitForTimeout(400);
+    const ideaDoc = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
+    ok("点「插入」把灵感写进正文", ideaDoc.includes("沈照第一次听见河底钟声"), ideaDoc.slice(-40));
+    ok("插入后灵感弹层自动关闭", await page.locator("#ideasModal").isHidden());
+    await page.locator("#btnIdeas").click();
+    await page.waitForTimeout(250);
+    const beforeDel = await page.locator("#ideaList .trash-item").count();
+    await page.locator("#ideaList .trash-item").first().locator('[data-idea-del="1"]').click();
+    await page.waitForTimeout(200);
+    ok("灵感可删除", (await page.locator("#ideaList .trash-item").count()) === beforeDel - 1);
+    await page.locator("#ideasClose").click();
+    await page.waitForTimeout(200);
+    ok("灵感弹层可关闭", await page.locator("#ideasModal").isHidden());
 
     await page.locator("#btnHistory").click();
     await page.waitForTimeout(350);
@@ -697,6 +983,7 @@ async function main() {
 
     await page.locator('.modeitem[data-mode="read"]').click();
     await page.waitForTimeout(300);
+    ok("阅读模式下侧栏「帮助」仍可见", await page.locator("#btnHelp").isVisible());
     if (await page.locator("#btnReadTypo").isVisible()) {
       await page.locator("#btnReadTypo").click();
       await page.waitForTimeout(150);
@@ -736,6 +1023,7 @@ async function main() {
     await page.locator('.modeitem[data-mode="lore"]').click();
     await page.waitForTimeout(350);
     ok("设定模式视图打开", await page.locator("#view-lore").isVisible());
+    ok("设定模式侧栏「帮助」仍可见", await page.locator("#btnHelp").isVisible());
     ok("设定模式隐藏写作底栏", await page.locator(".bottomtools").isHidden());
     ok("角色默认进入关系星图", await page.locator("#loreGraphWrap").isVisible());
     await page.locator("#btnLoreAdd").click();

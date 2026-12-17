@@ -120,6 +120,8 @@ def book_tags(b):
 def save_library(lib):
     p = lib_file()
     os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.exists(p):
+        make_backup(p)            # 写前留一份 .bak，损坏时可回退
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(lib, f, ensure_ascii=False, indent=2)
@@ -168,13 +170,11 @@ def migrate_library(data):
 
 
 def load_library():
-    try:
-        with open(lib_file(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict) and isinstance(data.get("books"), list):
-            return migrate_library(data)
-    except Exception:
-        pass
+    data, _ = load_json_fallback(
+        lib_file(), "library.json",
+        lambda d: isinstance(d, dict) and isinstance(d.get("books"), list))
+    if isinstance(data, dict) and isinstance(data.get("books"), list):
+        return migrate_library(data)
     return {"v": LIB_VERSION, "books": []}
 
 
@@ -269,21 +269,19 @@ _stats_lock = threading.Lock()      # stats.json 是读-改-写，多请求线�
 
 
 def load_stats():
-    try:
-        with open(stats_file(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            data.setdefault("days", {})
-            data.setdefault("baseline", {})
-            return data
-    except Exception:
-        pass
+    data, _ = load_json_fallback(stats_file(), "stats.json", lambda d: isinstance(d, dict))
+    if isinstance(data, dict):
+        data.setdefault("days", {})
+        data.setdefault("baseline", {})
+        return data
     return {"days": {}, "baseline": {}}
 
 
 def save_stats(st):
     p = stats_file()
     os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.exists(p):
+        make_backup(p)            # 写前留一份 .bak，损坏时可回退
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=2)
@@ -485,15 +483,72 @@ def make_backup(path):
 
 
 # --------------------------------------------------------------------------- #
+# 数据 JSON 容错读：主文件解析失败时回退 data/backups 里最新的 .bak
+# --------------------------------------------------------------------------- #
+FALLBACK_NOTES = []              # 本次进程里哪些数据文件发生了回退（自检页展示）
+_FALLBACK_LOCK = threading.Lock()
+
+
+def backups_for(name):
+    """data/backups 里与 <name> 对应的 .bak，按文件修改时间新的在前。"""
+    d = backup_dir()
+    prefix = name + "."
+    found = []
+    try:
+        for fn in os.listdir(d):
+            if fn.startswith(prefix) and fn.endswith(".bak"):
+                found.append(os.path.join(d, fn))
+    except OSError:
+        return []
+    def _mtime(p):
+        try:
+            return os.stat(p).st_mtime_ns
+        except OSError:
+            return 0
+    # 按 mtime 排（文件名里的时间戳与写入顺序在极端情况下可能不一致）
+    found.sort(key=_mtime, reverse=True)
+    return found
+
+
+def load_json_fallback(path, name=None, expect=None):
+    """读 json 数据：主文件读不出来（损坏 / 半截）时回退 data/backups 的 .bak。
+
+    备份按新→旧逐个试，遇到也损坏的就继续往前找；命中后记进 FALLBACK_NOTES。
+    返回 (doc, used_backup)；都不可用返回 (None, False)。
+    """
+    name = name or os.path.basename(path)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            doc = json.load(f)
+        if expect is None or expect(doc):
+            return doc, False
+    except Exception:
+        pass
+    for bak in backups_for(name):
+        try:
+            with open(bak, "r", encoding="utf-8") as f:
+                doc = json.load(f)
+        except Exception:
+            continue
+        if expect is not None and not expect(doc):
+            continue
+        note = "data/%s 读取失败，已回退备份 %s" % (name, os.path.basename(bak))
+        with _FALLBACK_LOCK:
+            if note not in FALLBACK_NOTES:
+                FALLBACK_NOTES.append(note)
+        _log(note)
+        return doc, True
+    return None, False
+
+
+# --------------------------------------------------------------------------- #
 # 跨库搜索（全局搜索 / 角色出场反查）
 # --------------------------------------------------------------------------- #
 def load_lore_doc():
-    try:
-        with open(os.path.join(app_dir(), "data", "lore.json"), "r", encoding="utf-8") as f:
-            doc = json.load(f)
-        return doc if isinstance(doc, dict) else {}
-    except Exception:
-        return {}
+    doc, _ = load_json_fallback(
+        os.path.join(app_dir(), "data", "lore.json"), "lore.json",
+        lambda d: isinstance(d, dict))
+    return doc if isinstance(doc, dict) else {}
 
 
 def search_sources(q, with_lore=True, projects_root="", main_doc=""):
@@ -694,14 +749,14 @@ def data_restore(zip_path, safety_dir):
     import zipfile
     zip_path = (zip_path or "").strip()
     if not zip_path or not os.path.isfile(zip_path):
-        return False, "找不到备份文件"
+        return False, "没找到这个备份文件"
     if not zip_path.lower().endswith(".zip"):
-        return False, "备份文件必须是 .zip"
+        return False, "备份文件得是 .zip 格式"
     try:
         with zipfile.ZipFile(zip_path) as zf:
             infos = zf.infolist()
             if len(infos) > 20000:
-                return False, "备份文件条目太多"
+                return False, "备份包里的文件有点太多了"
             plan = []
             total = 0
             for inf in infos:
@@ -725,7 +780,7 @@ def data_restore(zip_path, safety_dir):
                     return False, "备份文件过大（超过 512 MB）"
                 plan.append((inf, "/".join(parts)))
             if not plan:
-                return False, "备份文件里没有可恢复的数据"
+                return False, "备份包里没找到能恢复的数据"
             base = os.path.join(app_dir(), "data")
             os.makedirs(base, exist_ok=True)
             tmp = tempfile.mkdtemp(prefix="ws-restore-")
@@ -767,6 +822,6 @@ def data_restore(zip_path, safety_dir):
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
     except zipfile.BadZipFile:
-        return False, "不是有效的 zip 备份文件"
+        return False, "这好像不是有效的 ZIP 备份文件"
     except Exception as exc:
         return False, "恢复失败：%s" % exc

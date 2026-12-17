@@ -18,12 +18,12 @@
       };
     }
     return [
-      { id: "book", label: "导出整本（txt）", act: withDir(function () {
+      { id: "book", label: "导出整本（TXT）", act: withDir(function () {
           runExport(undefined).catch(function (err) {
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
-      { id: "chapter", label: "导出当前章（txt）", act: withDir(function () {
+      { id: "chapter", label: "导出当前章（TXT）", act: withDir(function () {
           runExport(serialChapter).catch(function (err) {
             flashStatus("导出失败：" + err.message, "err");
           });
@@ -38,6 +38,16 @@
             flashStatus("导出失败：" + err.message, "err");
           });
         }) },
+      { id: "book-docx", label: "导出整本（DOCX）", act: withDir(function () {
+          runExport(undefined, { format: "docx" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
+      { id: "chapter-docx", label: "导出当前章（DOCX）", act: withDir(function () {
+          runExport(serialChapter, { format: "docx" }).catch(function (err) {
+            flashStatus("导出失败：" + err.message, "err");
+          });
+        }) },
       { sep: true },
       { id: "epub-book", label: "导出整本（EPUB）", act: withDir(epubThen(undefined)) },
       { id: "epub-chapter", label: "导出本章（EPUB）", act: withDir(epubThen(serialChapter)) },
@@ -49,11 +59,11 @@
           ? "覆盖上次导出（" + shortExportName(rec.path) + "）"
           : "覆盖上次导出",
         disabled: !rec || !rec.path,
-        title: rec && rec.path ? rec.path : "这次运行还没导出过",
+        title: rec && rec.path ? rec.path : "这次打开还没导出过呢",
         act: withDir(function () {
           var r = lastExport(serialProject.dir);
           if (!r || !r.path) {
-            flashStatus("还没导出过，先导出一次", "warn");
+            flashStatus("还没导出过，先导一次再覆盖吧", "warn");
             return;
           }
           runExport(r.index === null ? undefined : r.index,
@@ -124,16 +134,16 @@
 
   function exportChapterImage() {
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     if (!cmSerial) {
-      flashStatus("编辑器还没准备好", "warn");
+      flashStatus("编辑器还在准备，稍等一秒", "warn");
       return;
     }
     var text = cmSerial.state.doc.toString();
     if (!text.trim()) {
-      flashStatus("本章还是空的", "warn");
+      flashStatus("这一章还没写内容呢", "warn");
       return;
     }
     var title = ($("#wbTitle").textContent || serialProject.title || "导出").trim();
@@ -167,7 +177,7 @@
 
   function runExport(index, opts) {
     var fmt = (opts && opts.format) || "txt";
-    var label = (fmt === "md" ? "Markdown " : "") + (index === undefined ? "整本" : "本章");
+    var label = (fmt === "md" ? "Markdown " : (fmt === "docx" ? "DOCX " : "")) + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
       rememberExport(serialProject.dir, index, r.path, r.format || fmt);
@@ -178,7 +188,7 @@
 
   $("#btnExportChapter").addEventListener("click", function (e) {
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     e.stopPropagation();
@@ -216,7 +226,7 @@
   if ($("#btnSerialTrash")) {
     $("#btnSerialTrash").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) {
-        flashStatus("先进一个项目", "warn");
+        flashStatus("先打开一个连载项目吧", "warn");
         return;
       }
       if ($("#trashModal")) {
@@ -250,7 +260,7 @@
           flashStatus("已还原章节", "ok");
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else if (btn.dataset.trashOp === "purge") {
-        askConfirm("彻底删除？", "会从磁盘永久移除这份章节备份，无法再恢复。")
+        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了")
           .then(function (ok) {
             if (!ok) return;
             return window.WSAPI.projectTrashPurge(serialProject.dir, file, false).then(function (r) {
@@ -265,7 +275,7 @@
   if ($("#trashClearAll")) {
     $("#trashClearAll").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) return;
-      askConfirm("清空回收站？", "会永久删除该项目回收站里的所有章节备份。")
+      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了")
         .then(function (ok) {
           if (!ok) return;
           return window.WSAPI.projectTrashPurge(serialProject.dir, "", true).then(function (r) {
@@ -277,7 +287,7 @@
     });
   }
 
-  /* ---------- 章节右键菜单：上移 / 下移 / 重命名 / 删除到回收 / 导出本章 ---------- */
+  /* ---------- 章节右键菜单：上移 / 下移 / 重命名 / 放进回收站 / 导出本章 ---------- */
   var ctxIndex = 0;
 
   function chapterAction(act) {
@@ -311,14 +321,14 @@
     }
 
     if (act === "delete") {
-      askConfirm("删除这一章？", "会移到项目里的「回收」目录，不会真删文件。")
+      askConfirm("删除这一章？", "会先放进项目里的「回收」目录，不会真的删掉")
         .then(function (yes) {
           if (!yes) return;
           return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
             renderSerialChapters(r.chapters, r.index, r.volumes || []);
             loadSerialChapter();
-            flashStatus("已移到项目里的「回收」目录", "ok");
+            flashStatus("已放进项目里的「回收」目录", "ok");
           });
         }).catch(function (err) {
           flashStatus("删除失败：" + err.message, "err");
@@ -344,7 +354,7 @@
       { id: "up", label: "上移", act: function () { chapterAction("up"); } },
       { id: "down", label: "下移", act: function () { chapterAction("down"); } },
       { id: "rename", label: "重命名", act: function () { chapterAction("rename"); } },
-      { id: "delete", label: "删除到回收", danger: true,
+      { id: "delete", label: "放进回收站", danger: true,
         act: function () { chapterAction("delete"); } },
       { id: "export", label: "导出本章", act: function () { chapterAction("export"); } }
     ], { x: e.clientX, y: e.clientY });

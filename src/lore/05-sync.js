@@ -257,7 +257,7 @@
     askText("新建设定作品", "", true).then(function (v) {
       if (v === null) return;
       var name = String(v || "").trim().slice(0, 60) || ("新作品 " + (works.length + 1));
-      var w = { id: uid("w"), name: name, updated: nowStr(), characters: [], entries: [], outlines: [], relations: [] };
+      var w = { id: uid("w"), name: name, updated: nowStr(), characters: [], entries: [], outlines: [], relations: [], ideas: [] };
       works.push(w);
       activeWorkId = w.id;
       data = w;
@@ -317,12 +317,12 @@
 
   function deleteWorkAction() {
     if (works.length <= 1) {
-      flashStatus("至少保留一本设定作品", "warn");
+      flashStatus("至少得留一本设定作品哦", "warn");
       return;
     }
     var cur = data;
     askConfirm("删除作品「" + (cur.name || "未命名作品") + "」？",
-      "会删除这本作品的全部角色卡、世界观设定、大纲与关系，不可恢复。").then(function (ok) {
+      "这本作品的全部角色卡、世界观设定、大纲和关系都会删掉，以后找不回了").then(function (ok) {
       if (!ok) return;
       var idx = works.indexOf(cur);
       if (idx < 0) return;
@@ -453,7 +453,7 @@
     flashStatus("已保存快照「" + name + "」", "ok");
   }
   function restoreLoreSnapshot(sn) {
-    askConfirm("恢复快照「" + (sn.name || "") + "」？", "当前作品的角色、词条、大纲与关系会被替换为这份快照。").then(function (ok) {
+    askConfirm("恢复快照「" + (sn.name || "") + "」？", "现在的角色、词条、大纲和关系会回到这份快照的样子").then(function (ok) {
       if (!ok) return;
       var d = sn.data || {};
       data.characters = JSON.parse(JSON.stringify(d.characters || []));
@@ -551,7 +551,39 @@
     closeRelDialog: closeRelDialog,
     linkedOutlines: linkedOutlines,
     openWork: openWork,
-    matchCharacterAt: matchCharacterAt
+    matchCharacterAt: matchCharacterAt,
+    /* 灵感卡片：挂在当前设定作品的 ideas 数组里（随作品切换 / 备份 / 同步包走） */
+    ideas: {
+      list: function () {
+        return (data.ideas || []).map(function (it) {
+          return { id: it.id, text: it.text || "", pinned: !!it.pinned, created: it.created || "" };
+        });
+      },
+      add: function (text) {
+        var t = String(text || "").trim();
+        if (!t) return null;
+        var it = {
+          id: "id_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          text: t.slice(0, 2000), pinned: false, created: nowStr()
+        };
+        if (!Array.isArray(data.ideas)) data.ideas = [];
+        data.ideas.unshift(it);
+        data.updated = nowStr();
+        persistSoon();
+        return it;
+      },
+      togglePin: function (id) {
+        (data.ideas || []).forEach(function (it) { if (it.id === id) it.pinned = !it.pinned; });
+        data.updated = nowStr();
+        persistSoon();
+      },
+      remove: function (id) {
+        data.ideas = (data.ideas || []).filter(function (it) { return it.id !== id; });
+        data.updated = nowStr();
+        persistSoon();
+      },
+      workName: function () { return (data && data.name) || ""; }
+    }
   };
   window.addEventListener("resize", function () {
     if (activeTab === "characters" && charView === "graph") renderGraph();
@@ -575,7 +607,7 @@
     var trashClear = $("#loreTrashClear");
     if (trashClear) trashClear.addEventListener("click", function () {
       if (!(data.trash || []).length) return;
-      askConfirm("清空回收站？", "回收站里的条目会被彻底删除，不可恢复。").then(function (ok) {
+      askConfirm("清空回收站？", "回收站里的内容都会被彻底删掉，以后找不回了").then(function (ok) {
         if (!ok) return;
         data.trash = [];
         persistSoon();
@@ -629,7 +661,7 @@
       (data.snapshots || []).forEach(function (x) { if (x.id === row.dataset.sid) sn = x; });
       if (!sn) return;
       if (btn.dataset.snapAct === "del") {
-        askConfirm("删除快照「" + (sn.name || "") + "」？", "删除后不可恢复。").then(function (ok) {
+        askConfirm("删除快照「" + (sn.name || "") + "」？", "删掉就找不回来了").then(function (ok) {
           if (!ok) return;
           deleteLoreSnapshot(sn);
           flashStatus("已删除快照", "ok");

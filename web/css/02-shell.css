@@ -46,9 +46,10 @@
   line-height: 1.1;
 }
 .brand {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: .06em;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
   color: var(--text);
   white-space: nowrap;
 }
@@ -191,15 +192,15 @@
 /* 侧栏底部 */
 .railfoot { flex: none; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .todaycard {
-  padding: 10px;
+  padding: 10px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--face-2);
 }
-.tcrow { display: flex; align-items: baseline; gap: 3px; font-size: 11.5px; color: var(--sub); white-space: nowrap; }
+.tcrow { display: flex; align-items: baseline; gap: 2px; font-size: 11px; color: var(--sub); white-space: nowrap; }
 .tcrow > span:first-child, .tcrow b { flex: none; }
 .tcrow .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tcrow b { font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.tcrow b { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
 .tcrow .dim { font-size: 10.5px; }
 .tcbar {
   margin-top: 8px; height: 4px; border-radius: 2px;
@@ -235,7 +236,7 @@
   padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--line);
 }
-.wintitle { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wintitle { font-family: var(--font-display); font-size: 14.5px; letter-spacing: .05em; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .winbtns { display: flex; gap: 2px; }
 .winbtn {
   width: 30px; height: 26px;
@@ -283,12 +284,10 @@ body.dark .dock {
 }
 
 /* ============================ 模式即导航 ============================
-   日常 / 阅读 / 连载 是三个「页面」，各自一个导航项（不再是顶部 pill）。
-   阅读模式下只保留页面导航：工作台与偏好的整组隐藏。
+   日常 / 阅读 / 连载 / 设定 都是「页面」，各自一个导航项（不再是顶部 pill）。
+   阅读与设定模式下只藏起写作才用的「今日字数」卡；侧栏其它入口（含「帮助」）都保留。
    ==================================================================== */
-body[data-mode="read"] .workonly,
 body[data-mode="read"] .todaycard,
-body[data-mode="lore"] .workonly,
 body[data-mode="lore"] .todaycard { display: none; }
 .navitem.modeitem.on { color: var(--accent); background: var(--accent-soft); }
 

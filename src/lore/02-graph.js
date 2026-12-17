@@ -341,7 +341,7 @@
         });
         if ($("#btnLoreJumpChapter")) $("#btnLoreJumpChapter").addEventListener("click", function () {
           if (item.projectDir && item.chapterFile && window.WSJump) window.WSJump.openSerialChapter(item.projectDir, item.chapterFile);
-          else flashStatus("先选择关联项目和章节", "warn");
+          else flashStatus("先选一下关联的项目和章节", "warn");
         });
       }).catch(wsCatch("lore"));
     }
@@ -356,7 +356,7 @@
     var delBtn = $("#btnLoreDel");
     if (delBtn) {
       delBtn.addEventListener("click", function () {
-        askConfirm("移到回收站？", "删除后会先放进回收站，可在顶部「回收站」恢复。").then(function (ok) {
+        askConfirm("移到回收站？", "删掉后会先在回收站歇着，随时能在顶部「回收站」找回").then(function (ok) {
           if (!ok) return;
           var rels = activeTab === "characters"
             ? (data.relations || []).filter(function (r) { return r.from === item.id || r.to === item.id; })

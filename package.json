@@ -17,6 +17,8 @@
     "test:fast": "npm run check && npm run test:backend",
     "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph && npm run test:interlink && npm run test:flow",
     "build": "node scripts/build.mjs",
+    "build:public": "node scripts/build.mjs --public",
+    "build:installer": "node scripts/build-installer.mjs",
     "release:check": "node scripts/release-check.mjs"
   },
   "dependencies": {

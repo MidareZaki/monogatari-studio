@@ -24,6 +24,11 @@
       return req("/api/health");
     },
 
+    /* 系统字体列表（设置里的写作 / 阅读字体选择器） */
+    listFonts: function (force) {
+      return req("/api/fonts" + (force ? "?force=1" : ""));
+    },
+
     /* 读主稿：{ ok, path, name, encoding, size, mtime, chars, text } */
     doc: function (path) {
       return req("/api/doc" + (path ? "?path=" + encodeURIComponent(path) : ""));

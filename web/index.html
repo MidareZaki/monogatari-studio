@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>物语工坊 / Monogatari Studio</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/01-base.css">
 <link rel="stylesheet" href="css/02-shell.css">
 <link rel="stylesheet" href="css/03-modes.css">
@@ -48,6 +49,7 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="i-lore" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -63,18 +65,18 @@
         <span class="brand js-workshop-name" id="brandName">物语工坊</span>
         <span class="brand-en">Monogatari Studio</span>
       </span>
-      <button class="railfold" id="railfold" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏">
+      <button class="railfold" id="railfold" title="收起侧栏（Ctrl+B）" aria-label="收起侧栏">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron"/></svg>
       </button>
     </div>
 
     <nav class="nav" id="nav">
       <div class="navgroup"><span>页面</span></div>
-      <button class="navitem modeitem on" data-mode="daily">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-pen"/></svg><span class="lbl">日常</span>
-      </button>
       <button class="navitem modeitem" data-mode="read">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">阅读</span>
+      </button>
+      <button class="navitem modeitem on" data-mode="daily">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-pen"/></svg><span class="lbl">日常</span>
       </button>
       <button class="navitem modeitem" data-mode="serial">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-bolt"/></svg><span class="lbl">连载</span>
@@ -83,14 +85,17 @@
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span>
       </button>
 
-      <div class="navgroup"><span>偏好</span></div>
-      <button class="navitem" id="btnGlobalSearch" title="全局搜索 (Ctrl+Shift+F)">
+      <div class="navgroup"><span>更多</span></div>
+      <button class="navitem" id="btnGlobalSearch" title="全局搜索（Ctrl+Shift+F）">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">搜索</span>
       </button>
       <button class="navitem" id="btnTheme" title="设置">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-gear"/></svg><span class="lbl">设置</span>
       </button>
-      <button class="navitem workonly" id="btnHelp">
+      <button class="navitem" id="btnRecycle" title="回收站：删掉的连载章节">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-trash"/></svg><span class="lbl">回收站</span>
+      </button>
+      <button class="navitem" id="btnHelp">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">帮助</span>
       </button>
     </nav>
@@ -113,7 +118,7 @@
           <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
           <span class="mstate" id="musicState">单曲循环</span>
         </button>
-        <button class="mballbtn" id="btnToBall" title="变成悬浮音乐球">◯</button>
+        <button class="mballbtn" id="btnToBall" title="收成悬浮音乐球">◯</button>
       </div>
     </div>
   </aside>
@@ -140,12 +145,12 @@
         <div class="editorwrap">
           <div class="editor" id="dailyEditor"></div>
           <div class="daily-empty" id="dailyEmpty">
-            <div class="de-title">还没有打开的文件</div>
+            <div class="de-title">桌面上还空着，先开一篇吧</div>
             <div class="de-actions">
               <button class="btn accent" id="deNew">新建文件</button>
-              <button class="btn ghost" id="deOpen">打开 txt</button>
+              <button class="btn ghost" id="deOpen">打开 TXT</button>
             </div>
-            <div class="de-hint">或者点上面的「＋」新建标签，写作稿在连载项目里</div>
+            <div class="de-hint">点上面的「＋」也能开新标签；长篇稿子都在连载项目里</div>
           </div>
         </div>
       </section>
@@ -181,7 +186,7 @@
           </div>
 
           <div class="chapterizing" id="chapterizing" hidden>
-            <i class="spin"></i><span id="chapText">正在识别章节…</span>
+            <i class="spin"></i><span id="chapText">正在帮你分章节…</span>
           </div>
 
           <div class="libhits" id="libHits" hidden></div>
@@ -198,11 +203,11 @@
             <button class="btn ghost iconbtn" id="btnBookmark" title="书签（当前章）">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-bookmark"/></svg><span>书签</span>
             </button>
-            <button class="btn ghost iconbtn" id="btnFindRead" title="查找 (Ctrl+F)">
+            <button class="btn ghost iconbtn" id="btnFindRead" title="查找（Ctrl+F）">
               <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span>查找</span>
             </button>
             <button class="btn ghost iconbtn" id="btnReadMode" title="切换滚动 / 翻页">滚动</button>
-            <button class="btn ghost iconbtn" id="btnPure" title="全屏纯净阅读 (F11)">全屏</button>
+            <button class="btn ghost iconbtn" id="btnPure" title="全屏安静读（F11）">全屏</button>
             <span class="rb-name" id="rbName">未打开书籍</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
             <span class="rb-tools">
@@ -325,10 +330,10 @@
               <input class="libsearch" id="serialSearch" placeholder="搜索项目…" aria-label="搜索项目">
               <label class="cardzoom" title="项目卡大小">
                 <span class="rb-lab">项目卡</span>
-                <input type="range" id="serialCardSize" min="100" max="230" step="10" value="150" aria-label="项目卡大小">
+                <input type="range" id="serialCardSize" min="100" max="260" step="10" value="200" aria-label="项目卡大小">
               </label>
               <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
-              <button class="btn ghost" id="btnImportProject" title="把一个或多个 TXT 按「第 X 章」拆成连载项目">导入 TXT 拆章</button>
+              <button class="btn ghost" id="btnImportProject" title="把 TXT 按「第 X 章」自动拆成连载项目">导入 TXT 拆章</button>
             </div>
           </div>
           <div class="thumbgrid" id="serialGrid"></div>
@@ -337,10 +342,10 @@
         <div class="serial-editor" id="serialEditor" hidden>
           <div class="writerbar">
             <button class="btn ghost iconbtn" id="btnSerialBack" title="返回书库">← 书库</button>
-            <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录 (Ctrl+[)">
+            <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录（Ctrl+[）">
             <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg><span>目录</span>
           </button>
-          <button class="btn ghost iconbtn icononly js-toggle-gauge" id="btnSerialGauge" data-label="仪表" title="展开仪表 (Ctrl+])">
+          <button class="btn ghost iconbtn icononly js-toggle-gauge" id="btnSerialGauge" data-label="仪表" title="展开仪表（Ctrl+]）">
             <svg class="ico" viewBox="0 0 24 24"><use href="#i-gauge"/></svg>
           </button>
           <span class="wb-title" id="wbTitle">第三卷 · 第七章 启程</span>
@@ -376,8 +381,15 @@
           </aside>
 
           <div class="editcol">
-            <div class="editorwrap">
-              <div class="editor" id="serialEditorBody"></div>
+            <div class="editorwrap paper-desk">
+              <div class="paper-page" id="serialPaper">
+                <div class="paper-head">
+                  <span id="paperHeadLeft"></span>
+                  <span id="paperHeadRight"></span>
+                </div>
+                <div class="editor" id="serialEditorBody"></div>
+                <div class="paper-end" aria-hidden="true"><span></span><em></em><span></span></div>
+              </div>
             </div>
 
           </div>
@@ -422,7 +434,7 @@
             <div class="lore-tools">
               <input class="libsearch" id="loreSearch" placeholder="搜索角色、设定、伏笔…" aria-label="搜索设定">
               <button class="btn accent" id="btnLoreAdd">＋ 新建</button>
-              <button class="btn ghost" id="btnLoreSync" title="导出合集或跨设备同步包">同步 / 导出</button>
+              <button class="btn ghost" id="btnLoreSync" title="导出设定合集，或打包带到别的设备">同步 / 导出</button>
               <button class="btn ghost" id="btnLoreTrash" title="设定回收站">回收站</button>
               <button class="btn ghost" id="btnLoreSnap" title="里程碑快照">快照</button>
               <input type="file" id="loreFileInput" accept=".json,application/json" hidden>
@@ -481,8 +493,8 @@
             <input id="setSearch" class="set-search" placeholder="搜索设置项，例如：字号、主题、备份" spellcheck="false">
           </div>
           <span class="set-saved" id="setSavedState">已保存</span>
-          <button class="btn ghost" id="settingsResetAll" title="把所有设置恢复默认值">全部恢复默认</button>
-          <button class="set-close" id="settingsClose" title="返回 (Esc)" aria-label="关闭设置">✕</button>
+          <button class="btn ghost" id="settingsResetAll" title="把全部设置还原回最初的样子">全部恢复默认</button>
+          <button class="set-close" id="settingsClose" title="返回（Esc）" aria-label="关闭设置">✕</button>
         </header>
         <div class="set-body">
           <nav class="set-nav" id="setNav" aria-label="设置分类">
@@ -520,7 +532,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="uiZoom" data-keywords="界面 缩放 比例 zoom">
-                  <div class="set-label"><b>界面缩放</b><span>整个界面按比例缩放（80%–140%；默认 100% 已采用更舒适的字号基准）</span></div>
+                  <div class="set-label"><b>界面缩放</b><span>觉得字偏大或偏小，可以在 80%–140% 之间按比例调，默认 100%</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setUiZoom" min="80" max="140" step="5" value="100">
                     <b id="setUiZoomVal">100%</b>
@@ -536,7 +548,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="bgImage" data-keywords="背景 图片 壁纸 外观 background">
-                  <div class="set-label"><b>自定义背景图</b><span>选一张本地图片作为界面背景（自动压缩后保存，默认关闭）</span></div>
+                  <div class="set-label"><b>自定义背景图</b><span>挑一张喜欢的本地图片当背景，会自动帮你压缩保存，默认关闭</span></div>
                   <div class="set-ctrl">
                     <input type="file" id="setBgFile" accept="image/*" hidden>
                     <button class="btn ghost" id="btnPickBg">选择图片…</button>
@@ -545,7 +557,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="bgDim" data-keywords="背景 暗度 遮罩 浓度 dim">
-                  <div class="set-label"><b>背景遮罩</b><span>背景图上叠的遮罩浓度（0%–80%），保证文字清晰</span></div>
+                  <div class="set-label"><b>背景遮罩</b><span>给背景图盖一层柔光遮罩（0%–80%），文字会更好看清</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setBgDim" min="0" max="80" step="5" value="40">
                     <b id="setBgDimVal">40%</b>
@@ -553,7 +565,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="bgBlur" data-keywords="背景 模糊 毛玻璃 blur">
-                  <div class="set-label"><b>背景模糊</b><span>背景图的静态模糊（只处理背景图本身，不影响界面流畅度）</span></div>
+                  <div class="set-label"><b>背景模糊</b><span>给背景图加点模糊感，只处理图片本身，不拖慢打字和翻页</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setBgBlur" min="0" max="24" step="2" value="0">
                     <b id="setBgBlurVal">0px</b>
@@ -566,8 +578,22 @@
             <section class="set-sec" data-sec="read">
               <h4 class="set-sec-title">阅读与排版</h4>
               <div class="set-card">
+                <div class="set-row" data-reset="writeFont" data-keywords="写作 字体 字型 正文字体 font">
+                  <div class="set-label"><b>写作字体</b><span>写日常和连载时的字体，从电脑里选就行，默认跟着界面走</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn ghost" id="setWriteFontBtn">跟随界面字体</button>
+                    <button class="set-reset" data-reset-btn="writeFont" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-reset="readFont" data-keywords="阅读 字体 字型 font">
+                  <div class="set-label"><b>阅读字体</b><span>读小说时的正文字体，默认跟随主题，顶栏也能随时切四档预设</span></div>
+                  <div class="set-ctrl">
+                    <button class="btn ghost" id="setReadFontBtn">默认（四档预设）</button>
+                    <button class="set-reset" data-reset-btn="readFont" title="恢复默认">默认</button>
+                  </div>
+                </div>
                 <div class="set-row" data-reset="fontSize" data-keywords="正文 字号 字体大小 font">
-                  <div class="set-label"><b>正文字号</b><span>日常与连载编辑区的字号（14–24px）</span></div>
+                  <div class="set-label"><b>正文字号</b><span>日常和连载编辑区的字号，可在 14–24px 间调</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setFontSize" min="14" max="24" value="18">
                     <b id="setFontSizeVal">18</b>
@@ -575,7 +601,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="lineWidth" data-keywords="每行 字数 宽度 排版">
-                  <div class="set-label"><b>每行字数</b><span>阅读器一行的字数（30–60）</span></div>
+                  <div class="set-label"><b>每行字数</b><span>阅读器每行排几个字，可在 30–60 字之间调</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setLineWidth" min="30" max="60" value="43">
                     <b id="setLineWidthVal">43</b>
@@ -604,7 +630,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="pageAnim" data-keywords="翻页 速度 动画 时长">
-                  <div class="set-label"><b>翻页速度</b><span>阅读翻页动画时长（200–800ms）</span></div>
+                  <div class="set-label"><b>翻页速度</b><span>翻页动画的快慢（200–800ms）</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setPageAnim" min="200" max="800" step="40" value="480">
                     <b id="setPageAnimVal">480ms</b>
@@ -618,7 +644,7 @@
               <h4 class="set-sec-title">写作</h4>
               <div class="set-card">
                 <div class="set-row" data-reset="autoSave" data-keywords="自动保存 间隔 秒">
-                  <div class="set-label"><b>自动保存</b><span>停手多少秒后自动保存（1–60 秒，默认 1.5 秒）</span></div>
+                  <div class="set-label"><b>自动保存</b><span>你停笔几秒后帮你自动保存，可在 1–60 秒间调，默认 1.5 秒</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setAutoSave" min="1" max="60" step="0.5" value="1.5">
                     <b id="setAutoSaveVal">1.5s</b>
@@ -626,7 +652,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="dailyGoal" data-keywords="今日 目标 字数 goal">
-                  <div class="set-label"><b>今日目标</b><span>侧栏今日字数目标（100–200000 字）</span></div>
+                  <div class="set-label"><b>今日目标</b><span>给自己定个每天想写的字数，显示在侧栏（100–200000 字）</span></div>
                   <div class="set-ctrl">
                     <input type="number" id="setGoal" value="12000" min="100" max="200000" step="500" class="sd-num">
                     <b>字</b>
@@ -634,14 +660,21 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="statsIncludeSerial" data-keywords="统计 字数 连载 每日 目标">
-                  <div class="set-label"><b>连载计入每日字数</b><span>今日目标与今日字数统一统计日常与连载（关闭后只统计日常）</span></div>
+                  <div class="set-label"><b>连载计入每日字数</b><span>打开后，日常和连载一起算进今日目标；关掉就只算日常</span></div>
                   <div class="set-ctrl">
                     <label class="lf-check" style="font-size:12.5px"><input type="checkbox" id="setStatsSerial" checked> 开启</label>
                     <button class="set-reset" data-reset-btn="statsIncludeSerial" title="恢复默认">默认</button>
                   </div>
                 </div>
+                <div class="set-row" data-reset="formatIndent" data-keywords="排版 缩进 首行 两格 indent">
+                  <div class="set-label"><b>排版时首行缩进两格</b><span>开启后，点「排版」会自动帮每个正文段开头空两格</span></div>
+                  <div class="set-ctrl">
+                    <label class="lf-check" style="font-size:12.5px"><input type="checkbox" id="setFormatIndent"> 开启</label>
+                    <button class="set-reset" data-reset-btn="formatIndent" title="恢复默认">默认</button>
+                  </div>
+                </div>
                 <div class="set-row" data-reset="boot" data-keywords="启动 恢复 空白 行为">
-                  <div class="set-label"><b>启动时</b><span>打开软件时恢复上次内容，还是打开空白</span></div>
+                  <div class="set-label"><b>启动时</b><span>下次回来时，是接着上次写，还是给你一张白纸</span></div>
                   <div class="set-ctrl">
                     <div class="seg" id="segBoot">
                       <button class="seg-btn on" data-boot="restore">恢复上次</button>
@@ -659,27 +692,27 @@
                 <div class="set-row set-static" data-keywords="数据 目录 文件夹 data">
                   <div class="set-label"><b>数据目录</b><span id="setDataDir">读取中…</span></div>
                   <div class="set-ctrl">
-                    <button class="btn ghost" id="btnOpenDataFolder" title="在资源管理器中打开数据目录">打开文件夹</button>
+                    <button class="btn ghost" id="btnOpenDataFolder" title="在文件夹里看看数据目录">打开文件夹</button>
                   </div>
                 </div>
                 <div class="set-row set-static" data-keywords="工作区 目录 主稿 项目 导出 workspace">
                   <div class="set-label"><b>工作区</b><span id="setWorkspaceDir">读取中…</span></div>
                   <div class="set-ctrl">
-                    <button class="btn ghost" id="btnOpenWorkspaceFolder" title="在资源管理器中打开工作区">打开工作区</button>
+                    <button class="btn ghost" id="btnOpenWorkspaceFolder" title="在文件夹里看看工作区">打开工作区</button>
                   </div>
                 </div>
                 <div class="set-row set-static" data-keywords="整库 备份 恢复 导出 zip 换电脑 backup restore">
-                  <div class="set-label"><b>整库备份 / 恢复</b><span id="backupInfo">把设置、书库、设定、稿子与音乐偏好打包成 zip；换电脑可一键恢复（恢复前会自动备份当前数据）。</span></div>
+                  <div class="set-label"><b>整库备份 / 恢复</b><span id="backupInfo">把设置、书库、设定、稿子和音乐偏好打成一个 ZIP 包，换电脑也能一键搬过去（恢复前会先备份现有数据）</span></div>
                   <div class="set-ctrl">
                     <button class="btn ghost" id="btnBackupAll">备份全部数据</button>
                     <button class="btn ghost" id="btnRestoreAll">从备份恢复…</button>
                   </div>
                 </div>
                 <div class="set-row set-static" data-keywords="备份 快照 历史 恢复 backup">
-                  <div class="set-label"><b>自动备份</b><span>每次保存前自动留一份快照，每个文件保留最近 20 份；可在侧栏「历史」里对比与恢复。</span></div>
+                  <div class="set-label"><b>自动备份</b><span>每次保存前都会留一份历史版本，每文件最多留 20 份，随时去侧栏「历史」里对比和找回</span></div>
                 </div>
                 <div class="set-row" data-reset="defaultSaveDir" data-keywords="默认 保存 文件夹 目录 另存为 folder">
-                  <div class="set-label"><b>默认保存文件夹</b><span id="setDefaultDirText">未设置（另存为后会询问）</span></div>
+                  <div class="set-label"><b>默认保存文件夹</b><span id="setDefaultDirText">还没设置，下次另存为时会问你</span></div>
                   <div class="set-ctrl">
                     <button class="btn ghost" id="btnPickDefaultDir">选择文件夹…</button>
                     <button class="btn ghost" id="btnClearDefaultDir">清除</button>
@@ -687,7 +720,7 @@
                   </div>
                 </div>
                 <div class="set-row" data-reset="noDefaultDirTip" data-keywords="不再 提示 默认 文件夹 tip">
-                  <div class="set-label"><b>另存为后提示设置默认文件夹</b><span>取消勾选后，每次另存为成功且未设置默认文件夹时会再次询问</span></div>
+                  <div class="set-label"><b>另存为后提示设置默认文件夹</b><span>取消勾选的话，只要还没定下默认保存文件夹，下次另存为还会再问你</span></div>
                   <div class="set-ctrl">
                     <label class="lf-check" style="font-size:12.5px"><input type="checkbox" id="setNoDefaultDirTip"> 不再询问</label>
                   </div>
@@ -696,7 +729,7 @@
               <h4 class="set-sec-title">一键自检</h4>
               <div class="set-card">
                 <div class="set-row set-static" data-keywords="自检 检查 环境 诊断 selfcheck">
-                  <div class="set-label"><b>环境自检</b><span>检查数据目录、工作区、主稿、项目、导出、备份、音乐与 WebView2 存储。</span></div>
+                  <div class="set-label"><b>环境自检</b><span>帮你过一遍数据目录、工作区、主稿、项目、导出、备份、音乐和 WebView2 存储，看看是不是都正常</span></div>
                   <div class="set-ctrl">
                     <button class="btn accent" id="btnSelfcheck">一键自检</button>
                   </div>
@@ -728,14 +761,14 @@
               <h4 class="set-sec-title">关于</h4>
               <div class="set-card">
                 <div class="set-row" data-reset="workshopName" data-keywords="工坊 名称 名字 workshop">
-                  <div class="set-label"><b>工坊名称</b><span>显示在左上角、窗口标题与导出落款（默认「物语工坊」）</span></div>
+                  <div class="set-label"><b>工坊名称</b><span>会出现在左上角、窗口标题和导出落款里，默认叫「物语工坊」</span></div>
                   <div class="set-ctrl">
                     <input id="setWorkshopName" class="sd-text" maxlength="12" placeholder="物语工坊" spellcheck="false">
                     <button class="set-reset" data-reset-btn="workshopName" title="恢复默认">默认</button>
                   </div>
                 </div>
                 <div class="set-row" data-reset="penName" data-keywords="笔名 作者 导出 署名 pen">
-                  <div class="set-label"><b>笔名</b><span>导出 EPUB / 长图时的默认作者名（可选）</span></div>
+                  <div class="set-label"><b>笔名</b><span>导出 EPUB 或长图时自动填上的作者名，不填也可以</span></div>
                   <div class="set-ctrl">
                     <input id="setPenName" class="sd-text" maxlength="16" placeholder="导出署名（可选）" spellcheck="false">
                     <button class="set-reset" data-reset-btn="penName" title="恢复默认">默认</button>
@@ -744,37 +777,90 @@
               </div>
               <div class="set-about">
                 <b class="js-workshop-name">物语工坊</b><span> / Monogatari Studio · v1.0 · 本地优先</span>
-                <p>稿子只存在你自己的磁盘上，不联网。默认停手 1.5 秒自动保存（可在设置里调），每次保存前自动留一份快照。设置改动即时生效并自动保存。</p>
+                <p>你的稿子安安静静存在自己电脑里，不联网。默认停笔 1.5 秒自动保存，可在设置里调；保存前还会顺手留一份历史版本。设置改完马上生效并自动保存</p>
               </div>
+              <div class="about-contact" id="aboutContact">
+                <h4 class="set-sec-title">反馈与联系</h4>
+                <p class="about-contact-note">用着不顺手、遇到 bug，或者有想加的功能，都可以发邮件给我。</p>
+                <div class="contact-mail">
+                  <code id="aboutMail">2031530984@qq.com</code>
+                  <button class="btn ghost" id="btnCopyMail" type="button" title="复制邮箱地址">复制邮箱</button>
+                </div>
+              </div>
+              <!-- donate:start -->
+              <div class="about-donate" id="aboutDonate">
+                <h4 class="set-sec-title">支持开发</h4>
+                <p class="about-donate-note">这个工坊是一个人做的，完全免费、不联网。如果你觉得它顺手，可以请我喝杯茶——纯属自愿，不会解锁任何功能，也不会影响后续更新。</p>
+                <div class="donate-grid">
+                  <button class="donate-card" type="button" data-donate="wechat" title="点一下看清赞赏码">
+                    <img src="donate-wechat.jpg" alt="微信赞赏码">
+                    <span class="donate-name">微信赞赏码</span>
+                    <span class="donate-hint">点一下看清</span>
+                  </button>
+                  <button class="donate-card" type="button" data-donate="alipay" title="点一下看清赞赏码">
+                    <img src="donate-alipay.jpg" alt="支付宝赞赏码">
+                    <span class="donate-name">支付宝赞赏码</span>
+                    <span class="donate-hint">点一下看清</span>
+                  </button>
+                </div>
+              </div>
+              <!-- donate:end -->
             </section>
           </div>
         </div>
       </section>
 
+      <!-- ---------- 回收站页（连载章节回收；入口在侧栏「设置」下面） ---------- -->
+      <section class="view settings-page trashpage" id="view-trash">
+        <header class="set-top">
+          <div class="set-heading"><span class="set-kicker">回收站</span><b class="set-title">删掉的连载章节</b></div>
+          <span class="set-saved" id="trashPageInfo"></span>
+          <button class="btn ghost" id="trashReload" title="重新读取回收站">刷新</button>
+          <button class="set-close" id="trashPageClose" title="返回（Esc）" aria-label="关闭回收站">✕</button>
+        </header>
+        <div class="set-body">
+          <div class="set-content trash-content" id="trashPageBody"></div>
+        </div>
+      </section>
+
     </div>
+
+    <!-- 资料速查抽屉（写作页右侧，可拖宽；搜设定里的角色 / 词条 / 大纲，点击插入到光标） -->
+    <aside class="quickref" id="quickRefDrawer" aria-hidden="true" aria-label="资料速查">
+      <div class="qr-grip" id="qrGrip" title="拖一下就能调宽度，双击还原默认"></div>
+      <div class="qr-head">
+        <b>资料速查</b>
+        <button type="button" class="qr-close" id="qrClose" title="关闭">×</button>
+      </div>
+      <input class="libsearch qr-search" id="qrSearch" placeholder="搜索角色 / 词条 / 大纲…" aria-label="搜索设定" spellcheck="false">
+      <div class="qr-list" id="qrList"><div class="qr-empty">输个关键词就能开始找啦</div></div>
+    </aside>
 
     <!-- 底部工具条（照番茄作家助手的下方布局：撤销 / 重做 / 字号 / 保存 / 文件） -->
     <div class="bottomtools">
       <!-- 查找 / 历史 / 专注：日常工具栏左侧（复用 .bt-btn，配色与撤销/保存一致） -->
-      <button class="bt-btn" id="btnFind" title="查找 (Ctrl+F)" aria-label="查找">
+      <button class="bt-btn" id="btnFind" title="查找（Ctrl+F）" aria-label="查找">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
       </button>
       <button class="bt-btn" id="btnHistory" title="历史版本" aria-label="历史">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg>
       </button>
-      <button class="bt-btn" id="btnFocus" title="专注模式 (F9)" aria-label="专注">
+      <button class="bt-btn" id="btnFocus" title="专注模式（F9）" aria-label="专注">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg>
       </button>
       <span class="bt-sep only-daily"></span>
-      <button class="bt-btn js-undo" title="撤销 (Ctrl+Z)">
+      <button class="bt-btn js-undo" title="撤销（Ctrl+Z）">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
       </button>
-      <button class="bt-btn js-redo" title="重做 (Ctrl+Y)">
+      <button class="bt-btn js-redo" title="重做（Ctrl+Y）">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
       </button>
       <span class="bt-sep"></span>
       <button class="bt-btn" id="btnInsertQuote" title="插入「」（Ctrl+Shift+[）">「」</button>
       <button class="bt-btn" id="btnTypoCheck" title="错别字与标点检查">校对</button>
+      <button class="bt-btn" id="btnFormatDoc" title="一键理顺格式：去行尾空白、压空行、统一中文标点（Ctrl+Shift+L）">排版</button>
+      <button class="bt-btn" id="btnQuickRef" title="资料速查：边写边搜角色、词条和大纲，点一下插到光标处">速查</button>
+      <button class="bt-btn" id="btnIdeas" title="灵感卡片：抓到的好句子和画面先记这儿，能置顶也能插进正文">灵感</button>
       <span class="bt-sep"></span>
       <button class="bt-btn bt-a" id="btnFontCycle" title="正文字号">A</button>
       <span class="bt-sep"></span>
@@ -807,10 +893,10 @@
 <div class="modal" id="importModal" hidden>
   <div class="modalbox">
     <h3>导入书籍</h3>
-    <p class="modalnote">支持 .txt / .md / .epub：文本按「第 X 章 / 序章 / 卷」自动分章，EPUB 读取内置目录与插图；原文件不改动、不搬走。</p>
+    <p class="modalnote">支持 .txt / .md / .epub：文本会按「第 X 章 / 序章 / 卷」自动切好，EPUB 会带入目录和插图，原文件不会动也不会搬走</p>
     <div class="fd-path" style="margin-bottom: 12px">
       <span class="fd-dir">路径</span>
-      <input id="importPath" placeholder="输入 txt / md / epub 文件的完整路径" spellcheck="false">
+      <input id="importPath" placeholder="粘贴 TXT / MD / EPUB 文件的完整路径" spellcheck="false">
     </div>
     <div class="picklist" id="pickList">
       <button class="pick" data-title="示例稿件 A" data-ch="18" data-words="4.2 万" data-c1="#2b3a67" data-c2="#1b2233">
@@ -833,7 +919,7 @@
 <!-- 音乐面板（侧栏音乐块展开；阅读模式的悬浮球共用同一份播放状态） -->
 <!-- 悬浮音乐球：侧栏音乐块「球化」后的形态（对齐 Qt 版 BallPlayer） -->
 <button class="musicball" id="musicBall" hidden
-        title="单击播放/暂停 · 拖动移动 · 双击放回侧栏">
+        title="点一下播放或暂停 · 拖动换位置 · 双击回侧栏">
   <svg class="mb-ring" viewBox="0 0 64 64" aria-hidden="true">
     <circle class="mb-track" cx="32" cy="32" r="29"></circle>
     <circle class="mb-prog" id="mbProg" cx="32" cy="32" r="29"></circle>
@@ -891,7 +977,7 @@
 </div>
 
 <!-- 专注模式：右上角退出 -->
-<button class="focus-exit" id="focusExit">✕ 退出专注 (F9)</button>
+<button class="focus-exit" id="focusExit">✕ 退出专注（F9）</button>
 
 <!-- ============ 全局遮罩（设置 / 历史抽屉共用） ============ -->
 <div class="panel-mask" id="panelMask" hidden></div>
@@ -903,7 +989,7 @@
     <button class="fb-tab" id="fbScopeLibrary" data-scope="library">全库</button>
   </div>
   <div class="fb-row">
-    <input id="fbFind" placeholder="查找…（Enter 下一个，Shift+Enter 上一个）">
+    <input id="fbFind" placeholder="找点什么…（Enter 下一处，Shift+Enter 上一处）">
     <span class="fb-count" id="fbCount">0 处</span>
     <button class="fb-btn" id="fbPrev" title="上一个">↑</button>
     <button class="fb-btn" id="fbNext" title="下一个">↓</button>
@@ -924,7 +1010,7 @@
     <button class="sd-close" data-close="historyDrawer" aria-label="关闭">✕</button>
   </div>
   <div class="sd-body">
-    <div class="hist-hint">每 30 秒自动存一份，内容相同则跳过；每个文件保留最近 20 份。</div>
+    <div class="hist-hint">每 30 秒帮你留一份历史版本，内容没改动就不重复存，每文件最多留 20 份</div>
     <div class="hist-list" id="histList">
       <div class="hist-empty">正在读取…</div>
     </div>
@@ -954,7 +1040,7 @@
     </div>
     <div class="modalfoot">
       <button class="btn ghost" id="pdCancel">取消</button>
-      <button class="btn accent" id="pdOk">创建并开始写</button>
+      <button class="btn accent" id="pdOk">建好就开写</button>
     </div>
   </div>
 </div>
@@ -979,13 +1065,13 @@
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
       <h3 id="diffTitle" style="margin:0">版本对比</h3>
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);cursor:pointer">
-        <input type="checkbox" id="diffOnlyChanges" checked> 只看差异
+        <input type="checkbox" id="diffOnlyChanges" checked> 只看改动
       </label>
     </div>
     <p class="modalnote" id="diffStats" style="margin-bottom:10px">—</p>
     <div class="diff-body" id="diffBody"></div>
     <div class="modalfoot">
-      <button class="btn accent" id="diffApply">恢复此版本</button>
+      <button class="btn accent" id="diffApply">回到这版</button>
       <button class="btn ghost" id="diffClose">关闭</button>
     </div>
   </div>
@@ -1004,7 +1090,7 @@
         <button class="btn accent" id="loreFocusDone">完成</button>
       </div>
     </div>
-    <textarea class="lf-focus-ta" id="loreFocusInput" placeholder="在这里专注撰写详细设定、背景故事或剧情大纲…"></textarea>
+    <textarea class="lf-focus-ta" id="loreFocusInput" placeholder="在这里慢慢铺开设定、背景故事或剧情大纲…"></textarea>
   </div>
 </div>
 
@@ -1012,11 +1098,44 @@
 <div class="modal" id="typoModal" hidden>
   <div class="modalbox" style="width:min(560px,92vw)">
     <h3>错别字与标点检查</h3>
-    <p class="modalnote" id="typoSummary">扫描当前文档中的常见错别字、误叠词、引号未闭合与中英文标点混用。</p>
+    <p class="modalnote" id="typoSummary">帮这一篇扫一遍常见错别字、误叠词、没关好的引号和混用的中英文标点</p>
     <div class="trash-list" id="typoList"></div>
     <div class="modalfoot">
+      <button class="btn ghost" id="typoClearIgnore" hidden>恢复已忽略</button>
       <button class="btn ghost" id="typoRescan">重新扫描</button>
       <button class="btn ghost" id="typoClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 选择字体（系统字体 + 收藏） ============ -->
+<div class="modal" id="fontPickerModal" hidden>
+  <div class="modalbox" style="width:min(560px,92vw)">
+    <h3 id="fontPickerTitle">选择字体</h3>
+    <p class="modalnote">从电脑里挑个顺眼的字体，点 ☆ 收藏后它会排在最前面</p>
+    <input class="libsearch" id="fontPickerSearch" placeholder="搜索字体名称…" aria-label="搜索字体" style="width:100%;margin-bottom:8px">
+    <div class="trash-list" id="fontPickerList" style="max-height:46vh"></div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="fontPickerScan">重新扫描</button>
+      <button class="btn ghost" id="fontPickerDefault">恢复默认字体</button>
+      <button class="btn ghost" id="fontPickerClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 灵感卡片 ============ -->
+<div class="modal" id="ideasModal" hidden>
+  <div class="modalbox" style="width:min(560px,92vw)">
+    <h3>灵感卡片 <span class="idea-work" id="ideaWorkName"></span></h3>
+    <p class="modalnote">灵光一现的句子、画面或桥段先存这儿，置顶的排前面，点「插入」就能放进正文光标处</p>
+    <div class="idea-addrow">
+      <input class="libsearch" id="ideaInput" placeholder="写一条灵感…" aria-label="新灵感" spellcheck="false">
+      <button class="btn accent" id="ideaAdd">添加</button>
+    </div>
+    <input class="libsearch" id="ideaSearch" placeholder="搜索灵感…" aria-label="搜索灵感" spellcheck="false" style="width:100%;margin-bottom:8px">
+    <div class="trash-list" id="ideaList" style="max-height:42vh"></div>
+    <div class="modalfoot">
+      <button class="btn ghost" id="ideasClose">关闭</button>
     </div>
   </div>
 </div>
@@ -1025,7 +1144,7 @@
 <div class="modal" id="trashModal" hidden>
   <div class="modalbox" style="width:min(520px,92vw)">
     <h3>回收站</h3>
-    <p class="modalnote">已删除的章节保留在项目「回收」目录中，可还原到目录末尾或彻底删除。</p>
+    <p class="modalnote">删掉的章节会先待在项目「回收」目录里，随时能还原到末尾，也可以彻底删掉</p>
     <div class="trash-list" id="trashList">
       <div class="trash-empty">正在读取…</div>
     </div>
@@ -1052,7 +1171,7 @@
 <div class="modal" id="tagDialog" hidden>
   <div class="modalbox wide">
     <h3 id="tagTitle">标签</h3>
-    <p class="modalnote">点选常用标签，也可以自己输入；每本书最多 8 个。</p>
+    <p class="modalnote">点选现成标签，也能自己写，每本书最多贴 8 个</p>
     <div class="tag-grid" id="tagGrid"></div>
     <div class="fd-path" style="margin: 12px 0 14px">
       <input id="tagInput" placeholder="自定义标签，回车添加" spellcheck="false">
@@ -1068,7 +1187,7 @@
 <div class="modal" id="noteDialog" hidden>
   <div class="modalbox">
     <h3 id="noteTitle">批注</h3>
-    <textarea id="noteText" rows="5" placeholder="写点关于这本书的备注…" spellcheck="false"></textarea>
+    <textarea id="noteText" rows="5" placeholder="记点读这本书时的想法…" spellcheck="false"></textarea>
     <div class="modalfoot">
       <button class="btn ghost" id="noteCancel">取消</button>
       <button class="btn accent" id="noteOk">保存</button>
@@ -1079,13 +1198,13 @@
 <!-- ============ 设置默认保存文件夹 ============ -->
 <div class="modal" id="defaultDirModal" hidden>
   <div class="modalbox defaultdir-box">
-    <h3>设置为默认保存文件夹？</h3>
-    <p class="modalnote">刚才保存到了这个文件夹。以后新建的稿子会直接保存到这里，也可以随时在「设置 → 数据与备份」里修改。</p>
+    <h3>要把这个设成默认保存文件夹吗？</h3>
+    <p class="modalnote">以后新写的稿子可以直接往这里存，想换地方随时去「设置 → 数据与备份」改</p>
     <div class="dd-path" id="ddPath">—</div>
-    <label class="dd-check"><input type="checkbox" id="ddNever"> 我知道了，不再展示</label>
+    <label class="dd-check"><input type="checkbox" id="ddNever"> 知道了，不用再问</label>
     <div class="modalfoot">
-      <button class="btn ghost" id="ddLater">暂不设置</button>
-      <button class="btn accent" id="ddOk">设为默认</button>
+      <button class="btn ghost" id="ddLater">先不用</button>
+      <button class="btn accent" id="ddOk">设成默认</button>
     </div>
   </div>
 </div>
@@ -1094,7 +1213,7 @@
 <div class="modal" id="pubLinkModal" hidden>
   <div class="modalbox pub-link-box">
     <h3>发布页快捷跳转</h3>
-    <p class="modalnote">左键单击连载页右下角的圆球，打开当前站点；右键打开这里管理多个网站。</p>
+    <p class="modalnote">左键点连载页右下角的圆球就能直达当前站点，右键这里可以管理多个网站</p>
     <div class="pub-field">
       <label for="pubSiteSelect">选择站点</label>
       <select id="pubSiteSelect" class="pub-select"></select>
@@ -1107,7 +1226,7 @@
       <label for="pubSiteUrl">网页链接</label>
       <input id="pubSiteUrl" class="pub-input" placeholder="https://..." spellcheck="false" autocomplete="off">
     </div>
-    <div class="pub-link-tip" id="pubSiteHint">链接需以 http:// 或 https:// 开头；下拉框可切换当前站点。</div>
+    <div class="pub-link-tip" id="pubSiteHint">记得带上 http:// 或 https:// 开头，用下拉框就能切换当前站点</div>
     <div class="modalfoot pub-modal-foot">
       <button type="button" class="btn ghost danger" id="pubSiteDelete">删除站点</button>
       <button type="button" class="btn ghost" id="pubSiteAdd">＋ 新建站点</button>
@@ -1117,12 +1236,12 @@
   </div>
 </div>
 
-<!-- ============ 首次启动：为你的工坊命名 ============ -->
+<!-- ============ 首次启动：给你的工坊起个名字 ============ -->
 <div class="modal onboard" id="onboardModal" hidden>
   <div class="modalbox onboard-box">
-    <div class="onboard-kicker">欢迎使用物语工坊 / Monogatari Studio</div>
-    <h3>为你的工坊命名</h3>
-    <p class="modalnote">这个名字会显示在左上角、窗口标题和导出落款里。可以留空，默认叫「物语工坊」；以后也能在设置里改。</p>
+    <div class="onboard-kicker">欢迎来到物语工坊 / Monogatari Studio</div>
+    <h3>给你的工坊起个名字</h3>
+    <p class="modalnote">它会出现在左上角、窗口标题和导出落款里。现在不想改就留空，默认叫「物语工坊」，以后随时能在设置里换</p>
     <div class="onboard-field">
       <label for="obWorkshop">工坊名称</label>
       <input id="obWorkshop" maxlength="12" placeholder="物语工坊" spellcheck="false" autocomplete="off">
@@ -1132,7 +1251,7 @@
       <input id="obPen" maxlength="16" placeholder="导出时使用的作者名" spellcheck="false" autocomplete="off">
     </div>
     <div class="modalfoot">
-      <button class="btn ghost" id="obSkip">用默认名开始</button>
+      <button class="btn ghost" id="obSkip">先用默认名</button>
       <button class="btn accent" id="obOk">开始使用</button>
     </div>
   </div>
@@ -1160,7 +1279,7 @@
 <div class="modal" id="loreTrashModal" hidden>
   <div class="modalbox" style="width:min(600px,94vw)">
     <h3>设定回收站</h3>
-    <p class="modalnote">删除的角色、词条、大纲与关系连线会先放进这里，可以恢复或彻底删除。</p>
+    <p class="modalnote">删掉的角色、词条、大纲和连线都会先来这儿歇着，想找回或彻底删掉都行</p>
     <div class="lore-bin-list" id="loreTrashList"></div>
     <div class="modalfoot">
       <button class="btn ghost danger" id="loreTrashClear">清空回收站</button>
@@ -1171,7 +1290,7 @@
 <div class="modal" id="loreSnapModal" hidden>
   <div class="modalbox" style="width:min(600px,94vw)">
     <h3>里程碑快照</h3>
-    <p class="modalnote">为当前作品保存一份命名快照，随时可以回滚到那个时间点。</p>
+    <p class="modalnote">给眼下的设定留一份命名快照，以后想退回这个阶段随时都可以</p>
     <div class="lore-snap-new">
       <input id="loreSnapName" class="sd-text" maxlength="40" placeholder="例如：第一卷定稿" spellcheck="false">
       <button class="btn accent" id="loreSnapSave">保存当前快照</button>
@@ -1202,7 +1321,7 @@
       <div><kbd>Esc</kbd><span>关闭弹层</span></div>
     </div>
     <p class="modalnote">
-      本地优先：稿子保存在你自己的磁盘上，不联网。书库、设置与备份在程序目录的 <code>data\</code>；
+      本地优先：你的稿子只存在自己电脑里，不联网。书库、设置和备份都在程序目录的 <code>data\</code>；
       主稿与项目默认在 <code>data\workspace\</code>（可用环境变量 WS_WORKSPACE 调整）。
     </p>
     <div class="modalfoot">
@@ -1257,7 +1376,7 @@
     </div>
     <div class="lg-rel-row">
       <span class="lg-rel-lab">关系词</span>
-      <input id="lgRelLabel" class="lg-rel-input" maxlength="20" placeholder="如：单向暗恋、宿敌、义兄妹（可选）" spellcheck="false">
+      <input id="lgRelLabel" class="lg-rel-input" maxlength="20" placeholder="比如：单向暗恋、宿敌、义兄妹（可不填）" spellcheck="false">
     </div>
     <div class="modalfoot lg-rel-foot">
       <button type="button" class="btn ghost danger" id="lgRelDel" hidden>删除连线</button>
@@ -1275,16 +1394,16 @@
       <input id="gsInput" class="gs-input" placeholder="搜索日常、连载、书库、设定…" spellcheck="false">
       <button class="btn ghost" id="gsClose">关闭</button>
     </div>
-    <div class="gs-results" id="gsResults"><div class="gs-empty">输入关键词开始搜索（Ctrl+Shift+F 随时打开）</div></div>
+    <div class="gs-results" id="gsResults"><div class="gs-empty">输个关键词就能搜遍整个工坊（Ctrl+Shift+F 随时打开）</div></div>
   </div>
 </div>
 <div class="lore-hover-card" id="loreHoverCard" hidden></div>
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="图片全屏预览">
-  <button class="img-lb-close" id="imgLbClose" title="关闭 (Esc)" aria-label="关闭">✕</button>
+  <button class="img-lb-close" id="imgLbClose" title="关闭（Esc）" aria-label="关闭">✕</button>
   <img class="img-lb-img" id="imgLbImg" alt="">
-  <div class="img-lb-hint">点击空白处或按 Esc 关闭</div>
+  <div class="img-lb-hint">点一下空白处，或按 Esc 关掉</div>
 </div>
-<div id="dropHint">松手导入文稿</div>
+<div id="dropHint">松手就能导进来</div>
 <div id="osd" class="osd" aria-live="polite"></div>
 
 <script src="vendor/cm6.js"></script>

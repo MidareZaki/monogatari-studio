@@ -27,7 +27,7 @@
   };
   var OUTLINE_STATUS = { idea: "构思中", writing: "写作中", done: "已完成" };
 
-  var data = { id: "w_default", name: "我的第一部作品", updated: "", characters: [], entries: [], outlines: [], relations: [], trash: [], snapshots: [] };
+  var data = { id: "w_default", name: "我的第一部作品", updated: "", characters: [], entries: [], outlines: [], relations: [], trash: [], snapshots: [], ideas: [] };
   var works = [data];
   var activeWorkId = "w_default";
   var activeTab = "characters";   /* characters | entries | outlines */
@@ -74,6 +74,7 @@
     if (!Array.isArray(obj.relations)) obj.relations = [];
     if (!Array.isArray(obj.trash)) obj.trash = [];
     if (!Array.isArray(obj.snapshots)) obj.snapshots = [];
+    if (!Array.isArray(obj.ideas)) obj.ideas = [];
     return obj;
   }
 
@@ -371,10 +372,10 @@
       var emptyMsg = searchQuery
         ? "没有找到匹配「" + esc(searchQuery) + "」的条目"
         : (activeTab === "characters"
-          ? "还没有角色卡。点右上角「＋ 新建」创建第一个角色。"
+          ? "还没有角色卡呢，点右上角「＋ 新建」让第一个角色登场吧"
           : (activeTab === "entries"
-            ? "还没有世界观词条。点右上角「＋ 新建」记录体系、地理或势力。"
-            : "还没有大纲与伏笔节点。点右上角「＋ 新建」规划卷章与伏笔。"));
+            ? "世界观还是空的，点右上角「＋ 新建」记下体系、地理或势力吧"
+            : "还没搭大纲呢，点右上角「＋ 新建」安排卷章和伏笔吧"));
       box.innerHTML = '<div class="lore-empty-list">' + emptyMsg + "</div>";
       return;
     }

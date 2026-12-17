@@ -1,5 +1,5 @@
 /* ============================================================================
-   onboarding.mjs —— 首次启动「为你的工坊命名」交互测试（Playwright + Edge）
+   onboarding.mjs —— 首次启动「给你的工坊起个名字」交互测试（Playwright + Edge）
 
    流程：
    1. 把 app.py / store.py / exporter.py / web 复制到临时目录（不预置 settings.json，
@@ -8,7 +8,7 @@
    3. 填写工坊名 + 笔名 → 确定 → 左上角品牌、页面标题、settings.json 落盘
    4. 刷新 → 不再弹窗、工坊名保留
    5. 设置抽屉里改工坊名 → 左上角即时联动、防抖落盘
-   6. 清空后端设置 + 全新上下文 → 再弹一次 → 点「用默认名开始」→ 默认名「物语工坊」
+   6. 清空后端设置 + 全新上下文 → 再弹一次 → 点「先用默认名」→ 默认名「物语工坊」
 
    用法：node tests/onboarding.mjs（HEADED=1 有头）
    ============================================================================ */
@@ -164,7 +164,7 @@ async function main() {
     await page2.waitForTimeout(500);
     ok("跳过命名后弹窗关闭", await page2.locator("#onboardModal").isHidden());
     await page2.waitForSelector("#guideModal", { state: "visible", timeout: 3000 });
-    ok("用默认名开始后也出现新手指引", await page2.locator("#guideModal").isVisible());
+    ok("先用默认名后也出现新手指引", await page2.locator("#guideModal").isVisible());
     ok("跳过命名默认叫物语工坊",
       (await page2.locator(".brand").first().textContent()).trim() === "物语工坊",
       await page2.locator(".brand").first().textContent());

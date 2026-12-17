@@ -81,15 +81,15 @@
   var DAILY_TEXT = [
     "物语工坊",
     "",
-    "在这里写下今天的第一段文字。",
+    "今天想写点什么？从这里开始吧",
     "",
-    "……（CodeMirror 6 已接管编辑：支持输入、撤销/重做、查找替换与自动保存）"
+    "……（支持输入、撤销 / 重做、查找替换和自动保存）"
   ].join("\n");
 
   var SERIAL_TEXT = [
     "第一章 启程",
     "",
-    "在这里写下这一章的正文。",
+    "这一章的故事，从这里开始",
     "",
     "……（写作区 · 自动保存 · 每行字数可调）"
   ].join("\n");
@@ -168,7 +168,7 @@
         clearAutosave();
         setSaveState("日常区已清空");
         var restoredBlank = restoreDailyDrafts(false);
-        flashStatus(restoredBlank ? ("已恢复 " + restoredBlank + " 份未保存草稿") : "日常区已清空，稿子在连载项目里", "ok");
+        flashStatus(restoredBlank ? ("已恢复 " + restoredBlank + " 份未保存草稿") : "日常区已经清空，长篇稿子都在连载项目里", "ok");
         return null;
       }
       return window.WSAPI.doc();
@@ -201,15 +201,15 @@
         paintWordCount();
         dirty = false;
         clearAutosave();
-        setSaveState("空白草稿 · 还没有主稿");
+        setSaveState("空白草稿，还没有主稿");
         if ($("#wintitle")) $("#wintitle").textContent = titles.daily;
         if (typeof updateDailyEmpty === "function") updateDailyEmpty();
-        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件开始写作", "ok");
+        flashStatus("欢迎使用" + workshopName + "：新建标签或打开文件就能开写", "ok");
         return;
       }
       var hint = (window.WSAPI && window.WSAPI.available)
         ? "主稿读取失败：" + msg
-        : "浏览器模式：未连接本地服务（保存只写浏览器）";
+        : "浏览器模式：还没连上本地服务，先帮你暂存在浏览器里";
       flashStatus(hint, "warn");
     });
   }
@@ -218,6 +218,39 @@
 
   /* 调试钩子：压测脚本用它直接操作编辑器（不影响正常使用） */
   window.__WS_DEBUG__ = { daily: cmDaily, serial: cmSerial, CM6: window.CM6 };
+
+  /* ================================================================
+     关窗前的落盘握手
+     窗口关闭事件（或自绘 ✕）先调 window.__wsFlushAll()：把未保存的正文、
+     设置与草稿立刻落盘；后端最多等 3 秒（见 app.py 的 closing 处理）再关窗。
+     ================================================================ */
+  function wsFlushAll() {
+    var jobs = [];
+    try {
+      if (dirty && window.WSAPI && window.WSAPI.available) {
+        clearAutosave();
+        jobs.push(saveNow(true));
+      }
+    } catch (e) { wsLog("app", e); }
+    try { if (typeof saveSettingsNow === "function") saveSettingsNow(); } catch (e) { wsLog("app", e); }
+    try { if (typeof saveDailyDrafts === "function") saveDailyDrafts(); } catch (e) { wsLog("app", e); }
+    return Promise.all(jobs.map(function (p) {
+      return Promise.resolve(p).catch(function () { return null; });
+    }));
+  }
+  window.__wsFlushAll = wsFlushAll;
+
+  /* pywebview 的关闭事件会调这个：落盘完成后回 flush_done，让后端真正关窗 */
+  window.__wsBeforeClose = function () {
+    wsFlushAll().then(function () {
+      try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.flush_done) {
+          window.pywebview.api.flush_done();
+        }
+      } catch (e) { /* 忽略 */ }
+    });
+    return true;
+  };
 
   /* ================================================================
      桌面壳（pywebview）：自绘标题栏 → 最小化 / 最大化 / 关闭 / 拖动
@@ -241,7 +274,20 @@
           document.body.classList.toggle("winmax", !!maxed);
         });
       } else if (act === "close") {
-        api().close();
+        /* 先落盘再关：最多等 2 秒；后端 closing 事件还有 3 秒兜底 */
+        var doClose = function () { try { api().close(); } catch (err) { /* 忽略 */ } };
+        if (typeof window.__wsFlushAll === "function") {
+          var guard = setTimeout(doClose, 2000);
+          Promise.resolve(window.__wsFlushAll()).then(function () {
+            clearTimeout(guard);
+            doClose();
+          }, function () {
+            clearTimeout(guard);
+            doClose();
+          });
+        } else {
+          doClose();
+        }
       }
     });
 
@@ -372,13 +418,13 @@
       }
       if (act === "paste") {
         readClipboard().then(function (text) {
-          if (!text) { flashStatus("剪贴板是空的", "warn"); return; }
+          if (!text) { flashStatus("剪贴板里空空的", "warn"); return; }
           v.focus();
           v.dispatch(v.state.replaceSelection(text));
           markDirty();
           flashStatus("已粘贴 " + text.length + " 字", "ok");
         }).catch(function () {
-          flashStatus("读不到剪贴板", "err");
+          flashStatus("没能读到剪贴板里的内容", "err");
         });
       }
   }
@@ -412,7 +458,7 @@
       { label: "复制选中", act: function () {
           var sel = window.getSelection();
           var txt = sel ? sel.toString() : "";
-          if (!txt) { flashStatus("先选中要复制的文字", "warn"); return; }
+          if (!txt) { flashStatus("先选一下要复制的内容", "warn"); return; }
           try {
             document.execCommand("copy");
             flashStatus("已复制 " + txt.length + " 字", "ok");

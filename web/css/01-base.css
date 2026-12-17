@@ -7,6 +7,11 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
+  /* 字体：界面 / 展示（宋体）/ 等宽 —— 按层次分配，别再全都一个字体 */
+  --font-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-mono: "Cascadia Code", Consolas, "Courier New", ui-monospace, monospace;
+
   /* 基调 */
   --bg: #eef1f6;
   --text: #12161c;
@@ -316,7 +321,7 @@ body[data-theme="parchment"] {
 html, body { height: 100%; }
 
 body {
-  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.6;
   color: var(--text);
@@ -448,4 +453,127 @@ body.dark[data-theme="dusk"] {
   --pub-ball-bg: #ff7ed1;   /* 暮紫：亮玫瑰 */
   --pub-ball-ink: #1e0014;
   --pub-ball-glow: rgba(255, 126, 209, .42);
+}
+
+/* ============================================================================
+   连载写作纸页（.paper-page）：桌面仍用主题底色，中间是一张纸
+   变量按 12 套主题分组：纸面 a/b、角落光晕、纸上的墨色与细线
+   ============================================================================ */
+:root,
+body[data-theme="light"] {
+  --paper-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  --paper-a: #fdfcf9;
+  --paper-b: #f5f2ea;
+  --paper-glow: rgba(47, 111, 237, .05);
+  --paper-ink: #12161c;
+  --paper-ink-sub: #6c7686;
+  --paper-line: rgba(15, 23, 42, .11);
+  --paper-border: rgba(15, 23, 42, .10);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .85), 0 14px 38px rgba(23, 33, 48, .13), 0 2px 5px rgba(23, 33, 48, .05);
+}
+body[data-theme="paper"] {
+  --paper-a: #fdf9ef;
+  --paper-b: #f6efdf;
+  --paper-glow: rgba(200, 170, 120, .16);
+  --paper-ink: #2b241b;
+  --paper-ink-sub: #7c6b56;
+  --paper-line: rgba(70, 55, 40, .15);
+  --paper-border: rgba(70, 55, 40, .14);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .80), 0 16px 40px rgba(90, 70, 45, .16), 0 2px 5px rgba(90, 70, 45, .07);
+}
+body[data-theme="parchment"] {
+  --paper-a: #f7f2e8;
+  --paper-b: #efe8da;
+  --paper-glow: rgba(218, 195, 160, .20);
+  --paper-ink: #3a342a;
+  --paper-ink-sub: #7b7060;
+  --paper-line: rgba(58, 52, 42, .15);
+  --paper-border: rgba(58, 52, 42, .14);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .70), 0 16px 40px rgba(70, 58, 45, .18), 0 2px 5px rgba(70, 58, 45, .08);
+}
+body.dark,
+body.dark[data-theme="night"] {
+  --paper-a: #1e222c;
+  --paper-b: #181c24;
+  --paper-glow: rgba(122, 162, 247, .08);
+  --paper-ink: #e8ecf3;
+  --paper-ink-sub: #98a2b1;
+  --paper-line: rgba(230, 236, 245, .11);
+  --paper-border: rgba(230, 236, 245, .10);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .05), 0 20px 48px rgba(0, 0, 0, .44), 0 2px 8px rgba(0, 0, 0, .30);
+}
+body.dark[data-theme="ink"] {
+  --paper-a: #15211c;
+  --paper-b: #101a16;
+  --paper-glow: rgba(79, 209, 165, .08);
+  --paper-ink: #e0ece5;
+  --paper-ink-sub: #8ea99b;
+  --paper-line: rgba(228, 239, 233, .11);
+  --paper-border: rgba(228, 239, 233, .11);
+}
+body.dark[data-theme="ember"] {
+  --paper-a: #241e18;
+  --paper-b: #1e1914;
+  --paper-glow: rgba(217, 155, 82, .10);
+  --paper-ink: #efe4d4;
+  --paper-ink-sub: #a9967f;
+  --paper-line: rgba(239, 230, 218, .12);
+  --paper-border: rgba(239, 230, 218, .12);
+}
+body.dark[data-theme="violet"] {
+  --paper-a: #201b30;
+  --paper-b: #191625;
+  --paper-glow: rgba(180, 142, 247, .10);
+  --paper-ink: #eae4f8;
+  --paper-ink-sub: #a69bc3;
+  --paper-line: rgba(236, 231, 247, .11);
+  --paper-border: rgba(236, 231, 247, .11);
+}
+body.dark[data-theme="teal"] {
+  --paper-a: #14252a;
+  --paper-b: #101f25;
+  --paper-glow: rgba(76, 201, 212, .09);
+  --paper-ink: #dceef0;
+  --paper-ink-sub: #8ea9ac;
+  --paper-line: rgba(226, 241, 242, .11);
+  --paper-border: rgba(226, 241, 242, .11);
+}
+body.dark[data-theme="slate"] {
+  --paper-a: #212630;
+  --paper-b: #1b2028;
+  --paper-glow: rgba(159, 176, 199, .09);
+  --paper-ink: #e6eaf0;
+  --paper-ink-sub: #99a3b1;
+  --paper-line: rgba(230, 234, 240, .11);
+  --paper-border: rgba(230, 234, 240, .11);
+}
+body.dark[data-theme="mist"] {
+  --paper-a: #414852;
+  --paper-b: #3b424b;
+  --paper-glow: rgba(143, 184, 232, .11);
+  --paper-ink: #eef1f5;
+  --paper-ink-sub: #b1bac5;
+  --paper-line: rgba(233, 237, 242, .13);
+  --paper-border: rgba(233, 237, 242, .13);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 18px 44px rgba(0, 0, 0, .30), 0 2px 8px rgba(0, 0, 0, .20);
+}
+body.dark[data-theme="sage"] {
+  --paper-a: #47534f;
+  --paper-b: #414c48;
+  --paper-glow: rgba(127, 201, 168, .11);
+  --paper-ink: #eaf1ed;
+  --paper-ink-sub: #b1c0ba;
+  --paper-line: rgba(230, 239, 234, .13);
+  --paper-border: rgba(230, 239, 234, .13);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 18px 44px rgba(0, 0, 0, .30), 0 2px 8px rgba(0, 0, 0, .20);
+}
+body.dark[data-theme="dusk"] {
+  --paper-a: #494366;
+  --paper-b: #433d5d;
+  --paper-glow: rgba(185, 163, 240, .11);
+  --paper-ink: #eeeaf8;
+  --paper-ink-sub: #b8afd1;
+  --paper-line: rgba(236, 233, 245, .13);
+  --paper-border: rgba(236, 233, 245, .13);
+  --paper-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 18px 44px rgba(0, 0, 0, .32), 0 2px 8px rgba(0, 0, 0, .22);
 }

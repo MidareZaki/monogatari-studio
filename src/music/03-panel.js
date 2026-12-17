@@ -124,7 +124,7 @@
     if (block) block.hidden = false;
     if (toBallBtn) {
       toBallBtn.textContent = "◯";
-      toBallBtn.title = "变成悬浮音乐球";
+      toBallBtn.title = "收成悬浮音乐球";
     }
     playerMode = "inline";
     closePanel();
@@ -160,8 +160,14 @@
       if (e.button !== 0) return;
       cancelHover();
       closePanel();
+      /* getBoundingClientRect / clientX 是界面缩放（body zoom）后的视觉像素，
+         而球的 left/top 是逻辑像素 —— 一律先除以 zoom 再算，拖动才跟手 */
+      var z = zoomFactor();
       var r = ballEl.getBoundingClientRect();
-      ballDown = { x: e.clientX - r.left, y: e.clientY - r.top, ox: r.left, oy: r.top };
+      ballDown = {
+        x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z,
+        ox: r.left / z, oy: r.top / z
+      };
       ballMoved = false;
       ballEl.classList.add("dragging");
       try { ballEl.setPointerCapture(e.pointerId); } catch (err) { wsLog("music", err); }
@@ -170,8 +176,9 @@
 
     ballEl.addEventListener("pointermove", function (e) {
       if (!ballDown) return;
-      var left = e.clientX - ballDown.x;
-      var top = e.clientY - ballDown.y;
+      var z = zoomFactor();
+      var left = e.clientX / z - ballDown.x;
+      var top = e.clientY / z - ballDown.y;
       if (!ballMoved &&
           (Math.abs(left - ballDown.ox) > 3 || Math.abs(top - ballDown.oy) > 3)) {
         ballMoved = true;
@@ -249,7 +256,7 @@
         flashStatus("已放回侧栏", "ok");
       } else {
         toBall();
-        flashStatus("已变成悬浮音乐球 · 双击球可放回侧栏", "ok");
+        flashStatus("变成悬浮音乐球了，双击就能放回侧栏", "ok");
       }
     });
   }

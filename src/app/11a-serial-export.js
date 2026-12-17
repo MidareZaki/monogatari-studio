@@ -99,7 +99,7 @@
       }).join("");
     }
     if ($("#streakText")) {
-      $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没写";
+      $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没动笔呢";
     }
   }
 
@@ -114,6 +114,7 @@
     $("#wbTitle").textContent = p.title;
     $("#wbMeta").textContent =
       "已写 " + p.done + "/" + p.ch + " 章 · " + p.words + " 字";
+    if (typeof paintSerialPaperHead === "function") paintSerialPaperHead();
     paintSerialSide(p);
     paintSerialLore();
     $("#serialLibrary").hidden = true;
@@ -123,9 +124,9 @@
     serialCols.classList.remove("collapsed");
     serialCols.classList.add("gauge-off");
     $("#btnSerialSide").classList.remove("on");
-    $("#btnSerialSide").title = "收起目录 (Ctrl+[)";
+    $("#btnSerialSide").title = "收起目录（Ctrl+[）";
     $("#btnSerialGauge").classList.add("on");
-    $("#btnSerialGauge").title = "展开仪表 (Ctrl+])";
+    $("#btnSerialGauge").title = "展开仪表（Ctrl+]）";
     $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
   }
@@ -135,11 +136,13 @@
     $("#serialLibrary").hidden = false;
     document.body.classList.remove("writing-serial");
     $("#wintitle").textContent = "连载 · 项目库";
+    /* 写作界面里字数/进度会变：回列表时重新拉一次项目，卡片才不会还停在旧数字 */
+    if (typeof loadProjects === "function") loadProjects();
   }
 
   if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
     e.stopPropagation();
-    if (!serialProject || !serialProject.dir) { flashStatus("先进一个项目", "warn"); return; }
+    if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
     if (!window.WSAPI || !window.WSAPI.lore) return;
     window.WSAPI.lore().then(function (r) {
       var ws = (r && r.lore && r.lore.works) || [];
@@ -170,7 +173,7 @@
   /* 导入 TXT 拆章：一个或多个 txt/md → 每个按章拆成连载项目 */
   function importProjectsFromPaths(paths) {
     paths = (paths || []).filter(function (p) { return /\.(txt|md)$/i.test(String(p || "")); });
-    if (!paths.length) { flashStatus("请选择 .txt / .md 文件", "warn"); return; }
+    if (!paths.length) { flashStatus("挑一个 .txt 或 .md 文件", "warn"); return; }
     var i = 0, okCount = 0, failCount = 0, firstErr = "";
     function step() {
       if (i >= paths.length) {
@@ -194,7 +197,7 @@
         window.pywebview.api.pick_files().then(function (list) { if (list && list.length) importProjectsFromPaths(list); });
         return;
       }
-      askText("导入 TXT 拆章（输入 .txt / .md 文件路径）", "", false).then(function (v) {
+      askText("导入 TXT 拆章（粘贴 .txt 或 .md 文件路径）", "", false).then(function (v) {
         if (v == null) return;
         importProjectsFromPaths([String(v).trim()]);
       });
@@ -253,7 +256,7 @@
     var c = coverFor(name + Date.now());
     var p = {
       id: nextProjectId++, title: name, sub: "新项目",
-      ch: 1, done: 0, words: "0", c1: c[0], c2: c[1]
+      ch: 1, done: 0, words: "0", c1: c[0], c2: c[1], c3: c[2], art: c[3]
     };
     projects.unshift(p);
     renderSerialLibrary($("#serialSearch").value);
@@ -303,7 +306,7 @@
   $("#btnNewChapter").addEventListener("click", function (e) {
     e.stopPropagation();
     if (!serialProject || !serialProject.dir) {
-      flashStatus("先进一个项目", "warn");
+      flashStatus("先打开一个连载项目吧", "warn");
       return;
     }
     if (menuIsOpen()) { closeMenu(); return; }

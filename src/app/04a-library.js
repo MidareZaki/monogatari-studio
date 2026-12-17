@@ -7,16 +7,35 @@
   var nextId = 5;
   var grid = $("#thumbgrid");
 
+  /* 没有上传封面时的「程序化封面」：12 套底色（亮 / 深 / 点缀色）+ 6 种纹样，按书名哈希分配 */
   var COVERS = [
-    ["#2b3a67", "#1b2233"], ["#3a2f5e", "#201a33"],
-    ["#274a3d", "#16261f"], ["#4a3a2a", "#241d15"]
+    ["#2f4278", "#141a30", "#8ea6ff"],
+    ["#46356e", "#1c1634", "#c4a6ff"],
+    ["#275046", "#0f251f", "#79e0bc"],
+    ["#5a3f28", "#261a10", "#f0b376"],
+    ["#1f4152", "#0e1f29", "#74c7ef"],
+    ["#5a2f42", "#26131d", "#ff9cc0"],
+    ["#33443f", "#161e1c", "#9fe0c6"],
+    ["#552f2f", "#241212", "#ff9b9b"],
+    ["#24504e", "#0f2322", "#7fe1d8"],
+    ["#413272", "#18122f", "#b9a3ff"],
+    ["#5e4726", "#2a1f10", "#ffcf8a"],
+    ["#2f4550", "#151f24", "#a9d6e5"]
   ];
+  var COVER_ARTS = 6;
 
   function coverFor(key) {
     var h = 0, i;
     key = String(key || "");
     for (i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 997;
-    return COVERS[h % COVERS.length];
+    var pal = COVERS[h % COVERS.length];
+    return [pal[0], pal[1], pal[2], Math.floor(h / COVERS.length) % COVER_ARTS];
+  }
+
+  /* 默认封面的大号水印字：书名第一个字（跳过空白与开头的标点） */
+  function coverMark(title) {
+    var t = String(title || "").replace(/^[\s\-_·。，、：:;；!！?？'"“”‘’《》〈〉()（）\[\]【】]+/, "");
+    return (t.charAt(0) || "书").toUpperCase();
   }
 
   /* 后端书 → 卡片数据结构（保留演示字段，缺省由演示值兜底） */
@@ -33,7 +52,7 @@
       cover = "/api/epub/asset?path=" + encodeURIComponent(b.path) +
         "&href=" + encodeURIComponent(b.epub_cover);
     }
-    var kind = isEpub ? ("EPUB" + (b.author ? " · " + b.author : "")) : "本地 txt";
+    var kind = isEpub ? ("EPUB" + (b.author ? " · " + b.author : "")) : "本地 TXT";
     return {
       id: b.id, path: b.path, title: b.title,
       sub: b.exists ? kind : "文件已丢失",
@@ -45,7 +64,7 @@
       favorite: !!b.favorite,
       tags: Array.isArray(b.tags) ? b.tags.slice() : [],
       note: b.note || "",
-      c1: c[0], c2: c[1], real: true,
+      c1: c[0], c2: c[1], c3: c[2], art: c[3], real: true,
       cover: cover,
       progress: b.progress || { chap: 0 },
       bookmarks: b.bookmarks || []
@@ -59,7 +78,7 @@
       books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
       if (!books.length && grid) {
-        grid.innerHTML = '<div class="libempty">书库是空的，点右上角「＋ 导入书籍」</div>';
+        grid.innerHTML = '<div class="libempty">书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧</div>';
         $("#libCount").textContent = "0 本";
       }
     }).catch(wsCatch("app"));
@@ -289,12 +308,16 @@
       ? '<img class="cover-img" src="' + esc(b.cover) + '" alt="">' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>'
-      : '<span class="cv-title">' + esc(b.title) + '</span>' +
+      : '<i class="cv-art" aria-hidden="true"></i>' +
+        '<span class="cv-wm" aria-hidden="true">' + esc(coverMark(b.title)) + '</span>' +
+        '<span class="cv-title">' + esc(b.title) + '</span>' +
         '<span class="cv-meta">' + b.ch + ' 章 · ' + b.words + ' 字</span>' +
         '<i class="cv-progress" style="width:' + b.pct + '%"></i>' +
         '<span class="cvhover">继续阅读 →</span>';
     return '<button class="bookcard" data-id="' + b.id + '" aria-label="打开 ' + esc(b.title) + '">' +
-      '<span class="cover' + (b.cover ? " has-img" : "") + '" style="--c1:' + b.c1 + ';--c2:' + b.c2 + '">' +
+      '<span class="cover' + (b.cover ? " has-img" : "") + '"' +
+        (b.cover ? "" : ' data-art="' + (b.art || 0) + '"') +
+        ' style="--c1:' + b.c1 + ';--c2:' + b.c2 + ';--c3:' + (b.c3 || "#7f9cf5") + '">' +
         tagHTML +
         inner +
       '</span>' +
@@ -346,13 +369,15 @@
     if (favs.length) html += sec("喜欢的书", favs);
     if (tagged.length) html += sec("已标签", tagged);
     if (rest.length || (!favs.length && !tagged.length)) {
-      html += sec((favs.length || tagged.length) ? "其它书" : "书库", rest);
+      /* 没有喜欢 / 标签分组时不再加小标题——大标题「书库」已经写在上面了 */
+      if (favs.length || tagged.length) html += sec("其他书", rest);
+      else html += rest.map(cardHTML).join("");
     }
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
       html = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没有匹配，正文命中见上方" : "没有匹配的书")
-            : "书库是空的，点右上角「＋ 导入书籍」") + "</div>";
+        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面" : "没找到符合的书，换个词试试")
+            : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
     }
     grid.innerHTML = html;
     $("#libCount").textContent = list.length + " 本";
@@ -415,7 +440,7 @@
         : window.WSAPI.book(b.path, start);
       reqP.then(function (r) {
         if (!r || !r.ok) {
-          flashStatus("打不开：" + ((r && r.error) || "未知错误"), "err");
+          flashStatus("没能打开：" + ((r && r.error) || "未知错误"), "err");
           return;
         }
         currentBook = b;
@@ -427,7 +452,7 @@
         if (b.isEpub) paintEpubChapter(r); else paintText(r.text);
         showReader(b);
       }).catch(function (e) {
-        flashStatus("打不开：" + e.message, "err");
+        flashStatus("没能打开：" + e.message, "err");
       });
       return;
     }

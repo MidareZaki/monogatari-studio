@@ -111,7 +111,7 @@
       var addBtn = e.target.closest("#mpAddPlaylist");
       if (addBtn) {
         if (typeof askText !== "function") return;
-        askText("新建歌单", "请输入歌单名称", "").then(function (name) {
+        askText("新建歌单", "给歌单起个名字", "").then(function (name) {
           if (!name) return;
           name = name.trim();
           if (!name || name === "all" || name === "fav") return;
@@ -141,7 +141,7 @@
           id: "rename-pl",
           label: "重命名歌单",
           act: function () {
-            askText("重命名歌单", "请输入新的歌单名称", pl).then(function (nn) {
+            askText("重命名歌单", "给歌单换个新名字", pl).then(function (nn) {
               if (!nn) return;
               nn = nn.trim();
               if (!nn || nn === pl || nn === "all" || nn === "fav") return;
@@ -199,12 +199,12 @@
   $("#mpFolder").addEventListener("click", function (e) {
     e.stopPropagation();
     if (!window.WSAPI || !window.WSAPI.openFolder) {
-      flashStatus("浏览器模式打不开资源管理器", "warn");
+      flashStatus("浏览器里打不开资源管理器，桌面版才可以", "warn");
       return;
     }
     window.WSAPI.openFolder().then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "打不开文件夹");
-      flashStatus("已打开音乐目录，放好音频后点「刷新」", "ok");
+      flashStatus("音乐目录打开了，放好歌回来点「刷新」就行", "ok");
       /* 从资源管理器回来通常已经放了新文件，稍等一拍自动重扫 */
       setTimeout(function () { loadMusic(true); }, 1500);
     }).catch(function () {

@@ -107,7 +107,7 @@ class _SafeZip:
         for info in infos:
             if info.flag_bits & 0x1:
                 self.close()
-                raise EpubError("暂不支持加密的 EPUB")
+                raise EpubError("暂时还打不开加密的 EPUB")
             name = _norm_zip_name(info.filename)
             if name is None:
                 self.close()
@@ -522,7 +522,7 @@ def _parse(path):
                     spine_ids.append(idref)
 
         if not spine_ids:
-            raise EpubError("EPUB 没有可阅读的章节（spine 为空）")
+            raise EpubError("这本 EPUB 里没找到能读的章节（spine 为空）")
         if not nav_href:
             for it in manifest.values():
                 if "nav" in (it.get("props") or "").split():
@@ -553,7 +553,7 @@ def _parse(path):
             if z.has(p):
                 spine_paths.append(p)
         if not spine_paths:
-            raise EpubError("EPUB 没有可阅读的章节")
+            raise EpubError("这本 EPUB 里没找到能读的章节")
         spine_index = {os.path.normcase(p): i for i, p in enumerate(spine_paths)}
 
         # 目录标题：EPUB3 nav 优先，回退 EPUB2 ncx
@@ -606,7 +606,7 @@ def _parse(path):
             kept_old_to_new[old_i] = len(chapters) - 1
 
         if not chapters:
-            raise EpubError("EPUB 没有可阅读的章节")
+            raise EpubError("这本 EPUB 里没找到能读的章节")
 
         # 真实 EPUB 里常见：多章共用同一个 <title>（例如 Project Gutenberg 中文书）
         # 这种回退出来的同名标题没有辨识度，改成「第 N 章」；目录/首标题给出的名字保持不动。
@@ -714,7 +714,7 @@ def get_asset(path, href):
     z = _SafeZip(path)
     try:
         if not z.has(n):
-            raise EpubError("书内找不到该图片")
+            raise EpubError("这本书里没找到这张图片")
         return z.read(n), IMG_TYPES[ext]
     finally:
         z.close()

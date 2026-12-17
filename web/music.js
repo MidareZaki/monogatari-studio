@@ -229,6 +229,7 @@
   /* 有 /api/music 时接管成真实播放；没有就保持演示 */
   var musicFiles = [];
   var musicDir = "";
+  var musicRel = "";
   var musicReal = false;
   var musicPoll = 0;
 
@@ -239,6 +240,7 @@
     window.WSAPI.music().then(function (r) {
       if (!r || !r.ok) return;
       musicDir = r.dir || "";
+      musicRel = r.rel || "";
       musicFiles = r.items || [];
       musicReal = musicFiles.length > 0;
       if (!musicReal) {
@@ -248,7 +250,7 @@
         prog = 0;
         playing = false;
         renderMusic();
-        if (showMsg) flashStatus("音乐目录里还没有音频：" + musicDir, "warn");
+        if (showMsg) flashStatus("音乐目录里还没有音频：" + (musicRel || musicDir), "warn");
         return;
       }
       var oldPath = (tracks[trackIdx] || {}).path || lastPath;
@@ -267,7 +269,7 @@
       trackIdx = keep >= 0 ? keep : Math.min(trackIdx, tracks.length - 1);
       if (keep < 0) prog = 0;              /* 换了歌单才回到开头 */
       renderMusic();
-      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + musicDir, "ok");
+      if (showMsg) flashStatus("已读取 " + tracks.length + " 首：" + (musicRel || musicDir), "ok");
       /* 歌单就绪后，用后端那份状态再校准一次（localStorage 可能被 WebView2 清掉） */
       syncPrefsFromServer();
     }).catch(function (e) {
@@ -316,7 +318,7 @@
     });
 
     audio.addEventListener("error", function () {
-      flashStatus("这个音频解不开（编码可能不受支持）", "err");
+      flashStatus("这个音频放不出来，可能是编码不太支持", "err");
       playing = false;
       renderMusic();
     });
@@ -397,10 +399,10 @@
   function renderMusic() {
     /* 目录里没有音频：明确显示空态，不再用演示曲目冒充在播放 */
     if (!tracks.length) {
-      var dirText = musicDir || "data\\music";
+      var dirText = musicRel || "data\\music";
       $("#musicTitle").textContent = "♪ 没有音频";
-      $("#musicState").textContent = "音乐目录是空的";
-      $("#mpTitle").textContent = "音乐目录是空的";
+      $("#musicState").textContent = "音乐目录里还没有歌";
+      $("#mpTitle").textContent = "音乐目录里还没有歌";
       $("#mpSub").textContent = dirText;
       $("#mpPlay").textContent = "▶";
       $("#mpPlay").dataset.playing = "0";
@@ -458,12 +460,12 @@
             '<span class="mp-fav' + (isFav ? " on" : "") + '" data-fav-i="' + i + '" title="收藏/取消收藏">' + (isFav ? "★" : "☆") + '</span>' +
             '<span class="mp-dur">' + fmt(x.sec) + '</span></button>';
         }).join("")
-      : '<div class="mp-empty">' + (kw ? ('没有匹配「' + esc(musicFilter) + '」的歌曲') : '当前歌单还是空的，右键歌曲可加入') + '</div>';
+      : '<div class="mp-empty">' + (kw ? ('没有匹配「' + esc(musicFilter) + '」的歌曲') : '这个歌单还空着，右键喜欢的歌就能加进来') + '</div>';
   }
 
   function setPlaying(v) {
     if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      flashStatus("音乐目录里还没歌呢，点「打开文件夹」放几首陪你写稿吧", "warn");
       return;
     }
     playing = !!v;
@@ -525,7 +527,7 @@
 
   function playIdx(i) {
     if (!tracks.length) {
-      flashStatus("音乐目录里还没有音频，先点「打开文件夹」把歌放进去", "warn");
+      flashStatus("音乐目录里还没歌呢，点「打开文件夹」放几首陪你写稿吧", "warn");
       return;
     }
     trackIdx = (i + tracks.length) % tracks.length;
@@ -739,7 +741,7 @@
     if (block) block.hidden = false;
     if (toBallBtn) {
       toBallBtn.textContent = "◯";
-      toBallBtn.title = "变成悬浮音乐球";
+      toBallBtn.title = "收成悬浮音乐球";
     }
     playerMode = "inline";
     closePanel();
@@ -775,8 +777,14 @@
       if (e.button !== 0) return;
       cancelHover();
       closePanel();
+      /* getBoundingClientRect / clientX 是界面缩放（body zoom）后的视觉像素，
+         而球的 left/top 是逻辑像素 —— 一律先除以 zoom 再算，拖动才跟手 */
+      var z = zoomFactor();
       var r = ballEl.getBoundingClientRect();
-      ballDown = { x: e.clientX - r.left, y: e.clientY - r.top, ox: r.left, oy: r.top };
+      ballDown = {
+        x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z,
+        ox: r.left / z, oy: r.top / z
+      };
       ballMoved = false;
       ballEl.classList.add("dragging");
       try { ballEl.setPointerCapture(e.pointerId); } catch (err) { wsLog("music", err); }
@@ -785,8 +793,9 @@
 
     ballEl.addEventListener("pointermove", function (e) {
       if (!ballDown) return;
-      var left = e.clientX - ballDown.x;
-      var top = e.clientY - ballDown.y;
+      var z = zoomFactor();
+      var left = e.clientX / z - ballDown.x;
+      var top = e.clientY / z - ballDown.y;
       if (!ballMoved &&
           (Math.abs(left - ballDown.ox) > 3 || Math.abs(top - ballDown.oy) > 3)) {
         ballMoved = true;
@@ -864,7 +873,7 @@
         flashStatus("已放回侧栏", "ok");
       } else {
         toBall();
-        flashStatus("已变成悬浮音乐球 · 双击球可放回侧栏", "ok");
+        flashStatus("变成悬浮音乐球了，双击就能放回侧栏", "ok");
       }
     });
   }
@@ -1025,7 +1034,7 @@
       var addBtn = e.target.closest("#mpAddPlaylist");
       if (addBtn) {
         if (typeof askText !== "function") return;
-        askText("新建歌单", "请输入歌单名称", "").then(function (name) {
+        askText("新建歌单", "给歌单起个名字", "").then(function (name) {
           if (!name) return;
           name = name.trim();
           if (!name || name === "all" || name === "fav") return;
@@ -1055,7 +1064,7 @@
           id: "rename-pl",
           label: "重命名歌单",
           act: function () {
-            askText("重命名歌单", "请输入新的歌单名称", pl).then(function (nn) {
+            askText("重命名歌单", "给歌单换个新名字", pl).then(function (nn) {
               if (!nn) return;
               nn = nn.trim();
               if (!nn || nn === pl || nn === "all" || nn === "fav") return;
@@ -1113,12 +1122,12 @@
   $("#mpFolder").addEventListener("click", function (e) {
     e.stopPropagation();
     if (!window.WSAPI || !window.WSAPI.openFolder) {
-      flashStatus("浏览器模式打不开资源管理器", "warn");
+      flashStatus("浏览器里打不开资源管理器，桌面版才可以", "warn");
       return;
     }
     window.WSAPI.openFolder().then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "打不开文件夹");
-      flashStatus("已打开音乐目录，放好音频后点「刷新」", "ok");
+      flashStatus("音乐目录打开了，放好歌回来点「刷新」就行", "ok");
       /* 从资源管理器回来通常已经放了新文件，稍等一拍自动重扫 */
       setTimeout(function () { loadMusic(true); }, 1500);
     }).catch(function () {

@@ -44,12 +44,12 @@
     }, "ws.lineHeight", 1.9);
 
   /* 书库 / 项目库卡片尺寸（各自独立） */
-  [["#libCardSize", "#thumbgrid", "ws.libCardSize"],
-   ["#serialCardSize", "#serialGrid", "ws.serialCardSize"]].forEach(function (cfg) {
+  [["#libCardSize", "#thumbgrid", "ws.libCardSize", 150],
+   ["#serialCardSize", "#serialGrid", "ws.serialCardSize", 200]].forEach(function (cfg) {
     var el = $(cfg[0]);
     var host = $(cfg[1]);
     if (!el || !host) return;
-    var v = Number(lsGet(cfg[2], 150)) || 150;
+    var v = Number(lsGet(cfg[2], cfg[3])) || cfg[3];
     el.value = v;
     host.style.setProperty("--card-min", v + "px");
     el.addEventListener("input", function () {
@@ -63,15 +63,150 @@
     function (v) { AUTOSAVE_MS = Math.max(1, v) * 1000; }, "ws.autosaveSec", 1.5);
 
   function applyReadFont(key, silent) {
-    readFont = READ_FONTS[key] ? key : "default";
-    document.documentElement.style.setProperty("--read-font", READ_FONTS[readFont]);
-    if ($("#readFontSelect")) $("#readFontSelect").value = readFont;
+    /* 四档预设（default/serif/sans/kai），或 "font:<系统字体名>"（设置里的系统字体） */
+    if (typeof key === "string" && key.indexOf("font:") === 0 && key.length > 5) {
+      var nm = key.slice(5).replace(/"/g, "");
+      readFont = "font:" + nm;
+      document.documentElement.style.setProperty("--read-font",
+        '"' + nm + '", "Source Han Serif SC", "Noto Serif SC", "SimSun", serif');
+      if ($("#readFontSelect")) $("#readFontSelect").value = "default";
+    } else {
+      readFont = READ_FONTS[key] ? key : "default";
+      document.documentElement.style.setProperty("--read-font", READ_FONTS[readFont]);
+      if ($("#readFontSelect")) $("#readFontSelect").value = readFont;
+    }
+    if ($("#setReadFontBtn")) {
+      $("#setReadFontBtn").textContent = (readFont.indexOf("font:") === 0) ? readFont.slice(5) : "默认（四档预设）";
+    }
     requestAnimationFrame(function () { paginate(); });
     if (!silent) scheduleSaveSettings();
   }
   if ($("#readFontSelect")) {
     $("#readFontSelect").addEventListener("change", function () {
       applyReadFont(this.value, false);
+    });
+  }
+
+  /* ---------- 写作字体（系统字体）与字体选择器 ---------- */
+  function applyWriteFont(name, silent) {
+    writeFont = String(name || "").trim();
+    if (writeFont) {
+      document.documentElement.style.setProperty("--write-font",
+        '"' + writeFont.replace(/"/g, "") + '", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif');
+    } else {
+      document.documentElement.style.removeProperty("--write-font");
+    }
+    if ($("#setWriteFontBtn")) $("#setWriteFontBtn").textContent = writeFont || "跟随界面字体";
+    if (!silent) scheduleSaveSettings();
+  }
+
+  var fontSystemList = null;       /* 系统字体（本次会话缓存；null = 还没扫描过） */
+  var fontPickerTarget = "write";  /* 正在选「写作」还是「阅读」字体 */
+
+  function fontFavToggle(name) {
+    var i = fontFavorites.indexOf(name);
+    if (i >= 0) fontFavorites.splice(i, 1);
+    else fontFavorites.push(name);
+    try { localStorage.setItem("ws.fontFavorites", JSON.stringify(fontFavorites)); } catch (e) { /* 忽略 */ }
+    if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
+  }
+
+  function fontSortedList() {
+    var all = (fontSystemList || []).slice();
+    var rest = all.filter(function (n) { return fontFavorites.indexOf(n) < 0; });
+    return fontFavorites.concat(rest);
+  }
+
+  function renderFontPickerList() {
+    var box = $("#fontPickerList");
+    if (!box) return;
+    if (fontSystemList === null) {
+      box.innerHTML = '<div class="trash-empty">正在扫描本机字体…</div>';
+      return;
+    }
+    var q = (($("#fontPickerSearch") || {}).value || "").trim().toLowerCase();
+    var list = fontSortedList().filter(function (n) { return !q || n.toLowerCase().indexOf(q) >= 0; });
+    if (!list.length) {
+      box.innerHTML = '<div class="trash-empty">没有找到匹配的字体</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (nm) {
+      var fav = fontFavorites.indexOf(nm) >= 0;
+      return '<div class="trash-item" data-font-pick="' + esc(nm) + '">' +
+        '<div class="trash-meta" style="cursor:pointer">' +
+        '<b style="font-family:\'' + esc(nm) + '\', sans-serif">' + esc(nm) + '</b>' +
+        (fav ? "<span>已收藏</span>" : "") +
+        '</div>' +
+        '<div class="trash-ops">' +
+        '<button class="btn ghost" data-font-fav="' + esc(nm) + '" title="收藏 / 取消收藏">' + (fav ? "★" : "☆") + '</button>' +
+        '</div></div>';
+    }).join("");
+  }
+
+  function loadFontsIntoPicker(force) {
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.listFonts) {
+      fontSystemList = [];
+      renderFontPickerList();
+      return;
+    }
+    window.WSAPI.listFonts(!!force).then(function (r) {
+      fontSystemList = (r && Array.isArray(r.fonts)) ? r.fonts : [];
+      renderFontPickerList();
+    }).catch(function () {
+      fontSystemList = [];
+      renderFontPickerList();
+    });
+  }
+
+  function openFontPicker(target) {
+    fontPickerTarget = target === "read" ? "read" : "write";
+    var m = $("#fontPickerModal");
+    if (!m) return;
+    if ($("#fontPickerTitle")) {
+      $("#fontPickerTitle").textContent = fontPickerTarget === "read" ? "选择阅读字体" : "选择写作字体";
+    }
+    if ($("#fontPickerSearch")) $("#fontPickerSearch").value = "";
+    m.hidden = false;
+    renderFontPickerList();
+    if (fontSystemList === null) loadFontsIntoPicker(false);
+  }
+
+  function closeFontPicker() {
+    var m = $("#fontPickerModal");
+    if (m) m.hidden = true;
+  }
+
+  if ($("#setWriteFontBtn")) $("#setWriteFontBtn").addEventListener("click", function () { openFontPicker("write"); });
+  if ($("#setReadFontBtn")) $("#setReadFontBtn").addEventListener("click", function () { openFontPicker("read"); });
+  if ($("#fontPickerClose")) $("#fontPickerClose").addEventListener("click", closeFontPicker);
+  if ($("#fontPickerModal")) {
+    $("#fontPickerModal").addEventListener("click", function (e) { if (e.target === this) closeFontPicker(); });
+  }
+  if ($("#fontPickerSearch")) $("#fontPickerSearch").addEventListener("input", renderFontPickerList);
+  if ($("#fontPickerScan")) {
+    $("#fontPickerScan").addEventListener("click", function () { loadFontsIntoPicker(true); });
+  }
+  if ($("#fontPickerDefault")) {
+    $("#fontPickerDefault").addEventListener("click", function () {
+      if (fontPickerTarget === "read") applyReadFont("default", false);
+      else applyWriteFont("", false);
+      closeFontPicker();
+    });
+  }
+  if ($("#fontPickerList")) {
+    $("#fontPickerList").addEventListener("click", function (e) {
+      var favBtn = e.target.closest("[data-font-fav]");
+      if (favBtn) {
+        fontFavToggle(favBtn.dataset.fontFav);
+        renderFontPickerList();
+        return;
+      }
+      var item = e.target.closest("[data-font-pick]");
+      if (!item) return;
+      var nm = item.dataset.fontPick;
+      if (fontPickerTarget === "read") applyReadFont("font:" + nm, false);
+      else applyWriteFont(nm, false);
+      closeFontPicker();
     });
   }
 

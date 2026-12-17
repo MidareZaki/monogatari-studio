@@ -41,7 +41,7 @@ def write_epub(out_path, title, author, chapters):
     纯标准库实现，不引第三方依赖；mimetype 必须是压缩包里的第一个文件且不压缩。
     """
     if not chapters:
-        raise ValueError("没有可导出的章节")
+        raise ValueError("还没有能导出的章节")
     book_id = "urn:uuid:" + str(uuid.uuid4())
     modified = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     n = len(chapters)
@@ -122,4 +122,97 @@ def write_epub(out_path, title, author, chapters):
         for i, (name, body) in enumerate(chapters):
             z.writestr("OEBPS/" + ch_file(i), ch_xhtml(name, body),
                        compress_type=zipfile.ZIP_DEFLATED)
+    return out_path
+
+
+# --------------------------------------------------------------------------- #
+# DOCX 导出（最小 OOXML 包，纯标准库 zipfile；Word / WPS 都能打开）
+# --------------------------------------------------------------------------- #
+DOCX_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+    "</Types>"
+)
+
+DOCX_ROOT_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    "</Relationships>"
+)
+
+DOCX_DOC_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    "</Relationships>"
+)
+
+DOCX_STYLES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    "<w:docDefaults>"
+    '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei" w:hAnsi="Microsoft YaHei"/>'
+    '<w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault>'
+    '<w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault>'
+    "</w:docDefaults>"
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/>'
+    '<w:pPr><w:jc w:val="center"/><w:spacing w:after="360"/></w:pPr>'
+    '<w:rPr><w:b/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>'
+    '<w:pPr><w:spacing w:before="360" w:after="240"/><w:outlineLvl w:val="0"/></w:pPr>'
+    '<w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>'
+    "</w:styles>"
+)
+
+
+def _docx_para(text, style="", first_line=None):
+    """一个段落（纯文本 run）；style 用 styles.xml 里的样式 id。"""
+    ppr = ""
+    if style:
+        ppr += '<w:pStyle w:val="%s"/>' % style
+    if first_line:
+        ppr += '<w:ind w:firstLine="%d"/>' % int(first_line)
+    ppr = ("<w:pPr>%s</w:pPr>" % ppr) if ppr else ""
+    return ('<w:p>%s<w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>'
+            % (ppr, _xml_esc(text)))
+
+
+def write_docx(out_path, title, chapters, indent=True):
+    """[(章名, 正文)] → DOCX（12pt 正文、1.5 倍行距、首行缩进两个汉字）。"""
+    body = []
+    if title:
+        body.append(_docx_para(title, "Title"))
+    for name, text in chapters:
+        if name:
+            body.append(_docx_para(name, "Heading1"))
+        for line in (text or "").splitlines():
+            t = line.strip()
+            if t:
+                body.append(_docx_para(t, "", 480 if indent else None))
+            else:
+                body.append("<w:p/>")
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>%s"
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
+        "</w:sectPr>"
+        "</w:body></w:document>" % "".join(body)
+    )
+    d = os.path.dirname(os.path.abspath(out_path))
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", DOCX_CONTENT_TYPES)
+        z.writestr("_rels/.rels", DOCX_ROOT_RELS)
+        z.writestr("word/document.xml", document)
+        z.writestr("word/_rels/document.xml.rels", DOCX_DOC_RELS)
+        z.writestr("word/styles.xml", DOCX_STYLES)
     return out_path

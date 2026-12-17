@@ -15,14 +15,22 @@
 .libhead {
   flex: none;
   display: flex; align-items: center; gap: 16px;
-  padding: 14px 20px 12px;
+  padding: 16px 20px 14px;
   border-bottom: 1px solid var(--line);
 }
 .libtitle {
-  display: flex; align-items: baseline; gap: 8px;
-  font-size: 15px; font-weight: 650; color: var(--text);
+  display: flex; align-items: baseline; gap: 9px;
+  font-family: var(--font-display);
+  font-size: 26px; font-weight: 600; line-height: 1.12;
+  letter-spacing: .04em;
+  color: var(--text);
 }
-.libcount { font-size: 11.5px; font-weight: 400; color: var(--sub); }
+.libcount {
+  font-family: var(--font-ui);
+  font-size: 11.5px; font-weight: 400; letter-spacing: 0;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
 .libtools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 .libsearch {
@@ -215,6 +223,8 @@ body.batch-mode .cover-tags { right: 30px; }
   padding: 18px 20px 40px;
   align-content: start;
 }
+/* 连载项目库的卡默认大一号（书库 150，项目卡 200） */
+#serialGrid { --card-min: 200px; }
 
 /* 书卡大小滑块 */
 .cardzoom {
@@ -265,6 +275,46 @@ body.batch-mode .cover-tags { right: 30px; }
 }
 .bookcard:hover .cover { border-color: var(--accent); transform: translateY(-2px); }
 .bookcard:focus-visible .cover { border-color: var(--accent); }
+
+/* ---------- 默认封面（还没上传图）：程序化「书封」——渐变底 + 纹样 + 大号首字水印 ---------- */
+.cover { container-type: inline-size; }
+.cv-art { position: absolute; inset: 0; pointer-events: none; }
+.cover[data-art="0"] .cv-art {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .09) 0 4px, rgba(255, 255, 255, 0) 4px 16px);
+}
+.cover[data-art="1"] .cv-art {
+  background-image: radial-gradient(rgba(255, 255, 255, .22) 1px, rgba(255, 255, 255, 0) 1.5px);
+  background-size: 15px 15px;
+}
+.cover[data-art="2"] .cv-art {
+  background-image:
+    radial-gradient(circle at 78% 18%, rgba(255, 255, 255, .26) 0 15%, rgba(255, 255, 255, 0) 16%),
+    radial-gradient(circle at 78% 18%, rgba(255, 255, 255, 0) 0 24%, rgba(255, 255, 255, .14) 24.5% 26.5%, rgba(255, 255, 255, 0) 27%);
+}
+.cover[data-art="3"] .cv-art {
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .075) 0 1px, rgba(255, 255, 255, 0) 1px 20px);
+}
+.cover[data-art="4"] .cv-art {
+  background-image: repeating-radial-gradient(circle at 12% 112%, rgba(255, 255, 255, .11) 0 1px, rgba(255, 255, 255, 0) 1px 24px);
+}
+.cover[data-art="5"] .cv-art {
+  background-image:
+    radial-gradient(circle at 26% 24%, rgba(255, 255, 255, .3) 0 1.2px, rgba(255, 255, 255, 0) 2.4px),
+    radial-gradient(circle at 62% 40%, rgba(255, 255, 255, .26) 0 1.4px, rgba(255, 255, 255, 0) 2.6px),
+    radial-gradient(circle at 82% 64%, rgba(255, 255, 255, .22) 0 1.2px, rgba(255, 255, 255, 0) 2.4px),
+    radial-gradient(circle at 36% 82%, rgba(255, 255, 255, .2) 0 1.2px, rgba(255, 255, 255, 0) 2.4px);
+}
+.cv-wm {
+  position: absolute; right: -3%; bottom: -15%;
+  font-size: 54cqw;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  color: rgba(255, 255, 255, .085);
+  pointer-events: none;
+  user-select: none;
+}
+.cover .cv-progress { background: var(--c3, var(--accent)); }
 
 /* 自定义封面图：铺满 3:4 区域，文字封面元素隐藏 */
 .cover.has-img > .cv-top,
@@ -323,7 +373,9 @@ body.batch-mode .bookcard.sel .cover {
   max-width: 86%;
   max-height: 68%;
   overflow: hidden;
+  font-family: var(--font-display);
   font-size: 14.5px;
+  font-size: clamp(13px, 9.4cqw, 19px);
   font-weight: 650;
   letter-spacing: .02em;
   line-height: 1.42;
@@ -402,6 +454,8 @@ body.batch-mode .bookcard.sel .cover {
   transform: none !important;
 }
 .thumbgrid.list .cover::before,
+.thumbgrid.list .cv-art,
+.thumbgrid.list .cv-wm,
 .thumbgrid.list .cv-top,
 .thumbgrid.list .cv-title,
 .thumbgrid.list .cv-meta { display: none; }

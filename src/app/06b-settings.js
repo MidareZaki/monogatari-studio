@@ -8,6 +8,8 @@
   var SETTING_DEFAULTS = {
     uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
+    writeFont: "", readFont: "default",
+    formatIndent: false,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false
@@ -38,6 +40,7 @@
   function openSettings() {
     var page = $("#view-settings");
     if (!page || settingsOpen) return;
+    if (trashPageOpen) hideTrashPageSilently();
     if (openDrawerEl) closeSideDrawer();
     if (typeof closeFind === "function") closeFind();
     settingsOpen = true;
@@ -115,6 +118,14 @@
         break;
       }
       case "fontSize": setRangeValue("#setFontSize", SETTING_DEFAULTS.fontSize); break;
+      case "writeFont": applyWriteFont("", false); break;
+      case "readFont": applyReadFont("default", false); break;
+      case "formatIndent": {
+        formatIndent = false;
+        var fi = $("#setFormatIndent");
+        if (fi) fi.checked = false;
+        break;
+      }
       case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
       case "readBg": {
         var rb = $('#segReadBg .seg-btn[data-readbg="night"]');
@@ -182,8 +193,8 @@
 
   function refreshSettingsInfo() {
     if (!window.WSAPI || !window.WSAPI.available) {
-      if ($("#setDataDir")) $("#setDataDir").textContent = "浏览器模式：未连接本地服务";
-      if ($("#setWorkspaceDir")) $("#setWorkspaceDir").textContent = "浏览器模式：未连接本地服务";
+      if ($("#setDataDir")) $("#setDataDir").textContent = "浏览器模式：还没连上本地服务";
+      if ($("#setWorkspaceDir")) $("#setWorkspaceDir").textContent = "浏览器模式：还没连上本地服务";
       return;
     }
     window.WSAPI.health().then(function (h) {
@@ -191,7 +202,7 @@
       if ($("#setDataDir")) $("#setDataDir").textContent = h.data_dir || "未知";
       if ($("#setWorkspaceDir")) {
         $("#setWorkspaceDir").textContent = h.workspace
-          ? (h.workspace + (h.doc_exists ? "" : "（还没有主稿，可直接新建标签开始写）"))
+          ? (h.workspace + (h.doc_exists ? "" : "（还没有主稿，新建个标签就能开写）"))
           : "未知";
       }
     }).catch(wsCatch("app"));
@@ -201,7 +212,7 @@
     var box = $("#selfcheckList");
     if (!box) return;
     if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.selfcheck) {
-      box.innerHTML = '<div class="sc-empty">浏览器模式：未连接本地服务，无法自检。</div>';
+      box.innerHTML = '<div class="sc-empty">浏览器模式：还没连上本地服务，无法自检。</div>';
       return;
     }
     box.innerHTML = '<div class="sc-row" data-s="run"><span class="sc-dot"></span>' +
@@ -258,8 +269,8 @@
 
     var resetAll = $("#settingsResetAll");
     if (resetAll) resetAll.addEventListener("click", function () {
-      askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名等都会回到默认值；文稿与设定不受影响。")
-        .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("已恢复全部默认设置", "ok"); } });
+      askConfirm("恢复全部默认设置", "配色、字号、字数、自动保存、工坊名和笔名都会还原回默认，不过你的稿子和设定完全不受影响")
+        .then(function (yes) { if (yes) { resetAllSettings(); flashStatus("所有设置都还原回默认了", "ok"); } });
     });
 
     var pickBg = $("#btnPickBg");
@@ -291,7 +302,7 @@
           scheduleSaveSettings();
           flashStatus("已设置背景图", "ok");
         };
-        img.onerror = function () { flashStatus("图片格式不支持", "warn"); };
+        img.onerror = function () { flashStatus("这张图片的格式暂时不支持", "warn"); };
         img.src = String(reader.result || "");
       };
       reader.readAsDataURL(file);
@@ -357,6 +368,13 @@
       flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
     });
 
+    var fmtIndentCb = $("#setFormatIndent");
+    if (fmtIndentCb) fmtIndentCb.addEventListener("change", function () {
+      formatIndent = !!this.checked;
+      scheduleSaveSettings();
+      flashStatus(formatIndent ? "排版会加首行缩进两格" : "排版不加首行缩进", "ok");
+    });
+
     var sc = $("#btnSelfcheck");
     if (sc) sc.addEventListener("click", runSelfcheck);
     var od = $("#btnOpenDataFolder");
@@ -389,7 +407,7 @@
       if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
       function go(path) {
         if (!path) return;
-        askConfirm("从备份恢复？", "会覆盖当前设置、书库、设定、稿件与音乐偏好（恢复前会自动备份当前数据）。").then(function (ok) {
+        askConfirm("从备份恢复？", "这会用备份覆盖现在的设置、书库、设定、稿子和音乐偏好；别担心，动手前会先帮你备份一份当前的").then(function (ok) {
           if (!ok) return;
           flashStatus("正在恢复备份…", "warn");
           window.WSAPI.backupRestore(path).then(function (r) {
@@ -402,7 +420,209 @@
       if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_backup) {
         window.pywebview.api.pick_backup().then(go);
       } else {
-        askText("输入备份 zip 路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+        askText("贴一下备份 ZIP 的路径", "", false).then(function (v) { if (v) go(String(v).trim()); });
+      }
+    });
+  })();
+
+  /* 关于页 · 反馈邮箱：点一下把邮箱复制走 */
+  var copyMailBtn = $("#btnCopyMail");
+  if (copyMailBtn) copyMailBtn.addEventListener("click", function () {
+    var mail = ($("#aboutMail") || {}).textContent || "";
+    var done = function () { flashStatus("邮箱已复制：" + mail, "ok"); };
+    var fallbackCopy = function () {
+      var ta = document.createElement("textarea");
+      ta.value = mail;
+      ta.style.cssText = "position:fixed;left:-9999px;top:0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { flashStatus("没能自动复制，直接选中邮箱就行", "warn"); }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(mail).then(done).catch(fallbackCopy);
+    } else fallbackCopy();
+  });
+
+  /* 关于页 · 赞赏码：默认模糊，点一下看清，再点一下糊回去 */
+  $$("#aboutDonate .donate-card").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var on = btn.classList.toggle("clear");
+      var hint = btn.querySelector(".donate-hint");
+      if (hint) hint.textContent = on ? "点一下糊回去" : "点一下看清";
+    });
+  });
+
+  /* ================================================================
+     回收站页（侧栏「设置」下面）：只收连载章节
+     项目里删掉的章节先待在项目自己的「回收」目录，这里集中列出来，
+     可以还原、彻底删除，或清空某个项目的回收站。
+     ================================================================ */
+  var trashPageOpen = false;
+  var trashPageData = [];
+
+  function hideTrashPageSilently() {
+    if (!trashPageOpen) return;
+    trashPageOpen = false;
+    document.body.classList.remove("trash-open");
+    if ($("#btnRecycle")) $("#btnRecycle").classList.remove("on");
+    var tp = $("#view-trash");
+    if (tp) tp.classList.remove("on");
+  }
+
+  function hideSettingsSilently() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    document.body.classList.remove("settings-open");
+    if ($("#btnTheme")) $("#btnTheme").classList.remove("on");
+    var sp = $("#view-settings");
+    if (sp) sp.classList.remove("on");
+  }
+
+  function trashPageRender() {
+    var box = $("#trashPageBody");
+    if (!box) return;
+    var groups = [];
+    trashPageData.forEach(function (g) { if (g.items && g.items.length) groups.push(g); });
+    var total = 0;
+    groups.forEach(function (g) { total += g.items.length; });
+    var info = $("#trashPageInfo");
+    if (info) info.textContent = total ? "共 " + total + " 个已删章节" : "回收站是空的";
+    if (!total) {
+      box.innerHTML =
+        '<div class="trash-empty">还没有删掉的章节。<br>在连载里删章时会先放进项目自己的「回收」目录，随时能来这里找回。</div>';
+      return;
+    }
+    var html = "";
+    groups.forEach(function (g) {
+      html += '<div class="trash-group">' +
+        '<div class="trash-group-head">' +
+        '<b>' + esc(g.title || "未命名项目") + '</b>' +
+        '<span class="trash-group-n">' + g.items.length + ' 个已删章节</span>' +
+        '<button class="btn ghost danger" data-tclear="' + esc(g.dir) + '">清空这个项目的回收站</button>' +
+        '</div>' +
+        '<div class="trash-list">';
+      g.items.forEach(function (it) {
+        var kb = Math.max(1, Math.round((Number(it.size) || 0) / 1024));
+        html += '<div class="trash-item" data-tdir="' + esc(g.dir) + '" data-tfile="' + esc(it.file) + '">' +
+          '<div class="trash-meta"><b>' + esc(it.name || it.file) + '</b>' +
+          '<span>' + esc(it.mtime || "") + ' · ' + kb + ' KB</span></div>' +
+          '<div class="trash-ops">' +
+          '<button class="btn ghost" data-tact="restore">还原</button>' +
+          '<button class="btn ghost danger" data-tact="purge">彻底删除</button>' +
+          '</div></div>';
+      });
+      html += '</div></div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function loadTrashPage() {
+    var box = $("#trashPageBody");
+    if (!box) return;
+    if (!window.WSAPI || !window.WSAPI.available) {
+      box.innerHTML = '<div class="trash-empty">浏览器模式读不到本地项目，回收站看不到内容</div>';
+      if ($("#trashPageInfo")) $("#trashPageInfo").textContent = "";
+      return;
+    }
+    box.innerHTML = '<div class="trash-empty">正在读取回收站…</div>';
+    window.WSAPI.projects().then(function (r) {
+      var list = (r && r.items) || [];
+      if (!list.length) { trashPageData = []; trashPageRender(); return; }
+      Promise.all(list.map(function (p) {
+        return window.WSAPI.projectTrash(p.dir).then(function (t) {
+          return { dir: p.dir, title: p.title || "", items: (t && t.items) || [] };
+        }).catch(function () {
+          return { dir: p.dir, title: p.title || "", items: [] };
+        });
+      })).then(function (groups) {
+        trashPageData = groups;
+        trashPageRender();
+      });
+    }).catch(function (e) {
+      box.innerHTML = '<div class="trash-empty">读取失败：' + esc((e && e.message) || "") + '</div>';
+    });
+  }
+
+  function openTrashPage() {
+    var page = $("#view-trash");
+    if (!page || trashPageOpen) return;
+    if (settingsOpen) hideSettingsSilently();
+    if (openDrawerEl) closeSideDrawer();
+    if (typeof closeFind === "function") closeFind();
+    var from = (views && views[current]) || null;
+    trashPageOpen = true;
+    document.body.classList.add("trash-open");
+    if (window.ANIM && ANIM.switchView) ANIM.switchView(from, page);
+    else { if (from) from.classList.remove("on"); page.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.remove("on"); });
+    if ($("#btnRecycle")) $("#btnRecycle").classList.add("on");
+    if ($("#wintitle")) $("#wintitle").textContent = "回收站";
+    loadTrashPage();
+  }
+
+  function closeTrashPage() {
+    if (!trashPageOpen) return;
+    var page = $("#view-trash");
+    trashPageOpen = false;
+    document.body.classList.remove("trash-open");
+    if ($("#btnRecycle")) $("#btnRecycle").classList.remove("on");
+    var to = (views && views[current]) || null;
+    if (page && to && window.ANIM && ANIM.switchView) ANIM.switchView(page, to);
+    else { if (page) page.classList.remove("on"); if (to) to.classList.add("on"); }
+    $$(".modeitem").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === current); });
+    if ($("#wintitle")) $("#wintitle").textContent = titles[current] || "";
+  }
+
+  (function () {
+    var btn = $("#btnRecycle");
+    if (btn) btn.addEventListener("click", function () {
+      if (trashPageOpen) closeTrashPage(); else openTrashPage();
+    });
+    var closeBtn = $("#trashPageClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeTrashPage);
+    var reloadBtn = $("#trashReload");
+    if (reloadBtn) reloadBtn.addEventListener("click", function () { loadTrashPage(); });
+    var box = $("#trashPageBody");
+    if (box) box.addEventListener("click", function (e) {
+      var clearBtn = e.target.closest("[data-tclear]");
+      if (clearBtn) {
+        var cd = clearBtn.getAttribute("data-tclear");
+        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了").then(function (ok) {
+          if (!ok) return;
+          window.WSAPI.projectTrashPurge(cd, "", true).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "清空失败");
+            flashStatus("回收站已清空", "ok");
+            loadTrashPage();
+          }).catch(function (err) { flashStatus("清空失败：" + err.message, "err"); });
+        });
+        return;
+      }
+      var actBtn = e.target.closest("[data-tact]");
+      if (!actBtn) return;
+      var item = actBtn.closest(".trash-item");
+      if (!item) return;
+      var dir = item.getAttribute("data-tdir");
+      var file = item.getAttribute("data-tfile");
+      if (actBtn.getAttribute("data-tact") === "restore") {
+        window.WSAPI.projectTrashRestore(dir, file).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "还原失败");
+          flashStatus("已还原到项目章节末尾", "ok");
+          /* 还原的正好是当前开着的项目：把连载里的章节列表也刷新一下 */
+          if (typeof reloadSerialChapters === "function" && serialProject && serialProject.dir === dir) {
+            reloadSerialChapters(serialChapter || 0);
+          }
+          loadTrashPage();
+        }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
+      } else {
+        askConfirm("彻底删除这份章节备份？", "删完就找不回来了").then(function (ok) {
+          if (!ok) return;
+          window.WSAPI.projectTrashPurge(dir, file).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "彻底删除失败");
+            flashStatus("已彻底删除", "ok");
+            loadTrashPage();
+          }).catch(function (err) { flashStatus("彻底删除失败：" + err.message, "err"); });
+        });
       }
     });
   })();
