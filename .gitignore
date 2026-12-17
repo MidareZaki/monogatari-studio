@@ -9,3 +9,11 @@ data/
 
 .ruff_cache/
 .tmp/
+
+# 内部工作文档（只留本地，不进公开仓库）
+交接-Antigravity.md
+接手说明.md
+新会话接手.md
+物语工坊改造计划.md
+优化方案-栖墨拆解.md
+文案清单.md
