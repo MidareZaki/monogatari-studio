@@ -309,11 +309,11 @@
       switching = true;
       setTimeout(function () { switching = false; }, 800);
       if (modeIdx === 1) {
-        playIdx(trackIdx);
+        playIdx(trackIdx, { auto: true });
       } else if (modeIdx === 2 && tracks.length > 1) {
-        playIdx(nextShuffleIndex());
+        playIdx(nextShuffleIndex(), { auto: true });
       } else {
-        playIdx(trackIdx + 1);
+        playIdx(trackIdx + 1, { auto: true });
       }
     });
 
@@ -381,11 +381,11 @@
           switching = true;
           setTimeout(function () { switching = false; }, 1500);
           if (modeIdx === 1) {
-            playIdx(trackIdx);                                  /* 单曲 */
+            playIdx(trackIdx, { auto: true });                  /* 单曲 */
           } else if (modeIdx === 2 && tracks.length > 1) {
-            playIdx(nextShuffleIndex());                        /* 随机（洗牌袋） */
+            playIdx(nextShuffleIndex(), { auto: true });        /* 随机（洗牌袋） */
           } else {
-            playIdx(trackIdx + 1);                              /* 列表 */
+            playIdx(trackIdx + 1, { auto: true });              /* 列表 */
           }
           return;
         }
@@ -525,7 +525,7 @@
     renderMusic();
   }
 
-  function playIdx(i) {
+  function playIdx(i, opts) {
     if (!tracks.length) {
       flashStatus("音乐目录里还没歌呢，点「打开文件夹」放几首陪你写稿吧", "warn");
       return;
@@ -533,7 +533,10 @@
     trackIdx = (i + tracks.length) % tracks.length;
     prog = 0;
     saveMusicState();          /* 记住这次选的是哪首 */
-    if (window.osd && tracks[trackIdx]) window.osd("♪ " + tracks[trackIdx].name);
+    /* 放完自动续播（opts.auto）且面板没收起时不弹歌名提示；手动切歌照旧提示 */
+    var panelOpen = panel && panel.classList.contains("open");
+    if (window.osd && tracks[trackIdx] && !(opts && opts.auto && !panelOpen))
+      window.osd("♪ " + tracks[trackIdx].name);
 
     if (musicReal && window.WSAPI) {
       var t = tracks[trackIdx];

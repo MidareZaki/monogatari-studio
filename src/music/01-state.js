@@ -307,11 +307,11 @@
       switching = true;
       setTimeout(function () { switching = false; }, 800);
       if (modeIdx === 1) {
-        playIdx(trackIdx);
+        playIdx(trackIdx, { auto: true });
       } else if (modeIdx === 2 && tracks.length > 1) {
-        playIdx(nextShuffleIndex());
+        playIdx(nextShuffleIndex(), { auto: true });
       } else {
-        playIdx(trackIdx + 1);
+        playIdx(trackIdx + 1, { auto: true });
       }
     });
 
