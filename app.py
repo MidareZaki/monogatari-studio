@@ -1086,10 +1086,10 @@ class AppHandler(QuietHandler):
         """书库正文搜索：返回上下文与所属章节。
 
         只读 library.json 里登记过的书。书多时不可能一次扫完，所以：
-        - 当前正在读的书最先扫；
-        - 其余按文件修改时间从新到旧；
-        - 单次最多 2 秒 / 192 MB / 5000 条命中；
-        - 返回 scanned / books，前端据此告诉用户「还有多少本没扫」。
+        - 当前正在读的书最先扫，命中排在最前（一组）；其余按文件修改时间从新到旧（另一组）；
+        - limit 是每组上限：当前书最多 limit 条，其他书合计最多 limit 条，合并后当前书在前；
+        - 单次最多 2 秒 / 192 MB / 5000 条命中（当前书总会扫完，超时只挡住后面的书）；
+        - 返回 scanned / books（前端据此告诉用户「还有多少本没扫」）和 curTotal / otherTotal（两组各自命中数）。
         """
         qs = parse_qs(urlparse(self.path).query)
         q = (qs.get("q") or [""])[0].strip()
@@ -1126,14 +1126,32 @@ class AppHandler(QuietHandler):
 
         needle = q.lower()
         qlen = len(q)
-        items = []
-        total = 0
+        cur_items = []
+        other_items = []                    # 当前书一组在前，其他书一组在后，每组最多 limit 条
+        cur_total = 0
+        other_total = 0
         scanned = 0
         truncated = False
         scan_budget = 192 * 1024 * 1024
         deadline = time.time() + 2.0
+
+        def emit(e, it):
+            nonlocal cur_total, other_total
+            if e["cur"]:
+                cur_total += 1
+                if len(cur_items) < limit:
+                    cur_items.append(it)
+            else:
+                other_total += 1
+                if len(other_items) < limit:
+                    other_items.append(it)
+
         for e in entries:
-            if scan_budget <= 0 or total >= 5000 or time.time() > deadline:
+            if scan_budget <= 0 or (cur_total + other_total) >= 5000:
+                truncated = True
+                break
+            # 2 秒预算只限制「其他书」：正在读的那本再大也要扫完
+            if not e["cur"] and time.time() > deadline:
                 truncated = True
                 break
             p = e["path"]
@@ -1150,25 +1168,24 @@ class AppHandler(QuietHandler):
                     low = ctext.lower()
                     pos = low.find(needle)
                     while pos >= 0:
-                        total += 1
-                        if len(items) < limit:
-                            pre = re.sub(r"\s+", " ", ctext[max(0, pos - 34):pos]).strip()
-                            post = re.sub(r"\s+", " ", ctext[pos + qlen:pos + qlen + 34]).strip()
-                            items.append({
-                                "id": bmeta.get("id") or book_id(p),
-                                "path": p,
-                                "title": bmeta.get("title") or os.path.basename(p),
-                                "index": ci,
-                                "chapter": ch["title"],
-                                "before": pre,
-                                "hit": ctext[pos:pos + qlen],
-                                "after": post,
-                            })
-                        if total >= 5000:
+                        pre = re.sub(r"\s+", " ", ctext[max(0, pos - 34):pos]).strip()
+                        post = re.sub(r"\s+", " ", ctext[pos + qlen:pos + qlen + 34]).strip()
+                        emit(e, {
+                            "id": bmeta.get("id") or book_id(p),
+                            "path": p,
+                            "title": bmeta.get("title") or os.path.basename(p),
+                            "index": ci,
+                            "chapter": ch["title"],
+                            "before": pre,
+                            "hit": ctext[pos:pos + qlen],
+                            "after": post,
+                            "cur": e["cur"],
+                        })
+                        if cur_total + other_total >= 5000:
                             truncated = True
                             break
                         pos = low.find(needle, pos + max(1, qlen))
-                    if total >= 5000:
+                    if cur_total + other_total >= 5000:
                         break
                 continue
             try:
@@ -1186,37 +1203,38 @@ class AppHandler(QuietHandler):
             starts = [c["start"] for c in chaps]
             pos = low.find(needle)
             while pos >= 0:
-                total += 1
-                if len(items) < limit:
-                    # 二分找命中所在章（chaps 按 start 升序）
-                    lo, hi = 0, len(starts) - 1
-                    ci = 0
-                    while lo <= hi:
-                        mid = (lo + hi) // 2
-                        if starts[mid] <= pos:
-                            ci = mid
-                            lo = mid + 1
-                        else:
-                            hi = mid - 1
-                    pre = re.sub(r"\s+", " ", text[max(0, pos - 34):pos]).strip()
-                    post = re.sub(r"\s+", " ", text[pos + qlen:pos + qlen + 34]).strip()
-                    b = e["book"]
-                    items.append({
-                        "id": b.get("id") or book_id(p),
-                        "path": p,
-                        "title": b.get("title") or os.path.basename(p),
-                        "index": ci,
-                        "chapter": chaps[ci]["title"] if chaps else "",
-                        "before": pre,
-                        "hit": text[pos:pos + qlen],
-                        "after": post,
-                    })
-                if total >= 5000:
+                # 二分找命中所在章（chaps 按 start 升序）
+                lo, hi = 0, len(starts) - 1
+                ci = 0
+                while lo <= hi:
+                    mid = (lo + hi) // 2
+                    if starts[mid] <= pos:
+                        ci = mid
+                        lo = mid + 1
+                    else:
+                        hi = mid - 1
+                pre = re.sub(r"\s+", " ", text[max(0, pos - 34):pos]).strip()
+                post = re.sub(r"\s+", " ", text[pos + qlen:pos + qlen + 34]).strip()
+                b = e["book"]
+                emit(e, {
+                    "id": b.get("id") or book_id(p),
+                    "path": p,
+                    "title": b.get("title") or os.path.basename(p),
+                    "index": ci,
+                    "chapter": chaps[ci]["title"] if chaps else "",
+                    "before": pre,
+                    "hit": text[pos:pos + qlen],
+                    "after": post,
+                    "cur": e["cur"],
+                })
+                if cur_total + other_total >= 5000:
                     truncated = True
                     break
                 pos = low.find(needle, pos + max(1, qlen))
-        self._json({"ok": True, "q": q, "total": total, "truncated": truncated,
-                    "books": len(entries), "scanned": scanned, "items": items})
+        self._json({"ok": True, "q": q, "total": cur_total + other_total, "truncated": truncated,
+                    "books": len(entries), "scanned": scanned,
+                    "curTotal": cur_total, "otherTotal": other_total,
+                    "items": cur_items + other_items})
 
     def _api_import(self):
         payload, err = self._body()

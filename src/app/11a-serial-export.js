@@ -203,6 +203,16 @@
       });
     });
   }
+  /* 项目库顶栏：打开导出文件夹 */
+  var btnExportFolder = $("#btnExportFolder");
+  if (btnExportFolder) {
+    btnExportFolder.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.openFolder) return;
+      window.WSAPI.openFolder("exports").then(function (r) {
+        if (r && r.ok) flashStatus("已打开导出文件夹", "ok");
+      }).catch(wsCatch("app"));
+    });
+  }
   var serialSearch = $("#serialSearch");
   if (serialSearch) {
     serialSearch.addEventListener("input", function () { renderSerialLibrary(this.value); });

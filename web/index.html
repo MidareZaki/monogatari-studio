@@ -163,7 +163,8 @@
           <div class="libhead">
             <div class="libtitle">书库 <span class="libcount" id="libCount">4 本</span></div>
             <div class="libtools">
-              <input class="libsearch" id="libSearch" placeholder="搜索书名 / 正文…" aria-label="搜索书库">
+              <input class="libsearch" id="libSearch" placeholder="搜索书名…" aria-label="搜索书名">
+              <button class="btn ghost" id="btnLibFulltext" title="在全部书的正文里搜搜索框里的词">搜正文</button>
               <select class="libsort" id="libSort" aria-label="书库排序" title="排序方式">
                 <option value="time-desc">最近修改</option>
                 <option value="time-asc">最早修改</option>
@@ -334,6 +335,7 @@
               </label>
               <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
               <button class="btn ghost" id="btnImportProject" title="把 TXT 按「第 X 章」自动拆成连载项目">导入 TXT 拆章</button>
+              <button class="btn ghost" id="btnExportFolder" title="打开导出文件夹">导出文件夹</button>
             </div>
           </div>
           <div class="thumbgrid" id="serialGrid"></div>

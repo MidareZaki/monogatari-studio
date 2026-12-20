@@ -1185,7 +1185,8 @@
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
       html = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面" : "没找到符合的书，换个词试试")
+        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面"
+                : "没找到符合的书；想搜书里的正文，点「搜正文」")
             : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
     }
     grid.innerHTML = html;
@@ -1292,8 +1293,7 @@
   }
 
   $("#btnBack").addEventListener("click", backToLibrary);
-  /* ---------- 书库正文搜索：书名过滤 + 后端全文命中 ---------- */
-  var libSearchTimer = 0;
+  /* ---------- 书库搜索：输入只过滤书名；点「搜正文」才去书的正文里找 ---------- */
   var libSearchSeq = 0;
 
   function hideLibHits() {
@@ -1303,14 +1303,19 @@
     box.innerHTML = "";
   }
 
-  function paintLibHits(r) {
+  function paintLibHits(r, kw) {
     var box = $("#libHits");
     if (!box) return;
-    if (!r || !r.ok || !r.items || !r.items.length) {
+    if (!r || !r.ok) {
       hideLibHits();
       return;
     }
-    var head = '<div class="lh-head">正文命中 ' + r.total + (r.truncated ? "+" : "") + " 处" +
+    if (!r.items || !r.items.length) {
+      box.innerHTML = '<div class="lh-head">正文里没有找到「' + esc(kw) + '」</div>';
+      box.hidden = false;
+      return;
+    }
+    var head = '<div class="lh-head">正文命中「' + esc(kw) + '」' + r.total + (r.truncated ? "+" : "") + " 处" +
       (r.items.length < r.total ? "（显示前 " + r.items.length + " 条）" : "") +
       (r.books && r.scanned < r.books
         ? " · 已扫 " + r.scanned + "/" + r.books + " 本，结果可能不全"
@@ -1338,21 +1343,27 @@
     }
     var cur = (isReadMode() && currentBook && currentBook.path) ? currentBook.path : "";
     window.WSAPI.searchLibrary(kw, cur).then(function (r) {
-      if (seq === libSearchSeq) paintLibHits(r);      /* 只认最后一次请求 */
+      if (seq === libSearchSeq) paintLibHits(r, kw);      /* 只认最后一次请求 */
     }).catch(function () {
       if (seq === libSearchSeq) hideLibHits();
     });
   }
 
   $("#libSearch").addEventListener("input", function () {
-    var kw = this.value;
-    renderLibrary(kw);
-    if (libSearchTimer) clearTimeout(libSearchTimer);
-    libSearchTimer = setTimeout(function () {
-      libSearchTimer = 0;
-      runLibSearch(kw.trim());
-    }, 260);
+    /* 输入只过滤书名；正文命中是上一次「搜正文」留下的旧结果，立刻收起 */
+    libSearchSeq++;
+    hideLibHits();
+    renderLibrary(this.value);
   });
+
+  var btnLibFulltext = $("#btnLibFulltext");
+  if (btnLibFulltext) {
+    btnLibFulltext.addEventListener("click", function () {
+      var kw = ($("#libSearch").value || "").trim();
+      if (!kw) { $("#libSearch").focus(); return; }
+      runLibSearch(kw);
+    });
+  }
 
   var libSortEl = $("#libSort");
   if (libSortEl) {
@@ -1742,6 +1753,7 @@
   var findScope = "chapter";  /* chapter = 本章内，library = 全库 */
   var pendingFindJump = false;/* 全库结果点开后，正文加载完要跳到第一处 */
   var libFindSeq = 0;
+  var libFindSel = -1;        /* 全库结果当前键盘选中项（-1 = 还没选） */
 
   function isReadMode() {
     return document.body.dataset.mode === "read";
@@ -1753,6 +1765,11 @@
     var l = $("#fbScopeLibrary");
     if (c) c.classList.toggle("on", findScope === "chapter");
     if (l) l.classList.toggle("on", findScope === "library");
+    libFindSel = -1;
+    var fi = $("#fbFind");
+    if (fi) fi.placeholder = findScope === "library"
+      ? "找点什么…（↑↓ 选择结果，Enter 打开）"
+      : "找点什么…（Enter 下一处，Shift+Enter 上一处）";
     var box = $("#fbResults");
     if (findScope === "chapter") {
       if (box) { box.hidden = true; box.innerHTML = ""; }
@@ -1982,6 +1999,7 @@
     if (!kw) {
       box.hidden = true;
       box.innerHTML = "";
+      libFindSel = -1;
       return;
     }
     var cur = (currentBook && currentBook.path) ? currentBook.path : "";
@@ -1999,6 +2017,7 @@
   function paintLibraryFind(r, kw) {
     var box = $("#fbResults");
     if (!box) return;
+    libFindSel = -1;
     if (!r || !r.ok) {
       box.innerHTML = '<div class="libempty">搜索失败</div>';
       box.hidden = false;
@@ -2009,20 +2028,32 @@
       box.hidden = false;
       return;
     }
-    var head = '<div class="lh-head">命中 ' + r.total + (r.truncated ? "+" : "") + " 处" +
-      (r.items.length < r.total ? "（显示前 " + r.items.length + " 条）" : "") +
+    var curTotal = Number(r.curTotal || 0), otherTotal = Number(r.otherTotal || 0);
+    var curShown = r.items.filter(function (it) { return it.cur; }).length;
+    var otherShown = r.items.length - curShown;
+    var parts = [];
+    if (curTotal > 0) parts.push("当前书 " + curTotal + " 处" +
+      (curShown < curTotal ? "（显示前 " + curShown + " 条）" : ""));
+    if (otherTotal > 0) parts.push("其他书 " + otherTotal + " 处" +
+      (otherShown < otherTotal ? "（显示前 " + otherShown + " 条）" : ""));
+    if (!parts.length) parts.push("命中 " + r.total + " 处");
+    var head = '<div class="lh-head">' + parts.join(" · ") +
       (r.books && r.scanned < r.books
         ? " · 已扫 " + r.scanned + "/" + r.books + " 本" : "") + "</div>";
     box.innerHTML = head + r.items.map(function (it, i) {
       return '<button class="libhit" data-i="' + i + '">' +
-        '<span class="lh-top"><b>' + esc(it.title) + '</b><span>' +
-        esc(it.chapter) + '</span></span>' +
+        '<span class="lh-top"><b>' + esc(it.title) + '</b>' +
+        (it.cur ? '<em class="lh-cur">当前书</em>' : "") +
+        '<span>' + esc(it.chapter) + '</span></span>' +
         '<span class="lh-ctx">' + esc(it.before) + '<mark>' + esc(it.hit) + '</mark>' +
         esc(it.after) + '</span></button>';
     }).join("");
     box.hidden = false;
+    var cnt = $("#fbCount");
+    if (cnt) cnt.textContent = r.total ? (r.total + " 处") : "0 处";
     $$(".libhit", box).forEach(function (el, i) {
       el.addEventListener("click", function () {
+        libFindSel = i;
         var it = r.items[i];
         if (!it) return;
         $("#fbFind").value = kw;
@@ -2033,11 +2064,33 @@
     });
   }
 
+  /* 全库结果键盘选择：↑↓ 移动高亮，Enter 打开选中项（还没选就第一条） */
+  function moveLibraryFind(dir) {
+    var box = $("#fbResults");
+    if (!box) return;
+    var list = $$(".libhit", box);
+    if (!list.length) return;
+    if (libFindSel < 0) libFindSel = dir > 0 ? 0 : list.length - 1;
+    else libFindSel = (libFindSel + dir + list.length) % list.length;
+    list.forEach(function (el, i) { el.classList.toggle("sel", i === libFindSel); });
+    if (list[libFindSel].scrollIntoView) list[libFindSel].scrollIntoView({ block: "nearest" });
+  }
+
+  function openLibraryFind() {
+    var box = $("#fbResults");
+    if (!box) return;
+    var list = $$(".libhit", box);
+    if (!list.length) return;
+    if (libFindSel < 0) libFindSel = 0;
+    list.forEach(function (el, i) { el.classList.toggle("sel", i === libFindSel); });
+    list[libFindSel].click();
+  }
+
   function stepFind(dir) {
     if (!fbOpen) return;
     if (findScope === "library") {
-      /* 全库模式下上/下只在本章已高亮的命中里跳 */
-      if (findMarks.length) readJump(dir);
+      /* 全库模式下 ↑↓ 在结果列表里移动选择（Enter 打开） */
+      moveLibraryFind(dir);
       return;
     }
     var kw = $("#fbFind").value.trim();
@@ -2083,6 +2136,14 @@
     $("#fbScopeLibrary").addEventListener("click", function () { setFindScope("library"); });
   }
   $("#fbFind").addEventListener("keydown", function (e) {
+    if (findScope === "library") {
+      if (e.key === "Enter") { e.preventDefault(); openLibraryFind(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        moveLibraryFind(e.key === "ArrowDown" ? 1 : -1);
+      }
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       stepFind(e.shiftKey ? -1 : 1);
@@ -5275,6 +5336,16 @@
         if (v == null) return;
         importProjectsFromPaths([String(v).trim()]);
       });
+    });
+  }
+  /* 项目库顶栏：打开导出文件夹 */
+  var btnExportFolder = $("#btnExportFolder");
+  if (btnExportFolder) {
+    btnExportFolder.addEventListener("click", function () {
+      if (!window.WSAPI || !window.WSAPI.openFolder) return;
+      window.WSAPI.openFolder("exports").then(function (r) {
+        if (r && r.ok) flashStatus("已打开导出文件夹", "ok");
+      }).catch(wsCatch("app"));
     });
   }
   var serialSearch = $("#serialSearch");

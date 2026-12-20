@@ -15,6 +15,7 @@
 .libhead {
   flex: none;
   display: flex; align-items: center; gap: 16px;
+  flex-wrap: wrap;                   /* 窄窗时把工具栏换到下一行，避免横向溢出 */
   padding: 16px 20px 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -31,7 +32,7 @@
   color: var(--sub);
   font-variant-numeric: tabular-nums;
 }
-.libtools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.libtools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 
 .libsearch {
   width: 200px;
@@ -71,6 +72,17 @@
   text-align: left;
 }
 .libhit:hover { background: var(--hover); }
+.libhit.sel { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.lh-cur {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
 .lh-top { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text); }
 .lh-top span { color: var(--sub); font-size: 11px; }
 .lh-ctx { font-size: 11.5px; color: var(--sub); line-height: 1.75; }

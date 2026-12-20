@@ -7,8 +7,7 @@
   }
 
   $("#btnBack").addEventListener("click", backToLibrary);
-  /* ---------- 书库正文搜索：书名过滤 + 后端全文命中 ---------- */
-  var libSearchTimer = 0;
+  /* ---------- 书库搜索：输入只过滤书名；点「搜正文」才去书的正文里找 ---------- */
   var libSearchSeq = 0;
 
   function hideLibHits() {
@@ -18,14 +17,19 @@
     box.innerHTML = "";
   }
 
-  function paintLibHits(r) {
+  function paintLibHits(r, kw) {
     var box = $("#libHits");
     if (!box) return;
-    if (!r || !r.ok || !r.items || !r.items.length) {
+    if (!r || !r.ok) {
       hideLibHits();
       return;
     }
-    var head = '<div class="lh-head">正文命中 ' + r.total + (r.truncated ? "+" : "") + " 处" +
+    if (!r.items || !r.items.length) {
+      box.innerHTML = '<div class="lh-head">正文里没有找到「' + esc(kw) + '」</div>';
+      box.hidden = false;
+      return;
+    }
+    var head = '<div class="lh-head">正文命中「' + esc(kw) + '」' + r.total + (r.truncated ? "+" : "") + " 处" +
       (r.items.length < r.total ? "（显示前 " + r.items.length + " 条）" : "") +
       (r.books && r.scanned < r.books
         ? " · 已扫 " + r.scanned + "/" + r.books + " 本，结果可能不全"
@@ -53,21 +57,27 @@
     }
     var cur = (isReadMode() && currentBook && currentBook.path) ? currentBook.path : "";
     window.WSAPI.searchLibrary(kw, cur).then(function (r) {
-      if (seq === libSearchSeq) paintLibHits(r);      /* 只认最后一次请求 */
+      if (seq === libSearchSeq) paintLibHits(r, kw);      /* 只认最后一次请求 */
     }).catch(function () {
       if (seq === libSearchSeq) hideLibHits();
     });
   }
 
   $("#libSearch").addEventListener("input", function () {
-    var kw = this.value;
-    renderLibrary(kw);
-    if (libSearchTimer) clearTimeout(libSearchTimer);
-    libSearchTimer = setTimeout(function () {
-      libSearchTimer = 0;
-      runLibSearch(kw.trim());
-    }, 260);
+    /* 输入只过滤书名；正文命中是上一次「搜正文」留下的旧结果，立刻收起 */
+    libSearchSeq++;
+    hideLibHits();
+    renderLibrary(this.value);
   });
+
+  var btnLibFulltext = $("#btnLibFulltext");
+  if (btnLibFulltext) {
+    btnLibFulltext.addEventListener("click", function () {
+      var kw = ($("#libSearch").value || "").trim();
+      if (!kw) { $("#libSearch").focus(); return; }
+      runLibSearch(kw);
+    });
+  }
 
   var libSortEl = $("#libSort");
   if (libSortEl) {

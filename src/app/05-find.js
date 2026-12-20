@@ -12,6 +12,7 @@
   var findScope = "chapter";  /* chapter = 本章内，library = 全库 */
   var pendingFindJump = false;/* 全库结果点开后，正文加载完要跳到第一处 */
   var libFindSeq = 0;
+  var libFindSel = -1;        /* 全库结果当前键盘选中项（-1 = 还没选） */
 
   function isReadMode() {
     return document.body.dataset.mode === "read";
@@ -23,6 +24,11 @@
     var l = $("#fbScopeLibrary");
     if (c) c.classList.toggle("on", findScope === "chapter");
     if (l) l.classList.toggle("on", findScope === "library");
+    libFindSel = -1;
+    var fi = $("#fbFind");
+    if (fi) fi.placeholder = findScope === "library"
+      ? "找点什么…（↑↓ 选择结果，Enter 打开）"
+      : "找点什么…（Enter 下一处，Shift+Enter 上一处）";
     var box = $("#fbResults");
     if (findScope === "chapter") {
       if (box) { box.hidden = true; box.innerHTML = ""; }
@@ -252,6 +258,7 @@
     if (!kw) {
       box.hidden = true;
       box.innerHTML = "";
+      libFindSel = -1;
       return;
     }
     var cur = (currentBook && currentBook.path) ? currentBook.path : "";
@@ -269,6 +276,7 @@
   function paintLibraryFind(r, kw) {
     var box = $("#fbResults");
     if (!box) return;
+    libFindSel = -1;
     if (!r || !r.ok) {
       box.innerHTML = '<div class="libempty">搜索失败</div>';
       box.hidden = false;
@@ -279,20 +287,32 @@
       box.hidden = false;
       return;
     }
-    var head = '<div class="lh-head">命中 ' + r.total + (r.truncated ? "+" : "") + " 处" +
-      (r.items.length < r.total ? "（显示前 " + r.items.length + " 条）" : "") +
+    var curTotal = Number(r.curTotal || 0), otherTotal = Number(r.otherTotal || 0);
+    var curShown = r.items.filter(function (it) { return it.cur; }).length;
+    var otherShown = r.items.length - curShown;
+    var parts = [];
+    if (curTotal > 0) parts.push("当前书 " + curTotal + " 处" +
+      (curShown < curTotal ? "（显示前 " + curShown + " 条）" : ""));
+    if (otherTotal > 0) parts.push("其他书 " + otherTotal + " 处" +
+      (otherShown < otherTotal ? "（显示前 " + otherShown + " 条）" : ""));
+    if (!parts.length) parts.push("命中 " + r.total + " 处");
+    var head = '<div class="lh-head">' + parts.join(" · ") +
       (r.books && r.scanned < r.books
         ? " · 已扫 " + r.scanned + "/" + r.books + " 本" : "") + "</div>";
     box.innerHTML = head + r.items.map(function (it, i) {
       return '<button class="libhit" data-i="' + i + '">' +
-        '<span class="lh-top"><b>' + esc(it.title) + '</b><span>' +
-        esc(it.chapter) + '</span></span>' +
+        '<span class="lh-top"><b>' + esc(it.title) + '</b>' +
+        (it.cur ? '<em class="lh-cur">当前书</em>' : "") +
+        '<span>' + esc(it.chapter) + '</span></span>' +
         '<span class="lh-ctx">' + esc(it.before) + '<mark>' + esc(it.hit) + '</mark>' +
         esc(it.after) + '</span></button>';
     }).join("");
     box.hidden = false;
+    var cnt = $("#fbCount");
+    if (cnt) cnt.textContent = r.total ? (r.total + " 处") : "0 处";
     $$(".libhit", box).forEach(function (el, i) {
       el.addEventListener("click", function () {
+        libFindSel = i;
         var it = r.items[i];
         if (!it) return;
         $("#fbFind").value = kw;
@@ -303,11 +323,33 @@
     });
   }
 
+  /* 全库结果键盘选择：↑↓ 移动高亮，Enter 打开选中项（还没选就第一条） */
+  function moveLibraryFind(dir) {
+    var box = $("#fbResults");
+    if (!box) return;
+    var list = $$(".libhit", box);
+    if (!list.length) return;
+    if (libFindSel < 0) libFindSel = dir > 0 ? 0 : list.length - 1;
+    else libFindSel = (libFindSel + dir + list.length) % list.length;
+    list.forEach(function (el, i) { el.classList.toggle("sel", i === libFindSel); });
+    if (list[libFindSel].scrollIntoView) list[libFindSel].scrollIntoView({ block: "nearest" });
+  }
+
+  function openLibraryFind() {
+    var box = $("#fbResults");
+    if (!box) return;
+    var list = $$(".libhit", box);
+    if (!list.length) return;
+    if (libFindSel < 0) libFindSel = 0;
+    list.forEach(function (el, i) { el.classList.toggle("sel", i === libFindSel); });
+    list[libFindSel].click();
+  }
+
   function stepFind(dir) {
     if (!fbOpen) return;
     if (findScope === "library") {
-      /* 全库模式下上/下只在本章已高亮的命中里跳 */
-      if (findMarks.length) readJump(dir);
+      /* 全库模式下 ↑↓ 在结果列表里移动选择（Enter 打开） */
+      moveLibraryFind(dir);
       return;
     }
     var kw = $("#fbFind").value.trim();
@@ -353,6 +395,14 @@
     $("#fbScopeLibrary").addEventListener("click", function () { setFindScope("library"); });
   }
   $("#fbFind").addEventListener("keydown", function (e) {
+    if (findScope === "library") {
+      if (e.key === "Enter") { e.preventDefault(); openLibraryFind(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        moveLibraryFind(e.key === "ArrowDown" ? 1 : -1);
+      }
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       stepFind(e.shiftKey ? -1 : 1);

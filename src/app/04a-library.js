@@ -376,7 +376,8 @@
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
       html = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面" : "没找到符合的书，换个词试试")
+        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面"
+                : "没找到符合的书；想搜书里的正文，点「搜正文」")
             : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
     }
     grid.innerHTML = html;

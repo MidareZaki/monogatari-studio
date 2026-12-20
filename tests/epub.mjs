@@ -248,6 +248,7 @@ async function main() {
     await page.locator("#btnBack").click();
     await page.waitForTimeout(600);
     await page.fill("#libSearch", "第二章的正文");
+    await page.locator("#btnLibFulltext").click();
     await page.waitForTimeout(900);
     ok("书库全文搜索能命中 EPUB 章节",
       (await page.locator("#libHits .libhit").count()) >= 1 &&

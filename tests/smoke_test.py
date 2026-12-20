@@ -559,6 +559,35 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(j["items"][0]["path"], paths[0],
                          "current 书没有优先扫描")
 
+    def test_21b_library_search_two_groups(self):
+        """limit 是每组上限：当前书命中再多，其他书的命中也排在前面那组之后。"""
+        big = os.path.join(self.tmp, "bigcur.txt")
+        with open(big, "w", encoding="utf-8") as f:
+            f.write("第一章\r\n" + "\r\n".join("第%d句 潮汐" % i for i in range(8)) + "\r\n")
+        other = os.path.join(self.tmp, "otherold.txt")
+        with open(other, "w", encoding="utf-8") as f:
+            f.write("第一章\r\n别处的潮汐\r\n")
+        for p in (other, big):
+            call(self.url("/api/import"), {"path": p})
+            time.sleep(0.02)
+
+        code, j = call(self.url("/api/library/search", q="潮汐", current=big, limit=3))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j["curTotal"], 8, j)
+        self.assertEqual(j["otherTotal"], 1, j)
+        self.assertEqual(j["total"], 9, j)
+        self.assertEqual(len(j["items"]), 4, j)          # 当前书 3 条 + 其他书 1 条
+        self.assertEqual([it["cur"] for it in j["items"]], [True, True, True, False])
+        self.assertTrue(all(it["path"] == big for it in j["items"][:3]))
+        self.assertEqual(j["items"][-1]["path"], other)
+
+        # 不传 current：回到单组上限，curTotal 为 0
+        code, j = call(self.url("/api/library/search", q="潮汐", limit=3))
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j["curTotal"], 0, j)
+        self.assertEqual(j["otherTotal"], 9, j)
+        self.assertEqual(len(j["items"]), 3, j)
+
     def test_22_music_strip_id3(self):
         """带 ID3v2 标签的 mp3：MCI 回退会剥掉标签、只保留音频帧。"""
         import sys as _sys

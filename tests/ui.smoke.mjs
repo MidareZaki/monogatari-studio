@@ -257,11 +257,29 @@ async function main() {
       (await page.locator("#thumbgrid .bookcard .cover[data-art] .cv-art").count()) >= 1 &&
       (await page.locator("#thumbgrid .bookcard .cv-wm").count()) >= 1);
 
-    // 书库正文搜索：命中 → 点结果直接进对应章节
+    // 书库搜索：输入只过滤书名，不再偷偷去搜正文（点「搜正文」才查书里的内容）
+    let libSearchReqs = 0;
+    const onLibReq = (r) => { if (r.url().includes("/api/library/search")) libSearchReqs++; };
+    page.on("request", onLibReq);
+    await page.fill("#libSearch", "main");
+    await page.waitForTimeout(600);
+    ok("搜书名只过滤书卡，不自动出正文命中",
+      (await page.locator("#thumbgrid .bookcard").count()) === 1 &&
+      (await page.locator("#libHits").isHidden()) && libSearchReqs === 0,
+      `cards=${await page.locator("#thumbgrid .bookcard").count()} hitsHidden=${await page.locator("#libHits").isHidden()} req=${libSearchReqs}`);
+    page.off("request", onLibReq);
+
+    // 书库正文搜索：点「搜正文」→ 命中 → 点结果直接进对应章节
     await page.fill("#libSearch", "正文");
+    await page.waitForTimeout(400);
+    ok("书名没匹配时提示去点「搜正文」",
+      ((await page.locator("#thumbgrid").textContent()) || "").includes("搜正文"));
+    await page.locator("#btnLibFulltext").click();
     await page.waitForTimeout(800);
     ok("正文搜索结果出现", (await page.locator("#libHits .libhit").count()) >= 1);
     ok("结果里高亮关键词", (await page.locator("#libHits mark").count()) >= 1);
+    ok("正文命中表头写明搜索词",
+      ((await page.locator("#libHits .lh-head").textContent()) || "").includes("正文命中"));
     await page.locator("#libHits .libhit").first().click();
     await page.waitForTimeout(900);
     const hitMeta = (await page.locator("#rbMeta").textContent()).trim();
@@ -269,12 +287,16 @@ async function main() {
     await page.locator("#btnBack").click();
     await page.waitForTimeout(500);
     /* 返回书库后再搜：应把正在读的书作为 current 传过去（优先扫描） */
+    await page.fill("#libSearch", "");
+    await page.waitForTimeout(200);
     const curReq = page.waitForRequest((r) => r.url().includes("/api/library/search"));
     await page.fill("#libSearch", "正文");
+    await page.locator("#btnLibFulltext").click();
     const curUrl = (await curReq).url();
     ok("正文搜索带上当前书", curUrl.includes("current="), curUrl);
     await page.fill("#libSearch", "");
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300);
+    ok("改搜索词后旧正文命中收起", await page.locator("#libHits").isHidden());
 
     // 打开书
     await page.locator("#thumbgrid .bookcard").first().click();
@@ -413,12 +435,21 @@ async function main() {
     await page.waitForTimeout(300);
     ok("切到全库",
       await page.locator("#fbScopeLibrary").evaluate((el) => el.classList.contains("on")));
+    ok("全库模式输入框提示改为键盘选结果",
+      ((await page.locator("#fbFind").getAttribute("placeholder")) || "").includes("选择结果"));
     await page.fill("#fbFind", "正文");
     await page.waitForTimeout(900);
     ok("全库结果出现", (await page.locator("#fbResults .libhit").count()) >= 1);
-    await page.locator("#fbResults .libhit").first().click();
+    const libHead0 = (await page.locator("#fbResults .lh-head").textContent()) || "";
+    ok("全库结果表头分「其他书」（当前书无命中）",
+      libHead0.includes("其他书") && !libHead0.includes("当前书"), libHead0);
+    await page.locator("#fbFind").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(150);
+    ok("全库结果 ↓ 选中第一项", (await page.locator("#fbResults .libhit.sel").count()) === 1);
+    await page.keyboard.press("Enter");
     await page.waitForTimeout(1400);
-    ok("点结果切换到命中的书",
+    ok("Enter 打开选中的全库结果",
       (await page.locator("#rbName").textContent()).includes("main"),
       await page.locator("#rbName").textContent());
     ok("跳转后正文有高亮", (await page.locator("#rtext mark.find-hit").count()) >= 1);
@@ -434,6 +465,18 @@ async function main() {
     await page.waitForTimeout(600);
     ok("切到连载", await page.evaluate(() => document.body.dataset.mode) === "serial");
     ok("项目卡出现", await page.locator("#serialGrid .bookcard").count() >= 1);
+    const expOpen = await page.evaluate(() => {
+      const orig = window.WSAPI.openFolder;
+      let got = null;
+      window.WSAPI.openFolder = function (what) { got = what; return Promise.resolve({ ok: true, dir: "X" }); };
+      const btn = document.querySelector("#btnExportFolder");
+      if (btn) btn.click();
+      return new Promise((res) => setTimeout(() => { window.WSAPI.openFolder = orig; res(got); }, 300));
+    });
+    ok("项目库顶栏有「导出文件夹」按钮，点了打开 exports 目录",
+      expOpen === "exports" &&
+      ((await page.locator("#serialLibrary .libtools #btnExportFolder").textContent()) || "").includes("导出文件夹"),
+      String(expOpen));
     ok("项目卡默认比书卡大（--card-min 200）",
       (await page.evaluate(() => getComputedStyle(document.querySelector("#serialGrid")).getPropertyValue("--card-min").trim())) === "200px");
     await page.locator("#serialGrid .bookcard").first().click({ button: "right" });
