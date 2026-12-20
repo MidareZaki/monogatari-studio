@@ -45,7 +45,8 @@ function walk(p) {
   }
 }
 for (const rel of ["app.py", "store.py", "exporter.py", "epub.py", "src", "web", "scripts", "tests",
-  "README.md", "接手说明.md", "交接-Antigravity.md", "物语工坊改造计划.md", "用户使用说明.md"]) walk(path.join(ROOT, rel));
+  "README.md", "接手说明.md", "交接-Antigravity.md", "物语工坊改造计划.md", "用户使用说明.md",
+  "读者使用说明.md", "设定自动填写提示词.md"]) walk(path.join(ROOT, rel));
 const hits = [];
 for (const f of files) {
   let txt = "";

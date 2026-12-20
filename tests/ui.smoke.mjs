@@ -17,7 +17,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -564,7 +564,8 @@ async function main() {
     await page.locator("#tpOk").click();
     const appendBody = JSON.parse((await appendReqP).postData() || "{}");
     ok("新建章节请求不带 volume 字段", !("volume" in appendBody), JSON.stringify(appendBody));
-    await page.waitForTimeout(900);
+    await waitUntil(async () =>
+      (await page.locator("#serialList .citem").count()) === beforeNew + 1, 6000);
     const afterNew = await page.locator("#serialList .citem").count();
     ok("留空新建章节会真的建出来", afterNew === beforeNew + 1, `${beforeNew} → ${afterNew}`);
 
@@ -679,13 +680,13 @@ async function main() {
     ok("回收站页列出项目分组", (await page.locator("#trashPageBody .trash-group").count()) >= 1);
     ok("回收站页列出已删章节", (await page.locator("#trashPageBody .trash-item").count()) >= 1);
     await page.locator('#trashPageBody [data-tact="restore"]').first().click();
-    await page.waitForTimeout(1100);
+    await waitUntil(async () => (await page.locator("#trashPageBody .trash-item").count()) === 0, 6000);
     ok("还原后回收站条目消失", (await page.locator("#trashPageBody .trash-item").count()) === 0);
     await page.locator("#trashPageClose").click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.locator("#view-trash").isHidden()), 3000);
     ok("关闭回收站页回到连载",
       (await page.locator("#view-serial").isVisible()) && (await page.locator("#view-trash").isHidden()));
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.locator("#serialList .citem").count()) === chapCountBefore, 6000);
     ok("还原的章节回到连载章节列表",
       (await page.locator("#serialList .citem").count()) === chapCountBefore,
       `count=${await page.locator("#serialList .citem").count()} before=${chapCountBefore} names=${JSON.stringify(await page.locator("#serialList .citem .cname").allTextContents())}`);
@@ -700,7 +701,8 @@ async function main() {
     const beforeOrder = await page.locator("#serialList .citem .cname").allTextContents();
     await page.locator("#serialList .citem").first()
       .dragTo(page.locator("#serialList .citem").last(), { targetPosition: { x: 20, y: 34 } });
-    await page.waitForTimeout(1400);
+    await waitUntil(async () =>
+      (await page.locator("#serialList .citem .cname").allTextContents()).join("|") !== beforeOrder.join("|"), 6000);
     const afterOrder = await page.locator("#serialList .citem .cname").allTextContents();
     ok("章节拖拽排序", beforeOrder.join("|") !== afterOrder.join("|"),
       `${beforeOrder.join("/")} -> ${afterOrder.join("/")}`);

@@ -157,8 +157,8 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 ```bash
 npm run check          # 拼接分片 + 语法检查 + ESLint + ruff
-npm run test:fast      # check + 后端 43 组
-npm test               # 后端 43 + 前端 206 + 音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 52 = 470 项
+npm run test:fast      # check + 后端 44 组
+npm test               # 后端 44 用例 + 浏览器断言 433（ui 214 + 音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50）= 477 项
 npm run test:onboard   # 只跑首次命名与指引
 npm run test:save      # 只跑保存流程 / 默认保存文件夹
 npm run test:epub      # 只跑书库 EPUB 阅读
@@ -183,3 +183,7 @@ npm run release:check  # 发布前检查
 5. 打包临时目录保持纯 ASCII（`pack-lab` / `dist-new-lab`）；构建只覆盖 `物语工坊.exe` 与 `_internal/`，不触碰 `data/`。
 6. 所有交互需带动效并支持 `prefers-reduced-motion` 与 `body.no-anim` 降级。
 7. 发布前运行 `npm run release:check`，确认分片一致、无私人词、dist 不含运行数据、图标多尺寸。
+
+## 许可
+
+MIT License，见仓库根目录的 [LICENSE](LICENSE)。

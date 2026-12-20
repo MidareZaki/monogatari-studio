@@ -579,6 +579,20 @@ BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
 # 保存写盘的最后一道保险：同一时刻只允许一个保存请求在写（前端已排队，这里兜底）
 WRITE_LOCK = threading.Lock()
 
+
+def write_locked(fn):
+    """串行化「读-改-写」类接口：同一时刻只允许一个写请求落地。
+
+    注意：WRITE_LOCK 是 threading.Lock（不可重入）。已经在自己体内 `with WRITE_LOCK`
+    的三个接口（_api_save / _api_saveas / _api_project_chapter）不要再叠这个装饰器。
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with WRITE_LOCK:
+            return fn(self, *args, **kwargs)
+    return wrapper
+
+
 # data/backups 里数据 JSON 的容错备份前缀（不是稿件历史，/api/history 要跳过它们）
 DATA_JSON_BACKUP_PREFIXES = (
     "settings.json.", "library.json.", "lore.json.", "stats.json.", "music_prefs.json.",
@@ -1236,6 +1250,7 @@ class AppHandler(QuietHandler):
                     "curTotal": cur_total, "otherTotal": other_total,
                     "items": cur_items + other_items})
 
+    @write_locked
     def _api_import(self):
         payload, err = self._body()
         if err:
@@ -1475,6 +1490,7 @@ class AppHandler(QuietHandler):
             "text": text[c["start"]:c["end"]],
         })
 
+    @write_locked
     def _api_progress(self):
         payload, err = self._body()
         if err:
@@ -1508,6 +1524,7 @@ class AppHandler(QuietHandler):
                 return b
         return None
 
+    @write_locked
     def _api_library_rename(self):
         """改书库里的显示名；不重命名磁盘上的 txt（原文件保持原样）。"""
         payload, err = self._body()
@@ -1536,6 +1553,7 @@ class AppHandler(QuietHandler):
             "path": hit.get("path", ""),
         })
 
+    @write_locked
     def _api_library_delete(self):
         """把书移出书库列表。只删登记项，磁盘上的 txt 原样保留。"""
         payload, err = self._body()
@@ -1608,6 +1626,7 @@ class AppHandler(QuietHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    @write_locked
     def _api_project_cover_set(self):
         """设置 / 清除连载项目封面：src 为空表示恢复默认文字封面。"""
         payload, err = self._body()
@@ -1681,6 +1700,7 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": False, "error": "没有封面"}, 404)
 
+    @write_locked
     def _api_library_tags(self):
         """覆盖一本书的标签；含「喜欢」时同步维护 favorite 字段（兼容旧数据）。"""
         payload, err = self._body()
@@ -1719,6 +1739,7 @@ class AppHandler(QuietHandler):
             "tags": clean,
         })
 
+    @write_locked
     def _api_library_note(self):
         """保存一本书的批注（空字符串表示清除）。"""
         payload, err = self._body()
@@ -1742,6 +1763,7 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": True, "note": note})
 
+    @write_locked
     def _api_library_favorite(self):
         """喜欢 / 取消喜欢一本书（只写书库登记，不动文件）。"""
         payload, err = self._body()
@@ -1770,6 +1792,7 @@ class AppHandler(QuietHandler):
             "favorite": fav,
         })
 
+    @write_locked
     def _api_library_cover(self):
         """设置 / 清除书卡封面：src 为空表示恢复默认文字封面。"""
         payload, err = self._body()
@@ -1850,6 +1873,7 @@ class AppHandler(QuietHandler):
             return
         self._json({"ok": True, "root": root, "items": items})
 
+    @write_locked
     def _api_project_create(self):
         payload, err = self._body()
         if err:
@@ -1921,6 +1945,7 @@ class AppHandler(QuietHandler):
             "files": [c.get("file") or "" for c in chaps],
         })
 
+    @write_locked
     def _api_project_bind(self):
         """把连载项目绑定到一部设定作品（loreWorkId 空串 = 解除绑定）。"""
         payload, err = self._body()
@@ -1999,6 +2024,7 @@ class AppHandler(QuietHandler):
             json.dump(meta, f, ensure_ascii=False, indent=2)
         os.replace(tmp, pj)
 
+    @write_locked
     def _api_project_append(self):
         payload, err = self._body()
         if err:
@@ -2038,6 +2064,7 @@ class AppHandler(QuietHandler):
                     "chapters": [c["name"] for c in chaps],
                     "volumes": [c.get("volume") or "" for c in chaps]})
 
+    @write_locked
     def _api_project_rename(self):
         payload, err = self._body()
         if err:
@@ -2065,6 +2092,7 @@ class AppHandler(QuietHandler):
                     "chapters": [c["name"] for c in chaps],
                     "volumes": [c.get("volume") or "" for c in chaps]})
 
+    @write_locked
     def _api_project_delete(self):
         payload, err = self._body()
         if err:
@@ -2097,6 +2125,7 @@ class AppHandler(QuietHandler):
                     "chapters": [c["name"] for c in chaps],
                     "volumes": [c.get("volume") or "" for c in chaps]})
 
+    @write_locked
     def _api_project_remove(self):
         """删掉整个连载项目（项目卡右键 → 删除项目）。只允许删项目库根目录下的项目。"""
         payload, err = self._body()
@@ -2152,6 +2181,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    @write_locked
     def _api_project_trash_restore(self):
         payload, err = self._body()
         if err:
@@ -2204,6 +2234,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    @write_locked
     def _api_project_trash_purge(self):
         payload, err = self._body()
         if err:
@@ -2236,6 +2267,7 @@ class AppHandler(QuietHandler):
             self._json({"ok": False, "error": str(exc)}, 500)
 
     # ---------- 导出 ----------
+    @write_locked
     def _api_project_move(self):
         """章节排序：delta 是相邻上下移，to 是拖拽后的绝对位置（先取出再插入）。"""
         payload, err = self._body()
@@ -2280,6 +2312,7 @@ class AppHandler(QuietHandler):
             "volumes": [c.get("volume") or "" for c in chaps],
         })
 
+    @write_locked
     def _api_project_import(self):
         """把一个 txt 按章导入成项目：建目录、逐章落盘，原文件不改。"""
         payload, err = self._body()
@@ -2535,6 +2568,7 @@ class AppHandler(QuietHandler):
         self._json({"ok": True, "path": out, "chapters": len(chapters),
                     "size": os.path.getsize(out)})
 
+    @write_locked
     def _api_backup_all(self):
         """把 data 下核心用户数据打成 zip（放在导出目录）。"""
         try:
@@ -2543,6 +2577,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    @write_locked
     def _api_backup_restore(self):
         """从 zip 备份恢复核心数据；恢复前自动备份当前数据。"""
         payload, err = self._body()
@@ -2626,6 +2661,7 @@ class AppHandler(QuietHandler):
         data, _ = store.load_json_fallback(p, "settings.json", lambda d: isinstance(d, dict))
         self._json({"ok": True, "settings": data if isinstance(data, dict) else {}})
 
+    @write_locked
     def _api_settings_set(self):
         payload, err = self._body()
         if err:
@@ -2835,6 +2871,7 @@ class AppHandler(QuietHandler):
     def _api_lore_get(self):
         self._json({"ok": True, "lore": self._lore_load()})
 
+    @write_locked
     def _api_lore_set(self):
         payload, err = self._body()
         if err:
@@ -2937,6 +2974,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    @write_locked
     def _api_lore_import(self):
         payload, err = self._body()
         if err:
@@ -3020,6 +3058,7 @@ class AppHandler(QuietHandler):
         except Exception as exc:
             self._json({"ok": False, "error": str(exc)}, 500)
 
+    @write_locked
     def _api_music_prefs_set(self):
         payload, err = self._body()
         if err:

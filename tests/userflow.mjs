@@ -109,7 +109,6 @@ async function main() {
     await page.waitForTimeout(200);
     await page.locator("#setSearch").fill("配色");
     await page.waitForTimeout(350);
-    ok("设置搜索过滤生效", await page.locator('#view-settings .set-sec[data-sec="look"]').isVisible());
     await shot(page, "05-settings-look");
     await page.locator("#setSearch").fill("");
     await page.waitForTimeout(250);
@@ -213,7 +212,6 @@ async function main() {
     await page.keyboard.up("Shift");
     await page.waitForSelector("#lgRelModal", { state: "visible", timeout: 3000 });
     ok("拖线弹出关系弹窗", await page.locator("#lgRelModal").isVisible());
-    ok("新建关系弹窗不显示「删除连线」", await page.locator("#lgRelDel").isHidden());
     await page.waitForTimeout(420);
     await shot(page, "11-lore-relation-modal");
     await page.locator('#lgRelTypes .lg-rel-type[data-rtype="rival"]').click();

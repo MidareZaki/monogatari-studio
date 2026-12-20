@@ -3667,7 +3667,7 @@
     var plus = tabs.querySelector(".tab.plus");
     var t = document.createElement("div");
     t.className = "tab enter";
-    t.innerHTML = name + ' <span class="x">×</span>';
+    t.innerHTML = esc(name) + ' <span class="x">×</span>';
     /* 每个标签各自记一份正文与文件路径；initialText 省略时取当前编辑器内容 */
     t.__doc = (initialText === undefined)
       ? (cmDaily ? cmDaily.state.doc.toString() : "")
