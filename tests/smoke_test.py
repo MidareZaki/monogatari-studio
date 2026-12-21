@@ -56,6 +56,8 @@ class SmokeTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
+        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"):
+            shutil.copy(os.path.join(ROOT, _rf), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
 
         cls.dir_data = os.path.join(cls.tmp, "data")
@@ -1202,6 +1204,8 @@ class CleanEnvTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
+        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"):
+            shutil.copy(os.path.join(ROOT, _rf), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
         os.makedirs(os.path.join(cls.tmp, "data"), exist_ok=True)
 

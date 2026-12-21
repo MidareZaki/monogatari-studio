@@ -9,3 +9,10 @@ exclude = ["node_modules", "pack-lab", "build-pack-lab", "dist-new-lab", "data"]
 [tool.ruff.lint]
 select = ["E9", "F", "W", "I", "B"]
 ignore = ["E402"]   # app.py 刻意在 _bind_std_streams() 之后再 import webview（先绑标准流，防止导入期崩溃无声）
+
+[tool.ruff.lint.per-file-ignores]
+# routes_*.py 的路由方法直接引用 app.py 的模块级名字（运行时由 app.py 的 _inject_route_globals() 注入）
+"routes_*.py" = ["F821"]
+# app.py 的顶层 import 里有一部分是给 routes_*.py 注入共享 globals 用的（运行时才用到），
+# 所以对 app.py 不看 F401——删了这些 import 分文件里的对应名字会 NameError。
+"app.py" = ["F401"]

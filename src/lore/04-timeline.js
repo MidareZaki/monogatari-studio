@@ -357,7 +357,7 @@
           label: "导入并覆盖当前作品 (.json)…",
           danger: true,
           act: function () {
-            askConfirm("覆盖当前作品？", "这会用同步包把当前作品的角色卡、词条和大纲整个换掉，其他作品不受影响").then(function (ok) {
+            askConfirm("覆盖当前作品？", "这会用同步包把当前作品的角色卡、词条和大纲整个换掉，其他作品不受影响", { danger: true, okLabel: "覆盖" }).then(function (ok) {
               if (!ok) return;
               importMode = "replace";
               if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }

@@ -5,7 +5,8 @@
 app.py 的 /api/export/epub 只需要 `from exporter import write_epub`。
 
 注意：新增顶层 Python 模块时，所有「把 app.py 复制到临时目录」的地方都要一起复制：
-tests/smoke_test.py、tests/ui.smoke.mjs、tests/music.memory.mjs、scripts/build.mjs。
+tests/smoke_test.py、tests/ui.daily.mjs / ui.read.mjs / ui.serial.mjs / ui.app.mjs / ui.lore.mjs、
+tests/music.memory.mjs、scripts/build.mjs。
 """
 import os
 import time

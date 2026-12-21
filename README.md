@@ -121,7 +121,12 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 ```
 工程-实验/
-├── app.py                    后端：http.server + pywebview 窗口壳 + MCI 音乐 + 接口（GET_ROUTES / POST_ROUTES）
+├── app.py                    后端：http.server + pywebview 窗口壳 + MCI 音乐 + 路由表（GET_ROUTES / POST_ROUTES）
+├── routes_library.py         路由 mixin：书库 / 阅读 / 书内搜索 / 全局搜索 / 封面
+├── routes_daily.py           路由 mixin：日常稿子的读 / 存 / 另存为 / 历史
+├── routes_project.py         路由 mixin：连载项目（卷/章/回收站/绑定）+ 导出
+├── routes_lore.py            路由 mixin：设定（多作品 / 角色 / 词条 / 大纲 / 导出导入）
+├── routes_misc.py            路由 mixin：健康检查 / 统计 / 自检 / 字体 / 设置读 / 音乐偏好
 ├── store.py                  数据层：路径 / 书库 / 统计 / 备份 / 文件读写 / 跨库搜索
 ├── exporter.py               EPUB 3 导出
 ├── epub.py                   书库 EPUB 阅读解析（元数据 / 目录 / HTML 白名单净化 / 图片资源）
@@ -144,7 +149,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 │   ├── build-bundles.mjs     拼接 src/lore、src/music → web/lore.js、web/music.js
 │   ├── build-installer.mjs   生成安装包（安装程序 + 卸载程序）
 │   └── release-check.mjs     发布前检查（分片一致 / 私人词 / dist 一致 / ico 多尺寸）
-├── tests/                    smoke_test.py + ui.smoke / music / onboarding / saveflow / epub / loregraph / interlink / userflow
+├── tests/                    smoke_test.py + ui.daily / ui.read / ui.serial / ui.app / ui.lore / music / onboarding / saveflow / epub / loregraph / interlink / userflow
 ├── assets/app.ico            多尺寸应用图标
 ├── package.json              check / lint / build:app / build:bundles / test:* / release:check / build
 ├── eslint.config.mjs         前端 ESLint 配置
@@ -158,7 +163,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 ```bash
 npm run check          # 拼接分片 + 语法检查 + ESLint + ruff
 npm run test:fast      # check + 后端 44 组
-npm test               # 后端 44 用例 + 浏览器断言 433（ui 214 + 音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50）= 477 项
+npm test               # 后端 44 用例 + 浏览器断言 437（ui 分片 218：daily 62 + read 52 + serial 48 + app 31 + lore 25；音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50）= 481 项
 npm run test:onboard   # 只跑首次命名与指引
 npm run test:save      # 只跑保存流程 / 默认保存文件夹
 npm run test:epub      # 只跑书库 EPUB 阅读

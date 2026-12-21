@@ -12,6 +12,7 @@ app.py 启动时把日志函数注入进来（set_logger），这里是纯数据
 - 文件：编码探测、原子写、正文缓存
 - 备份：快照生成与轮转
 """
+import functools
 import hashlib
 import json
 import os
@@ -825,3 +826,24 @@ def data_restore(zip_path, safety_dir):
         return False, "这好像不是有效的 ZIP 备份文件"
     except Exception as exc:
         return False, "恢复失败：%s" % exc
+
+
+# --------------------------------------------------------------------------- #
+# 接口层「读-改-写」串行化：app.py 与 routes_*.py 共用的全局锁 + 装饰器。
+# 放在 store.py 是因为 routes_*.py 在类定义时就要对 @write_locked 求值，
+# 而 app.py 的模块级名字是 import 之后才注入到路由分文件里的。
+# --------------------------------------------------------------------------- #
+WRITE_LOCK = threading.Lock()
+
+
+def write_locked(fn):
+    """串行化「读-改-写」类接口：同一时刻只允许一个写请求落地。
+
+    注意：WRITE_LOCK 是 threading.Lock（不可重入）。已经在自己体内 `with WRITE_LOCK`
+    的三个接口（_api_save / _api_saveas / _api_project_chapter）不要再叠这个装饰器。
+    """
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with WRITE_LOCK:
+            return fn(self, *args, **kwargs)
+    return wrapper

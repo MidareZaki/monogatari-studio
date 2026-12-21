@@ -204,24 +204,39 @@
 
   /* ---------------- 通用弹层 ---------------- */
 
-  /* 确认弹层：resolve(true / false) */
-  window.askConfirm = function (title, note) {
+  /* 确认弹层：resolve(true / false)
+     opts: { danger: 破坏性操作 —— 主按钮让给「取消」，确认键用 danger 样式；
+             okLabel / cancelLabel 可改按钮文案 } */
+  window.askConfirm = function (title, note, opts) {
+    opts = opts || {};
     return new Promise(function (resolve) {
       var box = document.querySelector("#confirmPrompt");
       if (!box) { resolve(false); return; }
+      var btnOk = document.querySelector("#cfOk");
+      var btnCancel = document.querySelector("#cfCancel");
       document.querySelector("#cfTitle").textContent = title;
       document.querySelector("#cfNote").textContent = note || "";
+      btnOk.textContent = opts.okLabel || "确定";
+      btnCancel.textContent = opts.cancelLabel || "取消";
+      btnOk.className = opts.danger ? "btn ghost danger" : "btn accent";
+      btnCancel.className = opts.danger ? "btn accent" : "btn ghost";
       box.hidden = false;
 
+      function onKey(e) {
+        if (e.key === "Escape") { e.preventDefault(); cleanup(); resolve(false); }
+      }
       function cleanup() {
         box.hidden = true;
-        document.querySelector("#cfOk").removeEventListener("click", onOk);
-        document.querySelector("#cfCancel").removeEventListener("click", onCancel);
+        btnOk.removeEventListener("click", onOk);
+        btnCancel.removeEventListener("click", onCancel);
+        document.removeEventListener("keydown", onKey);
       }
       function onOk() { cleanup(); resolve(true); }
       function onCancel() { cleanup(); resolve(false); }
-      document.querySelector("#cfOk").addEventListener("click", onOk);
-      document.querySelector("#cfCancel").addEventListener("click", onCancel);
+      btnOk.addEventListener("click", onOk);
+      btnCancel.addEventListener("click", onCancel);
+      document.addEventListener("keydown", onKey);
+      (opts.danger ? btnCancel : btnOk).focus();
     });
   };
 

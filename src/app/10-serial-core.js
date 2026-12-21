@@ -333,7 +333,8 @@
   function removeProject(proj) {
     if (!proj || !proj.dir) return;
     askConfirm("删除项目「" + (proj.title || "未命名") + "」？",
-      "整个项目文件夹都会被删掉：章节、回收站里的备份、封面记录一起没，找不回来。想留着的话请先导出").then(function (ok) {
+      "整个项目文件夹都会被删掉：章节、回收站里的备份、封面记录一起没，找不回来。想留着的话请先导出",
+      { danger: true, okLabel: "删除项目" }).then(function (ok) {
       if (!ok) return;
       window.WSAPI.projectRemove(proj.dir).then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");

@@ -877,7 +877,7 @@
 
     <footer class="statusbar">
       <span id="stLeft">1,234 字</span>
-      <span class="stmid"><i class="dot ok"></i><span id="stSave">已保存</span></span>
+      <span class="stmid"><i class="dot ok" aria-hidden="true"></i><span id="stSave" aria-live="polite">已保存</span></span>
       <span class="stright" id="stRight">12:34</span>
     </footer>
   </main>
@@ -892,7 +892,7 @@
 </div>
 
 <!-- 导入 txt 弹层（原型：模拟选择文件 → 自动分章 → 入书架） -->
-<div class="modal" id="importModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="importModal" hidden>
   <div class="modalbox">
     <h3>导入书籍</h3>
     <p class="modalnote">支持 .txt / .md / .epub：文本会按「第 X 章 / 序章 / 卷」自动切好，EPUB 会带入目录和插图，原文件不会动也不会搬走</p>
@@ -1024,7 +1024,7 @@
 </aside>
 
 <!-- ============ 新建项目（连载） ============ -->
-<div class="modal" id="projectDialog" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="projectDialog" hidden>
   <div class="modalbox">
     <h3>新建项目</h3>
     <p class="modalnote">一个项目 = 一个文件夹（project.json + 章节/）。原型阶段只建卡片、不落盘。</p>
@@ -1048,7 +1048,7 @@
 </div>
 
 <!-- ============ 通用输入弹层（新建/重命名章节等） ============ -->
-<div class="modal" id="textPrompt" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="textPrompt" hidden>
   <div class="modalbox">
     <h3 id="tpTitle">请输入</h3>
     <div class="fd-path" style="margin-bottom: 14px">
@@ -1062,7 +1062,7 @@
 </div>
 
 <!-- ============ 历史版本对比弹层 ============ -->
-<div class="modal" id="diffModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="diffModal" hidden>
   <div class="modalbox" style="width:min(760px,94vw)">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
       <h3 id="diffTitle" style="margin:0">版本对比</h3>
@@ -1080,7 +1080,7 @@
 </div>
 
 <!-- ============ 设定专注编辑弹层（参考 Author Hub Focus Editor） ============ -->
-<div class="modal" id="loreFocusModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="loreFocusModal" hidden>
   <div class="modalbox lore-focus-box">
     <div class="lf-focus-head">
       <div>
@@ -1097,7 +1097,7 @@
 </div>
 
 <!-- ============ 错别字 / 标点检查弹层 ============ -->
-<div class="modal" id="typoModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="typoModal" hidden>
   <div class="modalbox" style="width:min(560px,92vw)">
     <h3>错别字与标点检查</h3>
     <p class="modalnote" id="typoSummary">帮这一篇扫一遍常见错别字、误叠词、没关好的引号和混用的中英文标点</p>
@@ -1111,7 +1111,7 @@
 </div>
 
 <!-- ============ 选择字体（系统字体 + 收藏） ============ -->
-<div class="modal" id="fontPickerModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="fontPickerModal" hidden>
   <div class="modalbox" style="width:min(560px,92vw)">
     <h3 id="fontPickerTitle">选择字体</h3>
     <p class="modalnote">从电脑里挑个顺眼的字体，点 ☆ 收藏后它会排在最前面</p>
@@ -1126,7 +1126,7 @@
 </div>
 
 <!-- ============ 灵感卡片 ============ -->
-<div class="modal" id="ideasModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="ideasModal" hidden>
   <div class="modalbox" style="width:min(560px,92vw)">
     <h3>灵感卡片 <span class="idea-work" id="ideaWorkName"></span></h3>
     <p class="modalnote">灵光一现的句子、画面或桥段先存这儿，置顶的排前面，点「插入」就能放进正文光标处</p>
@@ -1143,7 +1143,7 @@
 </div>
 
 <!-- ============ 连载回收站弹层 ============ -->
-<div class="modal" id="trashModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="trashModal" hidden>
   <div class="modalbox" style="width:min(520px,92vw)">
     <h3>回收站</h3>
     <p class="modalnote">删掉的章节会先待在项目「回收」目录里，随时能还原到末尾，也可以彻底删掉</p>
@@ -1158,7 +1158,7 @@
 </div>
 
 <!-- ============ 通用确认弹层 ============ -->
-<div class="modal" id="confirmPrompt" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="confirmPrompt" aria-labelledby="cfTitle" aria-describedby="cfNote" hidden>
   <div class="modalbox">
     <h3 id="cfTitle">确认</h3>
     <p class="modalnote" id="cfNote"></p>
@@ -1170,7 +1170,7 @@
 </div>
 
 <!-- ============ 标签面板 ============ -->
-<div class="modal" id="tagDialog" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="tagDialog" hidden>
   <div class="modalbox wide">
     <h3 id="tagTitle">标签</h3>
     <p class="modalnote">点选现成标签，也能自己写，每本书最多贴 8 个</p>
@@ -1186,7 +1186,7 @@
 </div>
 
 <!-- ============ 批注面板 ============ -->
-<div class="modal" id="noteDialog" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="noteDialog" hidden>
   <div class="modalbox">
     <h3 id="noteTitle">批注</h3>
     <textarea id="noteText" rows="5" placeholder="记点读这本书时的想法…" spellcheck="false"></textarea>
@@ -1198,7 +1198,7 @@
 </div>
 
 <!-- ============ 设置默认保存文件夹 ============ -->
-<div class="modal" id="defaultDirModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="defaultDirModal" hidden>
   <div class="modalbox defaultdir-box">
     <h3>要把这个设成默认保存文件夹吗？</h3>
     <p class="modalnote">以后新写的稿子可以直接往这里存，想换地方随时去「设置 → 数据与备份」改</p>
@@ -1212,7 +1212,7 @@
 </div>
 
 <!-- ============ 连载发布页：多站点快捷跳转设置 ============ -->
-<div class="modal" id="pubLinkModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="pubLinkModal" hidden>
   <div class="modalbox pub-link-box">
     <h3>发布页快捷跳转</h3>
     <p class="modalnote">左键点连载页右下角的圆球就能直达当前站点，右键这里可以管理多个网站</p>
@@ -1278,7 +1278,7 @@
 </div>
 
 <!-- ============ 设定回收站 / 里程碑快照 ============ -->
-<div class="modal" id="loreTrashModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="loreTrashModal" hidden>
   <div class="modalbox" style="width:min(600px,94vw)">
     <h3>设定回收站</h3>
     <p class="modalnote">删掉的角色、词条、大纲和连线都会先来这儿歇着，想找回或彻底删掉都行</p>
@@ -1289,7 +1289,7 @@
     </div>
   </div>
 </div>
-<div class="modal" id="loreSnapModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="loreSnapModal" hidden>
   <div class="modalbox" style="width:min(600px,94vw)">
     <h3>里程碑快照</h3>
     <p class="modalnote">给眼下的设定留一份命名快照，以后想退回这个阶段随时都可以</p>
@@ -1305,7 +1305,7 @@
 </div>
 
 <!-- ============ 帮助 / 快捷键 ============ -->
-<div class="modal" id="helpModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="helpModal" hidden>
   <div class="modalbox wide">
     <h3>帮助 · 快捷键</h3>
     <p class="modalnote"><span class="js-workshop-name">物语工坊</span> / Monogatari Studio · 版本 <b id="helpVer">1.0.0</b> · 主稿 <span id="helpDoc">—</span></p>
@@ -1334,7 +1334,7 @@
 </div>
 
 <!-- ============ 模拟系统文件对话框（打开 / 另存为） ============ -->
-<div class="modal" id="fileDialog" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="fileDialog" hidden>
   <div class="modalbox">
     <h3 id="fdTitle">打开文件</h3>
     <p class="modalnote" id="fdNote">原型：模拟系统文件对话框，确认后只改界面。</p>
@@ -1359,7 +1359,7 @@
 
 <!-- ============ 图片全屏查看（点击 EPUB 插图打开） ============ -->
 <!-- ============ 星图关系编辑（拖线 / 点连线后弹出） ============ -->
-<div class="modal" id="lgRelModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="lgRelModal" hidden>
   <div class="modalbox lg-rel-dialog">
     <h3 id="lgRelTitle">建立关系</h3>
     <p class="modalnote" id="lgRelSub">—</p>
@@ -1389,7 +1389,7 @@
   </div>
 </div>
 
-<div class="modal" id="globalSearchModal" hidden>
+<div class="modal" role="dialog" aria-modal="true" id="globalSearchModal" hidden>
   <div class="modalbox gs-box">
     <h3>全局搜索</h3>
     <div class="gs-inputrow">

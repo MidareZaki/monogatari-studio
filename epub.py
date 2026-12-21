@@ -8,7 +8,8 @@
 3. 按需从 zip 里取图片/封面字节（只允许图片扩展名，防路径穿越）。
 
 注意：新增顶层 Python 模块时，所有「把 app.py 复制到临时目录」的地方都要一起复制：
-tests/smoke_test.py、tests/ui.smoke.mjs、tests/music.memory.mjs、tests/onboarding.mjs、
+tests/smoke_test.py、tests/ui.daily.mjs / ui.read.mjs / ui.serial.mjs / ui.app.mjs / ui.lore.mjs、
+tests/music.memory.mjs、tests/onboarding.mjs、
 tests/saveflow.mjs、tests/epub.mjs、scripts/build.mjs。
 """
 import html

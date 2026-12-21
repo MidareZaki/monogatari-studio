@@ -407,7 +407,7 @@
       if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
       function go(path) {
         if (!path) return;
-        askConfirm("从备份恢复？", "这会用备份覆盖现在的设置、书库、设定、稿子和音乐偏好；别担心，动手前会先帮你备份一份当前的").then(function (ok) {
+        askConfirm("从备份恢复？", "这会用备份覆盖现在的设置、书库、设定、稿子和音乐偏好；别担心，动手前会先帮你备份一份当前的", { danger: true, okLabel: "恢复" }).then(function (ok) {
           if (!ok) return;
           flashStatus("正在恢复备份…", "warn");
           window.WSAPI.backupRestore(path).then(function (r) {
@@ -588,7 +588,7 @@
       var clearBtn = e.target.closest("[data-tclear]");
       if (clearBtn) {
         var cd = clearBtn.getAttribute("data-tclear");
-        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了").then(function (ok) {
+        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了", { danger: true, okLabel: "清空" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(cd, "", true).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "清空失败");
@@ -615,7 +615,7 @@
           loadTrashPage();
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else {
-        askConfirm("彻底删除这份章节备份？", "删完就找不回来了").then(function (ok) {
+        askConfirm("彻底删除这份章节备份？", "删完就找不回来了", { danger: true, okLabel: "删除" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(dir, file).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "彻底删除失败");

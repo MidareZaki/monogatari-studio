@@ -1674,7 +1674,7 @@
           label: "导入并覆盖当前作品 (.json)…",
           danger: true,
           act: function () {
-            askConfirm("覆盖当前作品？", "这会用同步包把当前作品的角色卡、词条和大纲整个换掉，其他作品不受影响").then(function (ok) {
+            askConfirm("覆盖当前作品？", "这会用同步包把当前作品的角色卡、词条和大纲整个换掉，其他作品不受影响", { danger: true, okLabel: "覆盖" }).then(function (ok) {
               if (!ok) return;
               importMode = "replace";
               if ($("#loreFileInput")) { $("#loreFileInput").value = ""; $("#loreFileInput").click(); }
@@ -2063,7 +2063,8 @@
     }
     var cur = data;
     askConfirm("删除作品「" + (cur.name || "未命名作品") + "」？",
-      "这本作品的全部角色卡、世界观设定、大纲和关系都会删掉，以后找不回了").then(function (ok) {
+      "这本作品的全部角色卡、世界观设定、大纲和关系都会删掉，以后找不回了",
+      { danger: true, okLabel: "删除作品" }).then(function (ok) {
       if (!ok) return;
       var idx = works.indexOf(cur);
       if (idx < 0) return;
@@ -2194,7 +2195,7 @@
     flashStatus("已保存快照「" + name + "」", "ok");
   }
   function restoreLoreSnapshot(sn) {
-    askConfirm("恢复快照「" + (sn.name || "") + "」？", "现在的角色、词条、大纲和关系会回到这份快照的样子").then(function (ok) {
+    askConfirm("恢复快照「" + (sn.name || "") + "」？", "现在的角色、词条、大纲和关系会回到这份快照的样子", { danger: true, okLabel: "恢复" }).then(function (ok) {
       if (!ok) return;
       var d = sn.data || {};
       data.characters = JSON.parse(JSON.stringify(d.characters || []));
@@ -2348,7 +2349,7 @@
     var trashClear = $("#loreTrashClear");
     if (trashClear) trashClear.addEventListener("click", function () {
       if (!(data.trash || []).length) return;
-      askConfirm("清空回收站？", "回收站里的内容都会被彻底删掉，以后找不回了").then(function (ok) {
+      askConfirm("清空回收站？", "回收站里的内容都会被彻底删掉，以后找不回了", { danger: true, okLabel: "清空" }).then(function (ok) {
         if (!ok) return;
         data.trash = [];
         persistSoon();
@@ -2402,7 +2403,7 @@
       (data.snapshots || []).forEach(function (x) { if (x.id === row.dataset.sid) sn = x; });
       if (!sn) return;
       if (btn.dataset.snapAct === "del") {
-        askConfirm("删除快照「" + (sn.name || "") + "」？", "删掉就找不回来了").then(function (ok) {
+        askConfirm("删除快照「" + (sn.name || "") + "」？", "删掉就找不回来了", { danger: true, okLabel: "删除" }).then(function (ok) {
           if (!ok) return;
           deleteLoreSnapshot(sn);
           flashStatus("已删除快照", "ok");

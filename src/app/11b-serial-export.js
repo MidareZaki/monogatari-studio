@@ -260,7 +260,7 @@
           flashStatus("已还原章节", "ok");
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else if (btn.dataset.trashOp === "purge") {
-        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了")
+        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了", { danger: true, okLabel: "删除" })
           .then(function (ok) {
             if (!ok) return;
             return window.WSAPI.projectTrashPurge(serialProject.dir, file, false).then(function (r) {
@@ -275,7 +275,7 @@
   if ($("#trashClearAll")) {
     $("#trashClearAll").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) return;
-      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了")
+      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了", { danger: true, okLabel: "清空" })
         .then(function (ok) {
           if (!ok) return;
           return window.WSAPI.projectTrashPurge(serialProject.dir, "", true).then(function (r) {

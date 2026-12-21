@@ -1,12 +1,12 @@
 {
   "scripts": {
-    "check": "node scripts/build-app.mjs && node scripts/build-bundles.mjs && node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py exporter.py && eslint web/*.js && ruff check .",
+    "check": "node scripts/build-app.mjs && node scripts/build-bundles.mjs && node --check web/app.js && node --check web/music.js && node --check web/lore.js && node --check web/util.js && node --check web/api.js && python -m py_compile app.py store.py exporter.py routes_daily.py routes_library.py routes_lore.py routes_misc.py routes_project.py && eslint web/*.js && ruff check .",
     "lint": "node scripts/build-app.mjs && node scripts/build-bundles.mjs && eslint web/*.js && ruff check .",
     "build:app": "node scripts/build-app.mjs",
     "build:bundles": "node scripts/build-bundles.mjs",
     "build:cm6": "esbuild src/cm6-entry.js --bundle --minify --format=iife --outfile=web/vendor/cm6.js",
     "test:backend": "python -m unittest tests.smoke_test",
-    "test:ui": "node tests/ui.smoke.mjs",
+    "test:ui": "node tests/ui.daily.mjs && node tests/ui.read.mjs && node tests/ui.serial.mjs && node tests/ui.app.mjs && node tests/ui.lore.mjs",
     "test:music": "node tests/music.memory.mjs",
     "test:onboard": "node tests/onboarding.mjs",
     "test:save": "node tests/saveflow.mjs",
