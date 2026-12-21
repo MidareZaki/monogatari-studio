@@ -109,10 +109,10 @@ async function main() {
         Array.from(document.querySelectorAll("#nav .modeitem")).map((b) => b.dataset.mode).join(",")
       )) === "read,daily,serial,lore");
     await page.locator("#btnFind").click();
-    await page.waitForTimeout(320);
+    await waitUntil(async () => (await page.locator("#findbar").isVisible()), Math.max(320, 3000));
     ok("工具栏查找按钮可打开查找栏", await page.locator("#findbar").isVisible());
     await page.locator("#btnFind").click();
-    await page.waitForTimeout(380);
+    await waitUntil(async () => (await page.locator("#findbar").isHidden()), Math.max(380, 3000));
     ok("再次点击闭合查找栏", await page.locator("#findbar").isHidden());
     ok("窗口按钮保留字符按钮", await page.locator(".winbtns .winbtn").count() === 3 && ((await page.locator('.winbtn[data-win="close"]').textContent()) || "").trim() === "✕");
     ok("模式为 daily", await page.evaluate(() => document.body.dataset.mode) === "daily");
@@ -124,7 +124,7 @@ async function main() {
     await page.keyboard.press("Control+End");
     const leftBefore = (await page.locator("#stLeft").textContent()).trim();
     await page.keyboard.insertText("工坊");
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#stSave").textContent()).trim() === "未保存"), Math.max(400, 3000));
     ok("日常输入后状态栏变为未保存", (await page.locator("#stSave").textContent()).trim() === "未保存",
       await page.locator("#stSave").textContent());
     ok("日常输入后字数实时刷新", (await page.locator("#stLeft").textContent()).trim() !== leftBefore,
@@ -139,7 +139,7 @@ async function main() {
       page.evaluate(() => window.__wsFlushAll()),
     ]);
     ok("__wsFlushAll 立刻触发保存", flushResp[0].ok());
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (!((await page.locator("#stSave").textContent()) || "").includes("未保存")), Math.max(300, 3000));
     ok("flush 后状态不再是未保存",
       !((await page.locator("#stSave").textContent()) || "").includes("未保存"),
       await page.locator("#stSave").textContent());
@@ -150,27 +150,27 @@ async function main() {
     /* 查找：计数 + 逐处跳转 + 全部替换（曾经的 bug：上一处/下一处只重算数字不跳） */
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+f");
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#findbar").isVisible()), Math.max(250, 3000));
     ok("Ctrl+F 打开查找栏", await page.locator("#findbar").isVisible());
     await page.fill("#fbFind", "正文");
-    await page.waitForTimeout(450);
+    await waitUntil(async () => ((await page.textContent("#fbCount")).trim().startsWith("2")), Math.max(450, 3000));
     ok("查找计数正确", (await page.textContent("#fbCount")).trim().startsWith("2"), await page.textContent("#fbCount"));
     await page.locator("#fbNext").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await page.textContent("#fbCount")).trim().startsWith("1 /")), Math.max(200, 3000));
     ok("下一处会真的跳过去", (await page.textContent("#fbCount")).trim().startsWith("1 /"));
     ok("命中处被选中", (await page.evaluate(() => window.getSelection().toString())) === "正文");
     await page.locator("#fbPrev").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await page.textContent("#fbCount")).trim().startsWith("2 /")), Math.max(200, 3000));
     ok("上一处能回退", (await page.textContent("#fbCount")).trim().startsWith("2 /"));
     await page.locator("#fbClose").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => ((await page.locator("#dailyEditor .cm-searchMatch").count()) === 0), Math.max(350, 3000));
     ok("关闭查找后无高亮残留", (await page.locator("#dailyEditor .cm-searchMatch").count()) === 0);
 
     /* 统一菜单：按钮下拉、点外面关闭（在 115% 界面缩放下验证向上展开且完整可见） */
     await page.evaluate(() => { document.body.style.zoom = "1.15"; });
     await page.waitForTimeout(120);
     await page.locator(".js-filemenu").first().click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(300, 3000));
     ok("文件菜单能打开", await page.locator("#menu").isVisible());
     ok("菜单项数量正确", (await page.locator("#menu button").count()) === 4);
     const menuGeo = await page.evaluate(() => {
@@ -185,13 +185,13 @@ async function main() {
     const fileLabels = await page.locator("#menu button").allTextContents();
     ok("没有假导出项", !fileLabels.some((t) => t.includes("导出为 txt")), fileLabels.join("/"));
     await page.mouse.click(900, 500);
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#menu").isHidden()), Math.max(300, 3000));
     ok("点外面关闭菜单", await page.locator("#menu").isHidden());
     await page.evaluate(() => { document.body.style.zoom = ""; });
 
     // 新建标签
     await page.locator("#view-daily .tab.plus").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#view-daily .tab:not(.plus)").count() >= 1), Math.max(300, 3000));
     ok("新建标签生效", await page.locator("#view-daily .tab:not(.plus)").count() >= 1);
 
     /* 多标签内容互不串：切走再切回，各自正文要还在 */
@@ -224,7 +224,7 @@ async function main() {
     await page.keyboard.press("Control+s");
     await page.waitForTimeout(800);
     await page.locator("#btnHistory").click();
-    await page.waitForTimeout(700);
+    await waitUntil(async () => ((await page.locator("#histList .hist-item").count()) >= 2), Math.max(700, 3000));
     ok("历史快照存在", (await page.locator("#histList .hist-item").count()) >= 2);
     await page.locator("#histList .hist-item").first().click();
     await page.locator("#histRestore").click();
@@ -232,7 +232,7 @@ async function main() {
     const histText = await page.evaluate(() =>
       document.querySelector("#dailyEditor .cm-content").textContent);
     ok("历史恢复生效", histText.includes("历史甲") && !histText.includes("历史乙"));
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#historyDrawer").isHidden()), Math.max(350, 3000));
     ok("恢复后抽屉自动关闭", await page.locator("#historyDrawer").isHidden());
 
 
@@ -243,7 +243,7 @@ async function main() {
     await page.keyboard.press("Control+a");
     await page.keyboard.type("即然如此，即然如此，的的，你好,");
     await page.locator("#btnTypoCheck").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#typoModal").isVisible()), Math.max(200, 3000));
     ok("校对弹窗打开", await page.locator("#typoModal").isVisible());
     ok("校对检出问题", (await page.locator("#typoList .trash-item").count()) >= 3);
 
@@ -259,12 +259,12 @@ async function main() {
     /* 忽略一条 → 列表变短、出现「恢复已忽略」→ 点它恢复 */
     const beforeIgn = await page.locator("#typoList .trash-item").count();
     await page.locator("#typoList [data-typo-ignore]").first().click();
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#typoList .trash-item").count()) === beforeIgn - 1), Math.max(150, 3000));
     ok("点「忽略」后该条不再列出",
       (await page.locator("#typoList .trash-item").count()) === beforeIgn - 1);
     ok("忽略后出现「恢复已忽略」按钮", await page.locator("#typoClearIgnore").isVisible());
     await page.locator("#typoClearIgnore").click();
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#typoList .trash-item").count()) === beforeIgn), Math.max(150, 3000));
     ok("恢复已忽略后条目回来",
       (await page.locator("#typoList .trash-item").count()) === beforeIgn);
     await page.locator('#typoList [data-typo-fix]').first().click();
@@ -309,22 +309,22 @@ async function main() {
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+End");
     await page.locator("#btnQuickRef").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#quickRefDrawer").evaluate((el) => el.classList.contains("open"))), Math.max(300, 3000));
     ok("点「速查」打开资料速查抽屉",
       await page.locator("#quickRefDrawer").evaluate((el) => el.classList.contains("open")));
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#qrList .qr-item").count()) === 3), Math.max(400, 3000));
     ok("速查抽屉列出设定条目",
       (await page.locator("#qrList .qr-item").count()) === 3,
       String(await page.locator("#qrList .qr-item").count()));
     await page.fill("#qrSearch", "沈知微");
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await page.locator("#qrList .qr-item").count()) === 1), Math.max(200, 3000));
     ok("速查能按关键词过滤设定", (await page.locator("#qrList .qr-item").count()) === 1);
     await page.locator("#qrList .qr-item").first().click();
     await page.waitForTimeout(250);
     const qrText = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
     ok("点速查条目把名字插入到光标", qrText.includes("沈知微"), qrText.slice(-30));
     await page.locator("#qrClose").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#quickRefDrawer").evaluate((el) => !el.classList.contains("open"))), Math.max(200, 3000));
     ok("速查抽屉可关闭",
       await page.locator("#quickRefDrawer").evaluate((el) => !el.classList.contains("open")));
     await page.unroute("**/api/lore");
@@ -338,7 +338,7 @@ async function main() {
     await page.waitForTimeout(200);
     await page.fill("#ideaInput", "沈照第一次听见河底钟声");
     await page.locator("#ideaAdd").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => ((await page.locator("#ideaList .trash-item").count()) === 2), Math.max(250, 3000));
     ok("灵感卡片能添加（列表 2 条）",
       (await page.locator("#ideaList .trash-item").count()) === 2,
       String(await page.locator("#ideaList .trash-item").count()));
@@ -347,7 +347,7 @@ async function main() {
     const firstIdea = (await page.locator("#ideaList .trash-item").first().textContent()) || "";
     ok("点「置顶」后该条排到最前", firstIdea.includes("沈照第一次听见河底钟声") && firstIdea.includes("已置顶"), firstIdea.slice(0, 60));
     await page.fill("#ideaSearch", "雨夜");
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await page.locator("#ideaList .trash-item").count()) === 1), Math.max(200, 3000));
     ok("灵感可按关键词搜索", (await page.locator("#ideaList .trash-item").count()) === 1);
     await page.fill("#ideaSearch", "");
     await page.waitForTimeout(150);
@@ -366,17 +366,17 @@ async function main() {
     await page.waitForTimeout(250);
     const beforeDel = await page.locator("#ideaList .trash-item").count();
     await page.locator("#ideaList .trash-item").first().locator('[data-idea-del="1"]').click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await page.locator("#ideaList .trash-item").count()) === beforeDel - 1), Math.max(200, 3000));
     ok("灵感可删除", (await page.locator("#ideaList .trash-item").count()) === beforeDel - 1);
     await page.locator("#ideasClose").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#ideasModal").isHidden()), Math.max(200, 3000));
     ok("灵感弹层可关闭", await page.locator("#ideasModal").isHidden());
 
     await page.locator("#btnHistory").click();
     await page.waitForTimeout(350);
     if (await page.locator("#histList .hist-item").count() > 0) {
       await page.locator("#histDiffBtn").click();
-      await page.waitForTimeout(200);
+      await waitUntil(async () => (await page.locator("#diffModal").isVisible()), Math.max(200, 3000));
       ok("历史对比弹窗打开", await page.locator("#diffModal").isVisible());
       await page.locator("#diffClose").click();
     }
@@ -389,14 +389,16 @@ async function main() {
       dt.items.add(new File(["拖放导入的正文内容"], "拖放测试.txt", { type: "text/plain" }));
       window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.evaluate(() => document.querySelector("#dropHint").classList.contains("show"))), Math.max(300, 3000));
     ok("拖入文件显示全屏提示", await page.evaluate(() => document.querySelector("#dropHint").classList.contains("show")));
     await page.evaluate(() => {
       const dt = new DataTransfer();
       dt.items.add(new File(["拖放导入的正文内容"], "拖放测试.txt", { type: "text/plain" }));
       window.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(800);
+    await waitUntil(async () => (await page.evaluate(() =>
+      document.body.dataset.mode === "daily" &&
+      Array.from(document.querySelectorAll("#view-daily .tab")).some(t => t.textContent.includes("拖放测试")))), Math.max(800, 3000));
     ok("拖放文件导入为新标签", await page.evaluate(() =>
       document.body.dataset.mode === "daily" &&
       Array.from(document.querySelectorAll("#view-daily .tab")).some(t => t.textContent.includes("拖放测试"))));
@@ -405,7 +407,7 @@ async function main() {
 
     // 侧栏收起动画（不报错即可）
     await page.locator("#railfold").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.evaluate(() => document.querySelector(".shell").classList.contains("compact"))), Math.max(350, 3000));
     ok("侧栏可收起", await page.evaluate(() => document.querySelector(".shell").classList.contains("compact")));
 
 

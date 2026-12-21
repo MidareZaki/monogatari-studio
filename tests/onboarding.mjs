@@ -18,7 +18,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -88,7 +88,7 @@ async function main() {
     await page.fill("#obWorkshop", "小满的工坊");
     await page.fill("#obPen", "小满");
     await page.click("#obOk");
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await page.locator("#onboardModal").isHidden()), Math.max(500, 3000));
     ok("命名后弹窗关闭", await page.locator("#onboardModal").isHidden());
     await page.waitForSelector("#guideModal", { state: "visible", timeout: 3000 });
     ok("命名完成后出现新手指引", await page.locator("#guideModal").isVisible());
@@ -96,14 +96,14 @@ async function main() {
     ok("新手指引进度显示 1 / 5", ((await page.locator("#guideKicker").textContent()) || "").includes("1 / 5"));
     ok("第 1 步上一步按钮禁用", await page.locator("#guidePrev").isDisabled());
     await page.locator("#guideNext").click();
-    await page.waitForTimeout(260);
+    await waitUntil(async () => (((await page.locator("#guideStep").textContent()) || "").includes("自动保存")), Math.max(260, 3000));
     ok("下一步切到第 2 步（自动保存）", ((await page.locator("#guideStep").textContent()) || "").includes("自动保存"));
     ok("新手指引进度显示 2 / 5", ((await page.locator("#guideKicker").textContent()) || "").includes("2 / 5"));
     await page.locator("#guidePrev").click();
-    await page.waitForTimeout(260);
+    await waitUntil(async () => (((await page.locator("#guideKicker").textContent()) || "").includes("1 / 5")), Math.max(260, 3000));
     ok("上一步可回到第 1 步", ((await page.locator("#guideKicker").textContent()) || "").includes("1 / 5"));
     await page.locator("#guideSkip").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#guideModal").isHidden()), Math.max(350, 3000));
     ok("跳过指引后弹窗关闭", await page.locator("#guideModal").isHidden());
     ok("左上角工坊名自动替换",
       (await page.locator(".brand").first().textContent()).trim() === "小满的工坊",
@@ -116,7 +116,8 @@ async function main() {
       JSON.stringify(st1));
 
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(900);
+    await waitUntil(async () =>
+      ((await page.locator(".brand").first().textContent()) || "").trim() === "小满的工坊", 3000);
     ok("刷新后不再弹出命名弹窗", await page.locator("#onboardModal").isHidden());
     ok("刷新后不再弹出新手指引", await page.locator("#guideModal").isHidden());
     ok("刷新后工坊名保留",
@@ -128,7 +129,7 @@ async function main() {
     await page.locator('#setNav .set-nav-item[data-sec="about"]').click();
     await page.waitForTimeout(250);
     await page.fill("#setWorkshopName", "夜航工坊");
-    await page.waitForTimeout(300);
+    await waitUntil(async () => ((await page.locator(".brand").first().textContent()).trim() === "夜航工坊"), Math.max(300, 3000));
     ok("设置里改名即时联动左上角",
       (await page.locator(".brand").first().textContent()).trim() === "夜航工坊",
       await page.locator(".brand").first().textContent());
@@ -140,11 +141,11 @@ async function main() {
     await page.waitForSelector("#helpModal", { state: "visible", timeout: 2000 });
     ok("帮助弹窗里有新手指引入口", await page.locator("#helpGuide").isVisible());
     await page.locator("#helpGuide").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#guideModal").isVisible()), Math.max(300, 3000));
     ok("点新手指引可重新打开指引", await page.locator("#guideModal").isVisible());
     ok("重新打开回到第 1 步", ((await page.locator("#guideKicker").textContent()) || "").includes("1 / 5"));
     await page.locator("#guideClose").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#guideModal").isHidden()), Math.max(300, 3000));
     ok("关闭按钮可关闭新手指引", await page.locator("#guideModal").isHidden());
     await ctx.close();
 

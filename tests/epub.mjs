@@ -10,7 +10,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -141,7 +141,7 @@ async function main() {
     await page.fill("#importPath", server.epubPath);
     await page.locator("#importByPath").click();
     await page.waitForFunction(() => document.querySelectorAll("#thumbgrid .bookcard").length >= 1, null, { timeout: 8000 });
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#thumbgrid .bookcard").count()) === 1), Math.max(400, 3000));
     ok("EPUB 导入后出现在书库", (await page.locator("#thumbgrid .bookcard").count()) === 1);
     const cardText = (await page.locator("#thumbgrid .bookcard").first().textContent()) || "";
     ok("书卡标题为 EPUB 元数据书名", cardText.includes("异世界手记"), cardText);
@@ -152,7 +152,7 @@ async function main() {
     console.log("打开 EPUB 阅读器");
     await page.locator("#thumbgrid .bookcard").first().click();
     await page.waitForSelector("#readerView", { state: "visible", timeout: 5000 });
-    await page.waitForTimeout(700);
+    await waitUntil(async () => (((await page.locator("#rbName").textContent()) || "").includes("异世界手记")), Math.max(700, 3000));
     ok("阅读器显示书名", ((await page.locator("#rbName").textContent()) || "").includes("异世界手记"));
     ok("打开显示第一章标题", ((await page.locator("#rtitle").textContent()) || "").trim() === "第一章 降临",
       await page.locator("#rtitle").textContent());
@@ -204,42 +204,43 @@ async function main() {
       !!lbInfo && lbInfo.w === 600 && lbInfo.h === 1400 && lbInfo.src.includes("/api/epub/asset"),
       JSON.stringify(lbInfo));
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(380);
+    await waitUntil(async () => (await page.locator("#imgLightbox").isHidden()), Math.max(380, 3000));
     ok("按 Esc 关闭全屏预览", await page.locator("#imgLightbox").isHidden());
     await page.locator("#rtext .epub-content img").first().click();
     await page.waitForTimeout(300);
     await page.locator("#imgLbClose").click();
-    await page.waitForTimeout(380);
+    await waitUntil(async () => (await page.locator("#imgLightbox").isHidden()), Math.max(380, 3000));
     ok("点关闭按钮可关闭全屏预览", await page.locator("#imgLightbox").isHidden());
     await page.locator("#rtext .epub-content img").first().click();
     await page.waitForTimeout(300);
     await page.locator("#imgLightbox").click({ position: { x: 8, y: 8 } });
-    await page.waitForTimeout(380);
+    await waitUntil(async () => (await page.locator("#imgLightbox").isHidden()), Math.max(380, 3000));
     ok("点空白处可关闭全屏预览", await page.locator("#imgLightbox").isHidden());
 
     console.log("翻章 / 目录 / 跳转 / 翻页");
     await page.locator("#btnNext").click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行"), Math.max(500, 3000));
     ok("下一章切到第二章", ((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行",
       await page.locator("#rtitle").textContent());
     ok("第二章正文正确", ((await page.locator("#rtext .epub-content").textContent()) || "").includes("第二章的正文在这里"));
     ok("章节进度显示 2 / 2", ((await page.locator("#chapPos").textContent()) || "").includes("2 / 2"));
     await page.locator("#btnToggleSide").click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#readTree .chap").count()) === 2 &&
+      ((await page.locator("#readTree").textContent()) || "").includes("第一章 降临")), Math.max(400, 3000));
     ok("目录抽屉列出 EPUB 章节",
       (await page.locator("#readTree .chap").count()) === 2 &&
       ((await page.locator("#readTree").textContent()) || "").includes("第一章 降临"));
     await page.locator("#readTree .chap").first().click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (((await page.locator("#rtitle").textContent()) || "").trim() === "第一章 降临"), Math.max(500, 3000));
     ok("点目录回到第一章", ((await page.locator("#rtitle").textContent()) || "").trim() === "第一章 降临");
     await page.locator("#rtext .epub-content a.epub-jump").first().click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行"), Math.max(500, 3000));
     ok("书内跳章链接跳到第二章", ((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行");
 
     await page.locator("#btnPrev").click();
     await page.waitForTimeout(500);
     await page.locator("#btnReadMode").click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await page.evaluate(() => document.body.classList.contains("read-paged"))), Math.max(500, 3000));
     ok("EPUB 可切换左右翻页模式", await page.evaluate(() => document.body.classList.contains("read-paged")));
     await page.locator("#btnReadMode").click();
     await page.waitForTimeout(300);
@@ -249,14 +250,15 @@ async function main() {
     await page.waitForTimeout(600);
     await page.fill("#libSearch", "第二章的正文");
     await page.locator("#btnLibFulltext").click();
-    await page.waitForTimeout(900);
+    await waitUntil(async () => ((await page.locator("#libHits .libhit").count()) >= 1 &&
+      ((await page.locator("#libHits").textContent()) || "").includes("第二章 夜行")), Math.max(900, 3000));
     ok("书库全文搜索能命中 EPUB 章节",
       (await page.locator("#libHits .libhit").count()) >= 1 &&
       ((await page.locator("#libHits").textContent()) || "").includes("第二章 夜行"),
       await page.locator("#libHits").textContent());
     await page.locator("#libHits .libhit").first().click();
     await page.waitForSelector("#readerView", { state: "visible", timeout: 5000 });
-    await page.waitForTimeout(700);
+    await waitUntil(async () => (((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行"), Math.max(700, 3000));
     ok("点搜索结果直接打开命中章节", ((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行");
 
     ok("全程无 JS 异常", jsErrors.length === 0, jsErrors.join(" | "));

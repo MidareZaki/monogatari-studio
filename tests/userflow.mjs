@@ -9,7 +9,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const OUT = process.env.UI_AUDIT_DIR || path.join(os.tmpdir(), "ws-ui-audit");
 let passed = 0; const fails = []; const jsErrors = [];
@@ -78,7 +78,7 @@ async function main() {
     await page.locator(".js-save").first().click();
     await page.waitForTimeout(400);
     await page.locator(".js-filemenu").first().click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(300, 3000));
     ok("文件菜单可弹出", await page.locator("#menu").isVisible());
     await page.waitForTimeout(260);
     await shot(page, "03-file-menu");
@@ -87,10 +87,10 @@ async function main() {
 
     console.log("2. 帮助 / 新手指引");
     await page.locator("#btnHelp").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#helpModal").isVisible()), Math.max(250, 3000));
     ok("帮助弹窗打开", await page.locator("#helpModal").isVisible());
     await page.locator("#helpGuide").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#guideModal").isVisible()), Math.max(350, 3000));
     ok("新手指引从帮助打开", await page.locator("#guideModal").isVisible());
     await shot(page, "04-guide");
     await page.locator("#guideClose").click();
@@ -133,7 +133,7 @@ async function main() {
       await page.locator("#cfOk").click();
       await page.waitForTimeout(1700);
       await page.waitForSelector("#shell", { timeout: 6000 });
-      await page.waitForTimeout(600);
+      await waitUntil(async () => (await page.locator("#shell").isVisible()), Math.max(600, 3000));
       ok("从备份恢复后页面自动重载", await page.locator("#shell").isVisible());
       restoredReload = true;
     }
@@ -150,12 +150,12 @@ async function main() {
     await page.locator("#importPath").fill(server.bookPath);
     await page.locator("#importByPath").click();
     await waitFor(() => page.locator("#thumbgrid .bookcard").count().then((n) => n >= 1), 8000);
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#thumbgrid .bookcard").count()) >= 1), Math.max(400, 3000));
     ok("书库导入 txt 成功", (await page.locator("#thumbgrid .bookcard").count()) >= 1);
     await shot(page, "07-library");
     await page.locator("#thumbgrid .bookcard").first().click();
     await page.waitForSelector("#readerView", { state: "visible", timeout: 5000 });
-    await page.waitForTimeout(700);
+    await waitUntil(async () => (((await page.locator("#rtext").textContent()) || "").length > 20), Math.max(700, 3000));
     ok("阅读器打开并显示正文", ((await page.locator("#rtext").textContent()) || "").length > 20);
     const firstP = ((await page.locator("#rtext p").first().textContent()) || "").trim();
     ok("阅读器正文不重复显示章名", firstP !== "第一章 开端", firstP);
@@ -163,18 +163,18 @@ async function main() {
     await page.locator("#btnNext").click();
     await page.waitForTimeout(500);
     await page.locator("#btnReadMode").click();
-    await page.waitForTimeout(450);
+    await waitUntil(async () => (await page.evaluate(() => document.body.classList.contains("read-paged"))), Math.max(450, 3000));
     ok("阅读器可切换翻页模式", await page.evaluate(() => document.body.classList.contains("read-paged")));
     await page.locator("#btnReadMode").click();
     await page.waitForTimeout(300);
     await page.locator("#btnToggleSide").click();
-    await page.waitForTimeout(450);
+    await waitUntil(async () => (await page.locator("#readerDrawer").isVisible()), Math.max(450, 3000));
     ok("阅读器目录抽屉打开", await page.locator("#readerDrawer").isVisible());
     await shot(page, "09-reader-toc");
     await page.locator("#drawerClose").click();
     await page.waitForTimeout(400);
     await page.locator("#btnReadTypo").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#readTypoPop").isVisible()), Math.max(350, 3000));
     ok("阅读器排版浮层打开", await page.locator("#readTypoPop").isVisible());
     await shot(page, "10-reader-typography");
     await page.locator("#btnReadTypo").click();
@@ -198,7 +198,7 @@ async function main() {
     await page.mouse.dblclick(p2.x, p2.y);
     await page.waitForTimeout(600);
     await page.locator("#lfName").fill("顾清和");
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator("#loreGraphNodes .lg-node").count()) === 2), Math.max(400, 3000));
     ok("星图新建两位角色", (await page.locator("#loreGraphNodes .lg-node").count()) === 2);
     const nL = page.locator("#loreGraphNodes .lg-node", { hasText: "沈知微" }).first();
     const nR = page.locator("#loreGraphNodes .lg-node", { hasText: "顾清和" }).first();
@@ -217,7 +217,7 @@ async function main() {
     await page.locator('#lgRelTypes .lg-rel-type[data-rtype="rival"]').click();
     await page.locator("#lgRelLabel").fill("宿敌");
     await page.locator("#lgRelOk").click();
-    await page.waitForTimeout(700);
+    await waitUntil(async () => ((await page.locator("#loreGraphSvg .lg-edge").count()) >= 1), Math.max(700, 3000));
     ok("关系连线生成", (await page.locator("#loreGraphSvg .lg-edge").count()) >= 1);
     await page.waitForTimeout(300);
     await shot(page, "12-lore-graph");
@@ -238,7 +238,7 @@ async function main() {
     await page.locator("#btnLoreDel").click();
     await page.waitForSelector("#confirmPrompt", { state: "visible", timeout: 3000 });
     await page.locator("#cfOk").click();
-    await page.waitForTimeout(550);
+    await waitUntil(async () => ((await page.locator("#loreGraphNodes .lg-node").count()) === binCount0 - 1), Math.max(550, 3000));
     ok("删除角色先移到回收站", (await page.locator("#loreGraphNodes .lg-node").count()) === binCount0 - 1);
     await page.locator("#btnLoreTrash").click();
     await page.waitForSelector("#loreTrashModal", { state: "visible", timeout: 3000 });
@@ -247,7 +247,7 @@ async function main() {
     await page.locator('#loreTrashList [data-bin-act="restore"]').first().click();
     await page.waitForTimeout(450);
     await page.locator("#loreTrashClose").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => ((await page.locator("#loreGraphNodes .lg-node").count()) === binCount0), Math.max(300, 3000));
     ok("回收站恢复角色回到星图", (await page.locator("#loreGraphNodes .lg-node").count()) === binCount0);
     await page.locator("#btnLoreSnap").click();
     await page.waitForSelector("#loreSnapModal", { state: "visible", timeout: 3000 });
@@ -274,7 +274,7 @@ async function main() {
     await page.waitForSelector("#serialEditor", { state: "visible", timeout: 8000 });
     await page.waitForTimeout(700);
     await page.locator("#btnSerialGauge").click();
-    await page.waitForTimeout(450);
+    await waitUntil(async () => (await page.locator("#serialEditor .gauge").isVisible()), Math.max(450, 3000));
     ok("连载仪表盘可展开", await page.locator("#serialEditor .gauge").isVisible());
     ok("进入连载写作界面时发布球收起（只在项目库显示）",
       await page.locator("#serialPubBall").isHidden());
@@ -283,7 +283,13 @@ async function main() {
     await page.locator("#serialEditorBody .cm-content").click();
     await page.keyboard.insertText("视觉检查章节正文 沈知微");
     await page.keyboard.press("Control+s");
-    await page.waitForTimeout(1000);
+    await waitUntil(async () => ((await page.locator("#sparkBars .spark-col").count()) === 7 &&
+      /^\d{2}\/\d{2}$/.test(((await page.locator("#sparkBars .spark-date").last().textContent()) || "").trim())), Math.max(1000, 3000));
+    await waitUntil(async () => {
+      const g = ((await page.locator("#gaugeChapter").textContent()) || "").trim();
+      const w = ((await page.locator("#wbMeta").textContent()) || "").trim();
+      return !g.startsWith("0 /") && w.includes("1/1") && !w.includes("· 0 字");
+    }, 5000);
     ok("连载仪表柱状图有 7 列日期/字数",
       (await page.locator("#sparkBars .spark-col").count()) === 7 &&
       /^\d{2}\/\d{2}$/.test(((await page.locator("#sparkBars .spark-date").last().textContent()) || "").trim()));
@@ -306,9 +312,9 @@ async function main() {
 
     console.log("6b. 批量导入 TXT 拆章");
     await page.locator("#btnSerialBack").click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.locator("#serialLibrary").isVisible()), Math.max(600, 3000));
     ok("返回连载项目库", await page.locator("#serialLibrary").isVisible());
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (((await page.locator("#serialGrid").textContent()) || "").includes("1/1")), Math.max(500, 3000));
     ok("返回项目库后项目卡进度/字数已刷新",
       ((await page.locator("#serialGrid").textContent()) || "").includes("1/1"),
       ((await page.locator("#serialGrid").textContent()) || "").slice(0, 140));
@@ -358,7 +364,7 @@ async function main() {
     ok("发布页下拉可配置多个网站", (await page.locator("#pubSiteSelect option").count()) === 2);
     await shot(page, "23-publish-modal");
     await page.locator("#pubSiteSave").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#pubLinkModal").isHidden()), Math.max(350, 3000));
     ok("保存后弹层关闭", await page.locator("#pubLinkModal").isHidden());
     ok("圆球提示显示当前站点", ((await ball.getAttribute("title")) || "").includes("站点乙"), await ball.getAttribute("title"));
     await ball.click();
@@ -380,11 +386,12 @@ async function main() {
     await page.waitForSelector("#pubLinkModal", { state: "visible", timeout: 3000 });
     await page.locator("#pubSiteUrl").fill("javascript:alert(1)");
     await page.locator("#pubSiteSave").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#pubLinkModal").isVisible() &&
+      ((await page.locator("#pubSiteHint").getAttribute("class")) || "").includes("err")), Math.max(250, 3000));
     ok("非法链接被拦截并留在设置弹层", await page.locator("#pubLinkModal").isVisible() &&
       ((await page.locator("#pubSiteHint").getAttribute("class")) || "").includes("err"));
     await page.locator("#pubSiteCancel").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (((await ball.getAttribute("title")) || "").includes("站点甲")), Math.max(250, 3000));
     ok("取消不会污染已保存配置", ((await ball.getAttribute("title")) || "").includes("站点甲"));
 
     const savedPub = await waitFor(async () => {
@@ -431,7 +438,7 @@ async function main() {
       await page.keyboard.down("Control");
       await page.mouse.click(lb.x + 16, lb.y + lb.height / 2);
       await page.keyboard.up("Control");
-      await page.waitForTimeout(350);
+      await waitUntil(async () => (await page.locator("#loreHoverCard").isVisible()), Math.max(350, 3000));
       ok("Ctrl+点击角色名弹出角色卡", await page.locator("#loreHoverCard").isVisible());
       if (await page.locator("#loreHoverCard").isVisible()) await shot(page, "18-hover-card");
       await page.keyboard.press("Escape");

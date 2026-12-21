@@ -91,25 +91,25 @@ async function main() {
     /* ---- 4. 音乐面板 ---- */
     console.log("音乐与设置");
     await page.locator("#musicBlock").click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (await page.locator("#musicPanel").isVisible()), Math.max(400, 3000));
     ok("音乐面板打开", await page.locator("#musicPanel").isVisible());
     ok("空目录显示空态", (await page.locator("#mpTitle").textContent()).includes("空")
       || (await page.locator("#mpList").innerHTML()).includes("mp-empty"));
 
     // 点面板外应收起
     await page.mouse.click(700, 500);
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#musicPanel").isHidden()), Math.max(350, 3000));
     ok("点空白收起音乐面板", await page.locator("#musicPanel").isHidden());
 
     /* ---- 5. 独立设置页 ---- */
     await page.locator("#btnTheme").click();
-    await page.waitForTimeout(450);
+    await waitUntil(async () => (await page.locator("#view-settings").isVisible()), Math.max(450, 3000));
     ok("设置页打开", await page.locator("#view-settings").isVisible());
     ok("主题色卡 12 个", await page.locator("#themeGrid .theme-chip").count() === 12);
     ok("设置分类导航 6 个", await page.locator("#setNav .set-nav-item").count() === 6);
 
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme) === "teal"), Math.max(250, 3000));
     ok("主题切换生效", await page.evaluate(() => document.body.dataset.theme) === "teal");
 
     // 自定义背景图（1×1 PNG → 前端压缩为 dataURL → 背景层开启；清除恢复）
@@ -118,12 +118,14 @@ async function main() {
       mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
     });
-    await page.waitForTimeout(550);
+    await waitUntil(async () => (await page.evaluate(() =>
+      document.body.classList.contains("has-bg") &&
+      (document.querySelector("#bgLayer").style.backgroundImage || "").includes("data:image"))), Math.max(550, 3000));
     ok("选择背景图启用背景层", await page.evaluate(() =>
       document.body.classList.contains("has-bg") &&
       (document.querySelector("#bgLayer").style.backgroundImage || "").includes("data:image")));
     await page.locator("#btnClearBg").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.evaluate(() => !document.body.classList.contains("has-bg"))), Math.max(250, 3000));
     ok("清除背景图恢复默认", await page.evaluate(() => !document.body.classList.contains("has-bg")));
 
     // 操作 OSD
@@ -139,7 +141,7 @@ async function main() {
       body: JSON.stringify({ ok: true, fonts: ["测试字体甲", "测试字体乙", "宋体"], scanned: true, cached: false }),
     }));
     await page.locator('#setNav .set-nav-item[data-sec="read"]').click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#setWriteFontBtn").isVisible() && await page.locator("#setReadFontBtn").isVisible()), Math.max(250, 3000));
     ok("设置里有写作字体 / 阅读字体两项",
       await page.locator("#setWriteFontBtn").isVisible() && await page.locator("#setReadFontBtn").isVisible());
     await page.locator("#setWriteFontBtn").click();
@@ -149,14 +151,15 @@ async function main() {
       (await page.locator("#fontPickerList [data-font-pick]").count()) === 3,
       String(await page.locator("#fontPickerList [data-font-pick]").count()));
     await page.fill("#fontPickerSearch", "甲");
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#fontPickerList [data-font-pick]").count()) === 1), Math.max(150, 3000));
     ok("字体搜索能过滤", (await page.locator("#fontPickerList [data-font-pick]").count()) === 1);
     await page.locator("#fontPickerList [data-font-fav]").first().click();
-    await page.waitForTimeout(150);
+    await waitUntil(async () => (((await page.locator("#fontPickerList [data-font-fav]").first().textContent()) || "").includes("★")), Math.max(150, 3000));
     ok("点 ☆ 收藏字体变成 ★",
       ((await page.locator("#fontPickerList [data-font-fav]").first().textContent()) || "").includes("★"));
     await page.locator("#fontPickerList [data-font-pick]").first().click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#fontPickerModal").isHidden() &&
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--write-font"))).includes("测试字体甲")), Math.max(250, 3000));
     ok("选写作字体后弹层关闭、--write-font 生效",
       await page.locator("#fontPickerModal").isHidden() &&
       (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--write-font"))).includes("测试字体甲"));
@@ -164,29 +167,30 @@ async function main() {
     await page.waitForSelector("#fontPickerModal", { state: "visible", timeout: 3000 });
     await page.waitForTimeout(250);
     await page.locator('#fontPickerList [data-font-pick="测试字体乙"]').click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => ((await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("测试字体乙")), Math.max(250, 3000));
     ok("选阅读字体后 --read-font 生效",
       (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("测试字体乙"));
     await page.unroute("**/api/fonts*");
 
     // 切到「写作」分类再改今日目标
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator('#view-settings .set-sec[data-sec="write"]').isVisible()), Math.max(250, 3000));
     ok("设置分类切换生效", await page.locator('#view-settings .set-sec[data-sec="write"]').isVisible());
     ok("自动保存默认 1.5 秒",
       Number(await page.locator("#setAutoSave").inputValue()) === 1.5,
       await page.locator("#setAutoSave").inputValue());
     await page.locator("#setGoal").fill("5000");
     await page.locator("#setGoal").dispatchEvent("change");
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#todayGoalLabel").textContent()).includes("5,000")), Math.max(150, 3000));
     ok("今日目标更新", (await page.locator("#todayGoalLabel").textContent()).includes("5,000"));
     await page.locator('#view-settings .set-sec[data-sec="write"] .set-row[data-reset="dailyGoal"] .set-reset').click();
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#todayGoalLabel").textContent()).includes("12,000")), Math.max(150, 3000));
     ok("设置单项恢复默认生效", (await page.locator("#todayGoalLabel").textContent()).includes("12,000"));
 
     // 搜索过滤
     await page.fill("#setSearch", "字号");
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator('#view-settings .set-sec[data-sec="read"]').isVisible() &&
+      await page.locator('#view-settings .set-sec[data-sec="about"]').isHidden()), Math.max(250, 3000));
     ok("设置搜索过滤生效",
       await page.locator('#view-settings .set-sec[data-sec="read"]').isVisible() &&
       await page.locator('#view-settings .set-sec[data-sec="about"]').isHidden());
@@ -195,7 +199,7 @@ async function main() {
 
     // 关于分类
     await page.locator('#setNav .set-nav-item[data-sec="about"]').click();
-    await page.waitForTimeout(220);
+    await waitUntil(async () => (await page.locator('#view-settings .set-sec[data-sec="about"]').isVisible()), Math.max(220, 3000));
     ok("切到关于分类", await page.locator('#view-settings .set-sec[data-sec="about"]').isVisible());
 
     ok("关于页有联系邮箱（带复制按钮）",
@@ -207,7 +211,7 @@ async function main() {
       (await page.locator("#aboutDonate .donate-card img").count()) === 2 &&
       (await page.evaluate(() => getComputedStyle(document.querySelector("#aboutDonate .donate-card img")).filter)).includes("blur"));
     await page.locator("#aboutDonate .donate-card").first().click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#aboutDonate .donate-card").first().evaluate((el) => el.classList.contains("clear"))), Math.max(250, 3000));
     ok("点一下赞赏码变清晰",
       await page.locator("#aboutDonate .donate-card").first().evaluate((el) => el.classList.contains("clear")));
     await page.locator("#aboutDonate .donate-card").first().click();
@@ -217,14 +221,14 @@ async function main() {
     await page.locator('#setNav .set-nav-item[data-sec="data"]').click();
     await page.waitForTimeout(250);
     await page.locator("#btnSelfcheck").click();
-    await page.waitForTimeout(650);
+    await waitUntil(async () => ((await page.locator("#selfcheckList .sc-row").count()) >= 7), Math.max(650, 3000));
     ok("一键自检有结果", (await page.locator("#selfcheckList .sc-row").count()) >= 7);
     ok("一键自检正常项存在", (await page.locator('#selfcheckList .sc-row[data-s="ok"]').count()) >= 3);
     ok("数据目录已填充", ((await page.locator("#setDataDir").textContent()) || "").trim().length > 0);
 
     // 关闭设置页返回原模式
     await page.locator("#settingsClose").click();
-    await page.waitForTimeout(450);
+    await waitUntil(async () => (await page.locator("#view-settings").isHidden()), Math.max(450, 3000));
     ok("设置页可关闭", await page.locator("#view-settings").isHidden());
     ok("关闭设置页后回到原模式",
       await page.evaluate(() => !document.body.classList.contains("settings-open")

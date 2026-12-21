@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -48,7 +48,7 @@ async function main() {
     const appearText = (await page.locator("#lfAppearList").textContent()) || "";
     ok("角色卡「查找出场」能反查到日常主稿", hasAppear && appearText.includes("日常") && appearText.includes("沈知微"), appearText.slice(0, 120));
     await page.locator("#lfAppearList .lf-appear-hit").first().click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.locator("#view-daily").isVisible() && ((await page.locator("#dailyEditor .cm-content").textContent()) || "").includes("沈知微")), Math.max(600, 3000));
     ok("点出场记录跳到日常对应文件", await page.locator("#view-daily").isVisible() && ((await page.locator("#dailyEditor .cm-content").textContent()) || "").includes("沈知微"));
 
     console.log("2. 连载项目新建时绑定设定作品 + 导出设定附录入口");
@@ -111,7 +111,7 @@ async function main() {
     const hasLink = await waitFor(() => page.locator("#serialLoreLinks").isVisible(), 4000);
     ok("连载章节顶部显示关联大纲节点", hasLink && ((await page.locator("#serialLoreLinks").textContent()) || "").includes("第一章伏笔"));
     await page.locator("#serialLoreLinks .sll-chip").first().click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => ((await page.locator("#view-lore").isVisible()) && ((await page.locator("#loreEditorForm").textContent()) || "").includes("第一章")), Math.max(600, 3000));
     ok("点关联大纲跳回设定并打开对应节点",
       (await page.locator("#view-lore").isVisible()) && ((await page.locator("#loreEditorForm").textContent()) || "").includes("第一章"));
 
@@ -128,14 +128,14 @@ async function main() {
     await page.locator("#btnTheme").click();
     await page.waitForTimeout(400);
     await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#setStatsSerial").isChecked()), Math.max(250, 3000));
     ok("设置页有「连载计入每日字数」开关", await page.locator("#setStatsSerial").isChecked());
     await page.locator("#setStatsSerial").uncheck();
     await page.waitForTimeout(1300);
     const st = await fetch(server.base + "/api/settings").then((r) => r.json());
     ok("关闭后写入 settings.json", st.settings && st.settings.statsIncludeSerial === false, JSON.stringify(st.settings && st.settings.statsIncludeSerial));
     await page.locator("#setStatsSerial").check();
-    await page.waitForTimeout(1300);
+    await waitUntil(async () => (jsErrors.length === 0), Math.max(1300, 3000));
 
     ok("全程无 JS 异常", jsErrors.length === 0, jsErrors.join(" | "));
     await ctx.close();

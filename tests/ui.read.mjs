@@ -103,7 +103,7 @@ async function main() {
     /* ---- 3. 阅读 ---- */
     console.log("阅读模式");
     await page.locator('.navitem[data-mode="read"]').click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.evaluate(() => document.body.dataset.mode) === "read"), Math.max(600, 3000));
     ok("切到阅读", await page.evaluate(() => document.body.dataset.mode) === "read");
     ok("书卡出现", await page.locator("#thumbgrid .bookcard").count() >= 1);
     ok("没有封面时用程序化书封（纹样 + 首字水印）",
@@ -115,7 +115,8 @@ async function main() {
     const onLibReq = (r) => { if (r.url().includes("/api/library/search")) libSearchReqs++; };
     page.on("request", onLibReq);
     await page.fill("#libSearch", "main");
-    await page.waitForTimeout(600);
+    await waitUntil(async () => ((await page.locator("#thumbgrid .bookcard").count()) === 1 &&
+      (await page.locator("#libHits").isHidden()) && libSearchReqs === 0), Math.max(600, 3000));
     ok("搜书名只过滤书卡，不自动出正文命中",
       (await page.locator("#thumbgrid .bookcard").count()) === 1 &&
       (await page.locator("#libHits").isHidden()) && libSearchReqs === 0,
@@ -124,11 +125,11 @@ async function main() {
 
     // 书库正文搜索：点「搜正文」→ 命中 → 点结果直接进对应章节
     await page.fill("#libSearch", "正文");
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (((await page.locator("#thumbgrid").textContent()) || "").includes("搜正文")), Math.max(400, 3000));
     ok("书名没匹配时提示去点「搜正文」",
       ((await page.locator("#thumbgrid").textContent()) || "").includes("搜正文"));
     await page.locator("#btnLibFulltext").click();
-    await page.waitForTimeout(800);
+    await waitUntil(async () => ((await page.locator("#libHits .libhit").count()) >= 1), Math.max(800, 3000));
     ok("正文搜索结果出现", (await page.locator("#libHits .libhit").count()) >= 1);
     ok("结果里高亮关键词", (await page.locator("#libHits mark").count()) >= 1);
     ok("正文命中表头写明搜索词",
@@ -148,12 +149,12 @@ async function main() {
     const curUrl = (await curReq).url();
     ok("正文搜索带上当前书", curUrl.includes("current="), curUrl);
     await page.fill("#libSearch", "");
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#libHits").isHidden()), Math.max(300, 3000));
     ok("改搜索词后旧正文命中收起", await page.locator("#libHits").isHidden());
 
     // 打开书
     await page.locator("#thumbgrid .bookcard").first().click();
-    await page.waitForTimeout(700);
+    await waitUntil(async () => (await page.locator("#readerView").isVisible()), Math.max(700, 3000));
     ok("阅读器打开", await page.locator("#readerView").isVisible());
     ok("阅读器章末卡片显示", await page.locator("#chapEnd").isVisible());
     ok("书名已填充", (await page.locator("#rbName").textContent()).trim().length > 0);
@@ -163,34 +164,34 @@ async function main() {
     await page.waitForTimeout(600);
     await page.locator("#rtitle").click();
     await page.keyboard.press("Control+f");
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (!(await page.locator("#fbReplaceAll").isVisible())), Math.max(300, 3000));
     ok("阅读模式隐藏替换行", !(await page.locator("#fbReplaceAll").isVisible()));
     await page.fill("#fbFind", "正文");
-    await page.waitForTimeout(500);
+    await waitUntil(async () => ((await page.locator("#rtext mark.find-hit").count()) > 0), Math.max(500, 3000));
     ok("阅读器正文有高亮", (await page.locator("#rtext mark.find-hit").count()) > 0);
     await page.locator("#fbNext").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => ((await page.locator("#rtext mark.find-hit.cur").count()) === 1), Math.max(300, 3000));
     ok("阅读器下一处可定位", (await page.locator("#rtext mark.find-hit.cur").count()) === 1);
 
     /* 切章后正文重建，查找必须跟着重建（旧 mark 已随 innerHTML 消失） */
     await page.locator("#btnNext").click();
-    await page.waitForTimeout(900);
+    await waitUntil(async () => ((await page.locator("#rtext mark.find-hit").count()) > 0), Math.max(900, 3000));
     ok("切章后查找自动重建", (await page.locator("#rtext mark.find-hit").count()) > 0);
     await page.locator("#fbNext").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => ((await page.locator("#rtext mark.find-hit.cur").count()) === 1), Math.max(300, 3000));
     ok("切章后仍能定位", (await page.locator("#rtext mark.find-hit.cur").count()) === 1);
     await page.locator("#fbClose").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => ((await page.locator("#rtext mark.find-hit").count()) === 0), Math.max(350, 3000));
     ok("关查找后正文恢复", (await page.locator("#rtext mark.find-hit").count()) === 0);
 
     // 书签：顶栏按钮，必须在目录抽屉打开之前点（抽屉会盖住顶栏）
     await page.locator("#btnBookmark").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#bmList .bm-item").count() === 1), Math.max(250, 3000));
     ok("书签已添加", await page.locator("#bmList .bm-item").count() === 1);
 
     // 翻页模式
     await page.locator("#btnReadMode").click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await page.evaluate(() => document.body.classList.contains("read-paged"))), Math.max(500, 3000));
     ok("切到翻页模式", await page.evaluate(() => document.body.classList.contains("read-paged")));
     const colW = await page.evaluate(() => document.querySelector("#rtext").style.columnWidth);
     ok("正文已分栏", /px$/.test(colW), colW);
@@ -207,16 +208,16 @@ async function main() {
 
     /* 纯净阅读：进入/退出（setPureRead 曾整个丢失） */
     await page.locator("#btnPure").click();
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await page.evaluate(() => document.body.classList.contains("pure-read"))), Math.max(500, 3000));
     ok("纯净模式进入", await page.evaluate(() => document.body.classList.contains("pure-read")));
     await page.locator("#pureExit").click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (!(await page.evaluate(() => document.body.classList.contains("pure-read")))), Math.max(400, 3000));
     ok("纯净模式退出",
       !(await page.evaluate(() => document.body.classList.contains("pure-read"))));
 
     // 最后再开目录抽屉（展开后会覆盖顶栏按钮）
     await page.locator("#btnToggleSide").click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (await page.locator("#readerDrawer").isVisible()), Math.max(400, 3000));
     ok("目录抽屉打开", await page.locator("#readerDrawer").isVisible());
     ok("目录里能看到书签", await page.locator("#bmList .bm-item").count() === 1);
 
@@ -249,7 +250,7 @@ async function main() {
       JSON.stringify(longHit && longHit.progress));
 
     await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(1800);
+    await waitUntil(async () => (await page.evaluate(() => document.body.classList.contains("read-paged"))), Math.max(1800, 3000));
     ok("阅读模式刷新后仍是翻页",
       await page.evaluate(() => document.body.classList.contains("read-paged")));
     await page.locator('.navitem[data-mode="read"]').click();
@@ -281,58 +282,58 @@ async function main() {
 
     /* 阅读搜索：本章 / 全库 */
     await page.locator("#btnFindRead").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#findbar").isVisible()), Math.max(350, 3000));
     ok("阅读查找栏打开", await page.locator("#findbar").isVisible());
     ok("默认选中本章",
       await page.locator("#fbScopeChapter").evaluate((el) => el.classList.contains("on")));
     await page.locator("#fbScopeLibrary").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#fbScopeLibrary").evaluate((el) => el.classList.contains("on"))), Math.max(300, 3000));
     ok("切到全库",
       await page.locator("#fbScopeLibrary").evaluate((el) => el.classList.contains("on")));
     ok("全库模式输入框提示改为键盘选结果",
       ((await page.locator("#fbFind").getAttribute("placeholder")) || "").includes("选择结果"));
     await page.fill("#fbFind", "正文");
-    await page.waitForTimeout(900);
+    await waitUntil(async () => ((await page.locator("#fbResults .libhit").count()) >= 1), Math.max(900, 3000));
     ok("全库结果出现", (await page.locator("#fbResults .libhit").count()) >= 1);
     const libHead0 = (await page.locator("#fbResults .lh-head").textContent()) || "";
     ok("全库结果表头分「其他书」（当前书无命中）",
       libHead0.includes("其他书") && !libHead0.includes("当前书"), libHead0);
     await page.locator("#fbFind").focus();
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#fbResults .libhit.sel").count()) === 1), Math.max(150, 3000));
     ok("全库结果 ↓ 选中第一项", (await page.locator("#fbResults .libhit.sel").count()) === 1);
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(1400);
+    await waitUntil(async () => ((await page.locator("#rbName").textContent()).includes("main")), Math.max(1400, 3000));
     ok("Enter 打开选中的全库结果",
       (await page.locator("#rbName").textContent()).includes("main"),
       await page.locator("#rbName").textContent());
     ok("跳转后正文有高亮", (await page.locator("#rtext mark.find-hit").count()) >= 1);
     await page.locator("#fbScopeChapter").click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#fbResults").isHidden()), Math.max(300, 3000));
     ok("切回本章隐藏结果", await page.locator("#fbResults").isHidden());
     await page.locator("#fbClose").click();
     await page.waitForTimeout(300);
 
 
     await page.locator('.modeitem[data-mode="read"]').click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#btnHelp").isVisible()), Math.max(300, 3000));
     ok("阅读模式下侧栏「帮助」仍可见", await page.locator("#btnHelp").isVisible());
     if (await page.locator("#btnReadTypo").isVisible()) {
       await page.locator("#btnReadTypo").click();
       await page.waitForTimeout(150);
       await page.locator("#readFontSelect").selectOption("serif");
-      await page.waitForTimeout(150);
+      await waitUntil(async () => ((await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("serif")), Math.max(150, 3000));
       ok("阅读字体切换生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font"))).includes("serif"));
       await page.locator("#readFontSize").fill("24");
       await page.locator("#readFontSize").dispatchEvent("input");
-      await page.waitForTimeout(100);
+      await waitUntil(async () => ((await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font-size").trim())) === "24px"), Math.max(100, 3000));
       ok("阅读字号滑块生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-font-size").trim())) === "24px");
       await page.locator("#readLineWidth").fill("30");
       await page.locator("#readLineWidth").dispatchEvent("input");
-      await page.waitForTimeout(100);
+      await waitUntil(async () => ((await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-width").trim())) === "772px"), Math.max(100, 3000));
       ok("阅读字数滑块生效", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--read-width").trim())) === "772px");
       await page.locator('.rb-tools .tbtn[data-bg="ember"]').click();
-      await page.waitForTimeout(100);
+      await waitUntil(async () => ((await page.evaluate(() => document.querySelector("#readerView").dataset.bg)) === "ember"), Math.max(100, 3000));
       ok("阅读暖褐底色生效", (await page.evaluate(() => document.querySelector("#readerView").dataset.bg)) === "ember");
       await page.keyboard.press("Escape");
       await page.waitForTimeout(100);

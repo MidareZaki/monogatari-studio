@@ -18,7 +18,7 @@ import { mkdtemp, mkdir, copyFile, cp, writeFile, readFile, readdir, rm } from "
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { startTestServer } from "./helpers.mjs";
+import { startTestServer, waitUntil } from "./helpers.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PYTHON = process.env.PYTHON || "python";
@@ -133,7 +133,7 @@ async function main() {
 
     await page.locator("#ddNever").check();
     await page.locator("#ddLater").click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#defaultDirModal").isHidden()), Math.max(350, 3000));
     ok("点「先不用」后弹窗关闭", await page.locator("#defaultDirModal").isHidden());
     const st1 = await waitSettings(server.base, (s) => s.noDefaultDirTip === true);
     ok("勾选「不再展示」已写入设置", st1.noDefaultDirTip === true && !st1.defaultSaveDir,

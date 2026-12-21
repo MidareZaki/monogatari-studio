@@ -90,7 +90,7 @@ async function main() {
 
     /* ---- 5c. 第四视图：设定集 / 关系星图为主 / 隐藏写作底栏 ---- */
     await page.locator('.modeitem[data-mode="lore"]').click();
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#view-lore").isVisible()), Math.max(350, 3000));
     ok("设定模式视图打开", await page.locator("#view-lore").isVisible());
     ok("设定模式侧栏「帮助」仍可见", await page.locator("#btnHelp").isVisible());
     ok("设定模式隐藏写作底栏", await page.locator(".bottomtools").isHidden());
@@ -98,7 +98,7 @@ async function main() {
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(200);
     await page.locator("#lfName").fill("沈知微");
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#loreGraphNodes .lg-node").first().textContent()).includes("沈知微")), Math.max(150, 3000));
     ok("星图节点实时同步角色名", (await page.locator("#loreGraphNodes .lg-node").first().textContent()).includes("沈知微"));
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(150);
@@ -116,22 +116,23 @@ async function main() {
     });
     ok("星图关系连线正确渲染在画布内", edgeInView);
     await page.fill("#loreSearch", "gqh");
-    await page.waitForTimeout(260);
+    await waitUntil(async () => ((await page.locator("#loreGraphNodes .lg-node").count()) === 1 &&
+      ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("顾清和")), Math.max(260, 3000));
     ok("设定搜索支持拼音首字母",
       (await page.locator("#loreGraphNodes .lg-node").count()) === 1 &&
       ((await page.locator("#loreGraphNodes .lg-node").first().textContent()) || "").includes("顾清和"));
     await page.fill("#loreSearch", "");
     await page.waitForTimeout(260);
     await page.locator('#loreEditorForm [data-focus-field="hiddenNotes"]').click();
-    await page.waitForTimeout(150);
+    await waitUntil(async () => (await page.locator("#loreFocusModal").isVisible()), Math.max(150, 3000));
     ok("设定专注编辑弹窗打开", await page.locator("#loreFocusModal").isVisible());
     await page.locator("#loreFocusDone").click();
     await page.waitForTimeout(150);
     await page.locator('#loreCharViewSeg [data-lview="cards"]').click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#loreList .lore-card").first().isVisible()), Math.max(200, 3000));
     ok("次要角色卡片视图可切换", await page.locator("#loreList .lore-card").first().isVisible());
     await page.locator('#loreTabs [data-ltab="entries"]').click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#loreShelf").isVisible()), Math.max(200, 3000));
     ok("世界观左侧分类书架显示", await page.locator("#loreShelf").isVisible());
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(150);
@@ -147,26 +148,26 @@ async function main() {
       await page.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
       await page.mouse.down();
       await page.mouse.move(b1.x + b1.width / 2 + 12, b1.y + b1.height / 2 + 6, { steps: 3 });
-      await page.waitForTimeout(80);
+      await waitUntil(async () => ((await page.locator(".lore-drag-ghost").count()) === 1 && (await page.locator(".drag-placeholder").count()) === 1), Math.max(80, 3000));
       ok("拖拽时生成浮空克隆体与虚线占位", (await page.locator(".lore-drag-ghost").count()) === 1 && (await page.locator(".drag-placeholder").count()) === 1);
       await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 12 });
       await page.waitForTimeout(200);
       await page.mouse.up();
-      await page.waitForTimeout(900);
+      await waitUntil(async () => ((await page.locator(".lore-drag-ghost").count()) === 0 && (await page.locator(".drag-placeholder").count()) === 0), Math.max(900, 3000));
       ok("松手后克隆体飞回并被移除", (await page.locator(".lore-drag-ghost").count()) === 0 && (await page.locator(".drag-placeholder").count()) === 0);
       const secondId = await page.locator("#loreList .lore-card").nth(1).getAttribute("data-lid");
       ok("拖拽后卡片顺序已交换", secondId === firstId);
     }
     await page.locator('#loreTabs [data-ltab="outlines"]').click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#loreTimelineStrip").isVisible()), Math.max(200, 3000));
     ok("横向时间线在时间线标签显示", await page.locator("#loreTimelineStrip").isVisible());
     await page.locator("#btnLoreAdd").click();
     await page.waitForTimeout(200);
     await page.locator("#lfFore").fill("水神流伏笔");
-    await page.waitForTimeout(150);
+    await waitUntil(async () => ((await page.locator("#loreList .lore-card").first().textContent()).includes("水神流伏笔")), Math.max(150, 3000));
     ok("大纲伏笔标记显示", (await page.locator("#loreList .lore-card").first().textContent()).includes("水神流伏笔"));
     await page.locator("#btnLoreSync").click();
-    await page.waitForTimeout(200);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(200, 3000));
     ok("设定同步导出菜单打开", await page.locator("#menu").isVisible());
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
@@ -177,28 +178,31 @@ async function main() {
     const workName1 = ((await page.locator("#loreWorkName").textContent()) || "").trim();
     ok("默认作品名显示", workName1.length > 0, workName1);
     await page.locator("#loreWorkSwitch").click();
-    await page.waitForTimeout(250);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(250, 3000));
     ok("作品菜单打开", await page.locator("#menu").isVisible());
     await page.locator("#menu button").filter({ hasText: "新建作品" }).first().click();
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#textPrompt").isVisible()), Math.max(300, 3000));
     ok("新建作品输入弹窗打开", await page.locator("#textPrompt").isVisible());
     await page.fill("#tpInput", "第二部设定");
     await page.locator("#tpOk").click();
-    await page.waitForTimeout(850);
+    await waitUntil(async () => (((await page.locator("#loreWorkName").textContent()) || "").trim() === "第二部设定"), Math.max(850, 3000));
     ok("新作品成为当前作品", ((await page.locator("#loreWorkName").textContent()) || "").trim() === "第二部设定");
     ok("新作品角色为空（数据隔离）", ((await page.locator("#loreCntChar").textContent()) || "").trim() === "0");
     await page.locator("#loreWorkSwitch").click();
     await page.waitForTimeout(250);
     await page.locator("#menu button").filter({ hasText: workName1 }).first().click();
-    await page.waitForTimeout(850);
+    await waitUntil(async () => (((await page.locator("#loreWorkName").textContent()) || "").trim() === workName1 &&
+      Number(((await page.locator("#loreCntChar").textContent()) || "0").trim()) >= 2), Math.max(850, 3000));
     ok("切回原作品恢复数据",
       ((await page.locator("#loreWorkName").textContent()) || "").trim() === workName1 &&
       Number(((await page.locator("#loreCntChar").textContent()) || "0").trim()) >= 2);
-    ok("后端已保存多作品 v2", await page.evaluate(async () => {
+    const loreV2Saved = () => page.evaluate(async () => {
       const r = await fetch("/api/lore");
       const j = await r.json();
       return !!(j && j.ok && j.lore && j.lore.v === 2 && Array.isArray(j.lore.works) && j.lore.works.length >= 2);
-    }));
+    });
+    await waitUntil(loreV2Saved, 4000);
+    ok("后端已保存多作品 v2", await loreV2Saved());
 
 
     /* ---- 6. 全程无 JS 异常 ---- */

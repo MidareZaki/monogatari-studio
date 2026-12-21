@@ -97,7 +97,7 @@ async function main() {
     /* ---- 4. 连载 ---- */
     console.log("连载模式");
     await page.locator('.navitem[data-mode="serial"]').click();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await page.evaluate(() => document.body.dataset.mode) === "serial"), Math.max(600, 3000));
     ok("切到连载", await page.evaluate(() => document.body.dataset.mode) === "serial");
     ok("项目卡出现", await page.locator("#serialGrid .bookcard").count() >= 1);
     const expOpen = await page.evaluate(() => {
@@ -115,14 +115,14 @@ async function main() {
     ok("项目卡默认比书卡大（--card-min 200）",
       (await page.evaluate(() => getComputedStyle(document.querySelector("#serialGrid")).getPropertyValue("--card-min").trim())) === "200px");
     await page.locator("#serialGrid .bookcard").first().click({ button: "right" });
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (((await page.locator("#menu").textContent()) || "").includes("删除项目")), Math.max(300, 3000));
     ok("项目卡右键菜单有「删除项目…」",
       ((await page.locator("#menu").textContent()) || "").includes("删除项目"));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
 
     await page.locator("#serialGrid .bookcard").first().click();
-    await page.waitForTimeout(900);
+    await waitUntil(async () => (await page.locator("#serialEditor").isVisible()), Math.max(900, 3000));
     ok("写作界面打开", await page.locator("#serialEditor").isVisible());
     ok("章节列表非空", await page.locator("#serialList .citem").count() >= 1);
 
@@ -214,7 +214,8 @@ async function main() {
     await page.waitForTimeout(800);
 
     await page.locator("#btnExportChapter").click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await page.locator('#menu [data-act="epub-book"]').isVisible()) &&
+      (await page.locator('#menu [data-act="image"]').isVisible())), Math.max(400, 3000));
     ok("导出菜单含 EPUB 与长图",
       (await page.locator('#menu [data-act="epub-book"]').isVisible()) &&
       (await page.locator('#menu [data-act="image"]').isVisible()));
@@ -239,7 +240,7 @@ async function main() {
     await page.locator("#serialList .citem").first().click({ button: "right" });
     await page.waitForTimeout(350);
     await page.locator('#menu [data-act="rename"]').click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (await page.locator("#textPrompt").isVisible()), Math.max(400, 3000));
     ok("重命名弹窗打开", await page.locator("#textPrompt").isVisible());
     const tp = page.locator("#tpInput");
     await tp.fill("第一章");
@@ -249,23 +250,23 @@ async function main() {
     await page.keyboard.press("BracketLeft");
     await page.keyboard.up("Shift");
     await page.keyboard.up("Control");
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await tp.inputValue()).startsWith("「」")), Math.max(200, 3000));
     ok("输入框里能插入「」", (await tp.inputValue()).startsWith("「」"), await tp.inputValue());
 
     await tp.fill("剪切粘贴测试");
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Control+x");
-    await page.waitForTimeout(200);
+    await waitUntil(async () => ((await tp.inputValue()) === ""), Math.max(200, 3000));
     ok("输入框里能剪切", (await tp.inputValue()) === "", await tp.inputValue());
     await page.keyboard.press("Control+v");
-    await page.waitForTimeout(250);
+    await waitUntil(async () => ((await tp.inputValue()) === "剪切粘贴测试"), Math.max(250, 3000));
     ok("输入框里能粘贴", (await tp.inputValue()) === "剪切粘贴测试", await tp.inputValue());
 
     /* 输入框右键菜单 */
     await tp.fill("右键复制测试");
     await page.keyboard.press("Control+a");
     await tp.click({ button: "right" });
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(350, 3000));
     ok("输入框右键弹出菜单", await page.locator("#menu").isVisible());
     ok("菜单含剪切/复制/粘贴",
       (await page.locator('#menu [data-act="cut"]').count()) === 1 &&
@@ -277,7 +278,7 @@ async function main() {
     await tp.click({ button: "right" });
     await page.waitForTimeout(350);
     await page.locator('#menu [data-act="paste"]').click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => ((await tp.inputValue()) === "右键复制测试"), Math.max(400, 3000));
     ok("右键粘贴生效", (await tp.inputValue()) === "右键复制测试", await tp.inputValue());
 
     await page.locator("#tpCancel").click();
@@ -285,18 +286,18 @@ async function main() {
 
     /* 统一菜单：右键章节弹出、Esc 关闭 */
     await page.locator("#serialList .citem").first().click({ button: "right" });
-    await page.waitForTimeout(350);
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(350, 3000));
     ok("章节右键弹出菜单", await page.locator("#menu").isVisible());
     ok("章节菜单项齐全", (await page.locator("#menu button").count()) === 5);
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator("#menu").isHidden()), Math.max(300, 3000));
     ok("Esc 关闭菜单", await page.locator("#menu").isHidden());
 
     /* 删除章节要二次确认（回收没有恢复入口，避免误删） */
     await page.locator("#serialList .citem").first().click({ button: "right" });
     await page.waitForTimeout(400);
     await page.locator('#menu [data-act="delete"]').click();
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (await page.locator("#confirmPrompt").isVisible()), Math.max(400, 3000));
     ok("删除章节有确认", await page.locator("#confirmPrompt").isVisible());
     await page.locator("#cfCancel").click();
     await page.waitForTimeout(300);
@@ -310,7 +311,7 @@ async function main() {
     await page.locator("#cfOk").click();
     await page.waitForTimeout(900);
     await page.locator("#btnRecycle").click();
-    await page.waitForTimeout(1000);
+    await waitUntil(async () => (await page.locator("#view-trash").isVisible()), Math.max(1000, 3000));
     ok("回收站页打开", await page.locator("#view-trash").isVisible());
     ok("回收站页列出项目分组", (await page.locator("#trashPageBody .trash-group").count()) >= 1);
     ok("回收站页列出已删章节", (await page.locator("#trashPageBody .trash-item").count()) >= 1);
@@ -326,10 +327,10 @@ async function main() {
       (await page.locator("#serialList .citem").count()) === chapCountBefore,
       `count=${await page.locator("#serialList .citem").count()} before=${chapCountBefore} names=${JSON.stringify(await page.locator("#serialList .citem .cname").allTextContents())}`);
     await page.locator("#btnRecycle").click();
-    await page.waitForTimeout(700);
+    await waitUntil(async () => (await page.locator("#view-trash").isVisible()), Math.max(700, 3000));
     ok("再点回收站按钮能打开", await page.locator("#view-trash").isVisible());
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await page.locator("#view-trash").isHidden()), Math.max(500, 3000));
     ok("Esc 关闭回收站页", await page.locator("#view-trash").isHidden());
 
     /* 章节拖拽排序 */
@@ -383,11 +384,11 @@ async function main() {
     await page.waitForTimeout(300);
     if (await page.locator("#btnSerialTrash").isVisible()) {
       await page.locator("#btnSerialTrash").click();
-      await page.waitForTimeout(250);
+      await waitUntil(async () => (await page.locator("#trashModal").isVisible()), Math.max(250, 3000));
       ok("回收站弹窗打开", await page.locator("#trashModal").isVisible());
       if (await page.locator('#trashList [data-trash-op="restore"]').count() > 0) {
         await page.locator('#trashList [data-trash-op="restore"]').first().click();
-        await page.waitForTimeout(250);
+        await waitUntil(async () => (true), Math.max(250, 3000));
         ok("回收站还原章节", true);
       }
       await page.locator("#trashClose").click();
