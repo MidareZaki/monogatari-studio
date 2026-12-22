@@ -2200,7 +2200,7 @@
   $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄） */
+  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄，另加 6 套有色调的新主题） */
   var THEMES = {
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
@@ -2208,12 +2208,18 @@
     violet: { name: "墨紫", dark: true },
     teal: { name: "深青", dark: true },
     slate: { name: "石墨", dark: true },
+    sakura: { name: "樱霞", dark: true },
+    amber: { name: "琥珀夜", dark: true },
+    forest: { name: "森野", dark: true },
+    voyage: { name: "夜航", dark: true },
     mist: { name: "雾灰", dark: true },
     sage: { name: "青灰", dark: true },
     dusk: { name: "暮紫", dark: true },
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false },
-    parchment: { name: "羊皮", dark: false }
+    parchment: { name: "羊皮", dark: false },
+    xuan: { name: "宣纸", dark: false },
+    azure: { name: "雾蓝", dark: false }
   };
 
   function applyTheme(name) {
@@ -6278,7 +6284,7 @@
     },
     {
       title: "调整环境与数据备份",
-      body: "<p>打开左下角「设置」，你可以按习惯挑选 12 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
+      body: "<p>打开左下角「设置」，你可以按习惯挑选 18 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
         "<p>侧栏自带本地音乐播放器。<br>需要节省空间时，可收起为悬浮球，双击即可放回侧栏。</p>" +
         "<p>如需更换电脑或重装系统，可在「设置 → 数据与备份」中将全部数据打包为 ZIP 备份，并随时恢复。<br>若遇运行异常，也可通过那里的「一键自检」排查环境状态。</p>" +
         "<p>这份指引不必一次记住，之后随时可从左下角「帮助」中重新打开。</p>" +

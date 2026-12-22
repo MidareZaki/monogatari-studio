@@ -35,7 +35,7 @@
   $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄） */
+  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄，另加 6 套有色调的新主题） */
   var THEMES = {
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
@@ -43,12 +43,18 @@
     violet: { name: "墨紫", dark: true },
     teal: { name: "深青", dark: true },
     slate: { name: "石墨", dark: true },
+    sakura: { name: "樱霞", dark: true },
+    amber: { name: "琥珀夜", dark: true },
+    forest: { name: "森野", dark: true },
+    voyage: { name: "夜航", dark: true },
     mist: { name: "雾灰", dark: true },
     sage: { name: "青灰", dark: true },
     dusk: { name: "暮紫", dark: true },
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false },
-    parchment: { name: "羊皮", dark: false }
+    parchment: { name: "羊皮", dark: false },
+    xuan: { name: "宣纸", dark: false },
+    azure: { name: "雾蓝", dark: false }
   };
 
   function applyTheme(name) {

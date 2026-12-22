@@ -105,7 +105,7 @@ async function main() {
     await page.locator("#btnTheme").click();
     await waitUntil(async () => (await page.locator("#view-settings").isVisible()), Math.max(450, 3000));
     ok("设置页打开", await page.locator("#view-settings").isVisible());
-    ok("主题色卡 12 个", await page.locator("#themeGrid .theme-chip").count() === 12);
+    ok("主题色卡 18 个", await page.locator("#themeGrid .theme-chip").count() === 18);
     ok("设置分类导航 6 个", await page.locator("#setNav .set-nav-item").count() === 6);
 
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
