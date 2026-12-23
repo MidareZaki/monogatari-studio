@@ -31,6 +31,7 @@
   var works = [data];
   var activeWorkId = "w_default";
   var activeTab = "characters";   /* characters | entries | outlines */
+  var timelineOpen = false;       /* 设定第四视图：剧情时间线 */
   var charView = "graph";         /* 默认星图为主，卡片为次 */
   var activeFilter = "all";
   var searchQuery = "";
@@ -64,6 +65,77 @@
   function setStatus(txt) {
     var el = $("#loreSaveState");
     if (el) el.textContent = txt;
+  }
+
+  /* 时间线数据：chronicle 直接挂在作品上（后端 _lore_work 白名单保留），不占大纲或灵感条目。 */
+  const hasPoint = o => o && o.kind === "story-mark";
+  const calendarDefaults = () => ({name:"甲龙历", origin:{y:1,m:1,d:1}, months:null});
+  const makeChronicle = () => ({calendar:calendarDefaults(),points:[]});
+  function chron(w=data) { return w.chronicle || (w.chronicle=makeChronicle()); }
+  function readImportedChronicle(text) {
+    const raw = JSON.parse(text);
+    const w = raw.work || (Array.isArray(raw.works) && (raw.works.find(x=>x.id===raw.active)||raw.works[0])) || raw.lore || raw;
+    return ensureArrays(w).chronicle;
+  }
+  function mergeChronicle(incoming, dest) {
+    if (!incoming) return;
+    if (!dest.chronicle || (!dest.chronicle.points.length && !dest.chronicle.customized)) {
+      dest.chronicle = incoming;
+      return;
+    }
+    const dst = chron(dest);
+    if (incoming.points.some(o=>!validDate(o.at,dst.calendar)))
+      throw new Error("两部作品的月长不兼容，请将同步包导入为新作品");
+    const byId=new Map(dst.points.map(p=>[p.id,p]));
+    incoming.points.forEach(p=>byId.set(p.id,p));
+    dst.points=Array.from(byId.values());
+  }
+  const GREGORIAN = [31,28,31,30,31,30,31,31,30,31,30,31];
+  const numMonths = cal => (cal.months || GREGORIAN).length;
+  const isLeap = y => y%4===0 && (y%100!==0 || y%400===0);
+  const monthLen = (y,m,c) => c.months ? c.months[m-1] : m===2 && isLeap(y) ? 29 : GREGORIAN[m-1];
+  const yearDays = c => c.months ? c.months.reduce((a,b)=>a+b,0) : 365.2425;
+  function validDate(a,c) {
+    return a && Number.isInteger(a.y) && Math.abs(a.y)<=999999 && Number.isInteger(a.m) && a.m>0 &&
+      a.m<=numMonths(c) && Number.isInteger(a.d) && a.d>0 && a.d<=monthLen(a.y,a.m,c);
+  }
+  // All calculations use integer days. Year zero and negative years are well defined.
+  function jan(y,c) {
+    const n=y-1;
+    return c.months ? n*yearDays(c) : 365*n+Math.floor(n/4)-Math.floor(n/100)+Math.floor(n/400);
+  }
+  function serial(a,c) {
+    let n=jan(a.y,c)+a.d-1;
+    for (let m=1;m<a.m;m++) n+=monthLen(a.y,m,c);
+    return n;
+  }
+  function civil(n,c) {
+    let y=Math.floor(n/yearDays(c))+1;
+    if (jan(y,c)>n) y--;
+    else if (jan(y+1,c)<=n) y++;
+    let left=n-jan(y,c), m=1;
+    while (m<numMonths(c) && left>=monthLen(y,m,c)) left-=monthLen(y,m++,c);
+    return {y,m,d:left+1};
+  }
+  function atDate(t,c) {
+    return {...civil(serial(c.origin,c)+Math.floor(t/1440),c), minute:((t%1440)+1440)%1440};
+  }
+  function minutesOf(a,c) { return (serial(a,c)-serial(c.origin,c))*1440+(a.minute||0); }
+  function labelDate(a,prec,c) {
+    let s = c.name+" "+a.y+"年";
+    if (prec==="year") return s;
+    s+=a.m+"月";
+    if (prec==="month") return s;
+    s+=a.d+"日";
+    if (prec==="day") return s;
+    return s+" "+String(Math.floor(a.minute/60)).padStart(2,"0")+":"+String(a.minute%60).padStart(2,"0");
+  }
+  function normalizeAt(a,prec) {
+    return {y:a.y, m:prec==="year"?1:a.m, d:["year","month"].includes(prec)?1:a.d, minute:prec==="minute"?a.minute:0};
+  }
+  function dateText(o,i) {
+    const c=chron().calendar;
+    return hasPoint(o) ? labelDate(o.at,o.precision,c) : labelDate(atDate(Number.isFinite(o.storyTime)?o.storyTime:i*1440+720,c),"minute",c);
   }
 
   function ensureArrays(obj) {
@@ -107,7 +179,9 @@
     }, 450);
   }
 
-  function currentList() { return data[activeTab] || []; }
+  function currentList() {
+    return timelineOpen ? data.outlines.concat(chron().points) : data[activeTab] || [];
+  }
 
   function updateCounts() {
     if ($("#loreCntChar")) $("#loreCntChar").textContent = String(data.characters.length);
@@ -146,7 +220,9 @@
 
     if (shelf) shelf.hidden = true;
     var chips = [];
-    if (activeTab === "characters") {
+    if (timelineOpen) {
+      chips.push({k:"all", label:"全部"}, {k:"onlyPoints",label:"独立时间点"}, {k:"onlyOutlines", label:"大纲节点"}, {k:"unresolved", label:"未回收伏笔"});
+    } else if (activeTab === "characters") {
       var factions = {};
       data.characters.forEach(function (c) {
         if (c.faction && c.faction.trim()) factions[c.faction.trim()] = true;
@@ -165,13 +241,18 @@
     box.innerHTML = chips.map(function (c) {
       return '<button class="lore-chip' + (activeFilter === c.k ? " on" : "") + '" data-lf="' + esc(c.k) + '">' + esc(c.label) + "</button>";
     }).join("");
+    if (timelineOpen) {
+      box.insertAdjacentHTML("beforeend", '<button class="lore-chip st-settings" id="stSettings">纪年设置</button><button class="lore-chip" id="stNewOutline" title="同时新建大纲条目">＋ 大纲节点</button>');
+      $("#stSettings").addEventListener("click", timeline.openCalendar);
+      $("#stNewOutline").addEventListener("click", function () { createItem({ outline: true }); });
+    }
   }
 
   function matchesSearch(item) {
     var kw = searchQuery.trim().toLowerCase();
     if (!kw) return true;
     var hay = Object.keys(item).map(function (k) {
-      if (k === "avatar") return "";
+      if (k === "avatar" || k === "storyTime" || k === "bubbleX" || k === "bubbleY") return "";
       var v = item[k];
       return Array.isArray(v) ? v.join(" ") : String(v || "");
     }).join(" ").toLowerCase();
@@ -179,8 +260,10 @@
   }
 
   function filteredItems() {
-    var list = currentList().filter(function (it) {
-      if (!matchesSearch(it)) return false;
+    var list = currentList().filter(function (it, i) {
+      if (!matchesSearch(it) && !(timelineOpen && dateText(it, i).toLowerCase().includes(searchQuery.trim().toLowerCase()))) return false;
+      if (timelineOpen && activeFilter === "onlyPoints") return hasPoint(it);
+      if (timelineOpen && activeFilter === "onlyOutlines") return !hasPoint(it);
       if (activeFilter === "all") return true;
       if (activeTab === "characters") return (it.faction || "").trim() === activeFilter;
       if (activeTab === "entries") {
@@ -223,8 +306,9 @@
     if (hudZoom) hudZoom.hidden = !showGraph;
     if (hudSep) hudSep.hidden = !showGraph;
     if (graphWrap) graphWrap.hidden = !showGraph;
-    if (listEl) listEl.hidden = showGraph;
-    if (tlStrip) tlStrip.hidden = activeTab !== "outlines";
+    if (listEl) listEl.hidden = showGraph || timelineOpen;
+    if (timeline) timeline.show(timelineOpen);
+    if (tlStrip) tlStrip.hidden = activeTab !== "outlines" || timelineOpen;
     if (edCol) edCol.classList.toggle("kind-char", isChar);
   }
 
@@ -359,6 +443,10 @@
     syncModeContainers();
 
     var items = filteredItems();
+    if (timelineOpen) {
+      timeline.render(items);
+      return;
+    }
     if (activeTab === "outlines") renderTimelineStrip(items);
     if (activeTab === "characters" && charView === "graph") {
       renderGraph();

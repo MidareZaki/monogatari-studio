@@ -1227,6 +1227,31 @@ class SmokeTest(unittest.TestCase):
         code, _ = call(self.url("/api/themes/delete"), {"id": tid})
         self.assertEqual(code, 404)
 
+    def test_37_lore_chronicle_roundtrip(self):
+        """剧情时间线（chronicle：纪年 + 独立时间点）随 lore.json 保存并读回。"""
+        code, j = call(self.url("/api/lore"))
+        self.assertTrue(j.get("ok"), j)
+        doc = j["lore"]
+        work = doc["works"][0]
+        work["chronicle"] = {
+            "calendar": {"name": "甲龙历", "origin": {"y": 1, "m": 1, "d": 1}, "months": [30, 29]},
+            "points": [{"id": "mark_1", "kind": "story-mark", "title": "开篇", "notes": "",
+                        "tone": "jade", "precision": "day",
+                        "at": {"y": 1, "m": 1, "d": 2, "minute": 0}, "updated": "2026-01-01 10:00"}],
+            "customized": True,
+        }
+        code, saved = call(self.url("/api/lore"), {"lore": doc})
+        self.assertEqual(code, 200, saved)
+        self.assertTrue(saved.get("ok"), saved)
+        code, j2 = call(self.url("/api/lore"))
+        w2 = j2["lore"]["works"][0]
+        ch = w2.get("chronicle") or {}
+        self.assertEqual((ch.get("calendar") or {}).get("name"), "甲龙历")
+        self.assertEqual((ch.get("calendar") or {}).get("months"), [30, 29])
+        self.assertEqual(len(ch.get("points") or []), 1)
+        self.assertEqual(ch["points"][0]["title"], "开篇")
+        self.assertEqual(ch["points"][0]["kind"], "story-mark")
+
 
 class JsonFallbackUnitTest(unittest.TestCase):
     """store.py 的容错读：主文件坏 → 回退 .bak；坏掉的 .bak 跳过继续往前找。"""

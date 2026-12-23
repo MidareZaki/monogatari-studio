@@ -5,9 +5,17 @@
     reader.onload = function () {
       var text = String(reader.result || "");
       if (window.WSAPI && window.WSAPI.available && window.WSAPI.importLore) {
+        var pendingMarks = null;
+        if (importMode === "merge") {
+          try { pendingMarks = readImportedChronicle(text); } catch (e) { pendingMarks = null; }
+        }
         window.WSAPI.importLore(text, importMode).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "导入失败");
           adoptLoreDoc(r.lore || {});
+          if (pendingMarks) {
+            try { mergeChronicle(pendingMarks, data); } catch (e) { flashStatus("时间线未能合并：" + e.message, "warn"); }
+            persistSoon();
+          }
           saveLocal();
           selectedId = "";
           activeFilter = "all";
@@ -37,8 +45,10 @@
             data = nw;
           } else if (importMode === "replace") {
             ["characters", "entries", "outlines", "relations"].forEach(function (k) { data[k] = inc[k]; });
+            data.chronicle = inc.chronicle || makeChronicle();
             if (inc.name) data.name = String(inc.name).slice(0, 60);
           } else {
+            try { mergeChronicle(inc.chronicle, data); } catch (e) { flashStatus("时间线未能合并：" + e.message, "warn"); }
             ["characters", "entries", "outlines", "relations"].forEach(function (k) {
               var curList = data[k] || [];
               var seen = {};
@@ -77,7 +87,12 @@
     $("#loreTabs").addEventListener("click", function (e) {
       var btn = e.target.closest("[data-ltab]");
       if (!btn) return;
-      activeTab = btn.dataset.ltab;
+      timelineOpen = btn.dataset.ltab === "timeline";
+      activeTab = timelineOpen ? "outlines" : btn.dataset.ltab;
+      if (timelineOpen) {
+        searchQuery = "";
+        $("#loreSearch").value = "";
+      }
       activeFilter = "all";
       selectedId = "";
       $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x === btn); });

@@ -301,6 +301,7 @@
       if (idMap[r.from]) r.from = idMap[r.from];
       if (idMap[r.to]) r.to = idMap[r.to];
     });
+    if (copy.chronicle) copy.chronicle.points.forEach(function (p) { p.id = uid("mark"); });
     return ensureArrays(copy);
   }
 
@@ -362,10 +363,12 @@
      设定回收站 + 里程碑快照
      ================================================================ */
   function trashKindLabel(kind) {
+    if (kind === "story-mark") return "独立时间点";
     return kind === "character" ? "角色" : kind === "entry" ? "词条" : kind === "outline" ? "大纲" : kind === "relation" ? "关系" : "条目";
   }
   function trashItemTitle(rec) {
     var it = (rec && rec.item) || {};
+    if (rec && rec.kind === "story-mark") return it.title || dateText(it, 0);
     if (rec && rec.kind === "relation") {
       var from = null, to = null;
       (data.characters || []).forEach(function (c) { if (c.id === it.from) from = c; if (c.id === it.to) to = c; });
@@ -383,6 +386,17 @@
     return rec;
   }
   function restoreTrashRecord(rec) {
+    if (rec.kind === "story-mark") {
+      var marks = chron().points;
+      if (!validDate(rec.item.at, chron().calendar)) {
+        flashStatus("当前历法没有这个日期，请先恢复原月长再试", "warn");
+        return false;
+      }
+      if (!marks.some(function (o) { return o.id === rec.item.id; })) marks.push(rec.item);
+      data.trash = (data.trash || []).filter(function (x) { return x.id !== rec.id; });
+      data.updated = nowStr();
+      return;
+    }
     var key = rec.kind === "character" ? "characters" : rec.kind === "entry" ? "entries" : rec.kind === "outline" ? "outlines" : "relations";
     if (!Array.isArray(data[key])) data[key] = [];
     var it = rec.item || {};
@@ -416,7 +430,7 @@
   }
   function snapshotCounts(sn) {
     var d = (sn && sn.data) || {};
-    return "角色 " + ((d.characters || []).length) + " · 词条 " + ((d.entries || []).length) + " · 大纲 " + ((d.outlines || []).length);
+    return "角色 " + ((d.characters || []).length) + " · 词条 " + ((d.entries || []).length) + " · 大纲 " + ((d.outlines || []).length) + (d.chronicle ? " · 时间点 " + d.chronicle.points.length : "");
   }
   function renderLoreSnaps() {
     var box = $("#loreSnapList");
@@ -442,7 +456,7 @@
       id: uid("sn"), name: name, time: nowStr(),
       data: JSON.parse(JSON.stringify({
         characters: data.characters || [], entries: data.entries || [],
-        outlines: data.outlines || [], relations: data.relations || []
+        outlines: data.outlines || [], relations: data.relations || [], chronicle: chron()
       }))
     };
     data.snapshots.unshift(sn);
@@ -454,13 +468,14 @@
     flashStatus("已保存快照「" + name + "」", "ok");
   }
   function restoreLoreSnapshot(sn) {
-    askConfirm("恢复快照「" + (sn.name || "") + "」？", "现在的角色、词条、大纲和关系会回到这份快照的样子", { danger: true, okLabel: "恢复" }).then(function (ok) {
+    askConfirm("恢复快照「" + (sn.name || "") + "」？", sn.data && sn.data.chronicle ? "将恢复角色、词条、大纲、关系、独立时间点和纪年设置。" : "此旧快照仅恢复角色、词条、大纲和关系，保留独立时间点与纪年设置。", { danger: true, okLabel: "恢复" }).then(function (ok) {
       if (!ok) return;
       var d = sn.data || {};
       data.characters = JSON.parse(JSON.stringify(d.characters || []));
       data.entries = JSON.parse(JSON.stringify(d.entries || []));
       data.outlines = JSON.parse(JSON.stringify(d.outlines || []));
       data.relations = JSON.parse(JSON.stringify(d.relations || []));
+      if (d.chronicle) data.chronicle = JSON.parse(JSON.stringify(d.chronicle));
       selectedId = "";
       activeFilter = "all";
       data.updated = nowStr();
@@ -523,7 +538,8 @@
   function openWork(workId, tab, itemId) {
     if (workId && workId !== activeWorkId) switchWork(workId);
     if (tab) {
-      activeTab = tab;
+      timelineOpen = tab === "timeline";
+      activeTab = timelineOpen ? "outlines" : tab;
       activeFilter = "all";
       $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x.dataset.ltab === tab); });
     }
@@ -631,7 +647,7 @@
         renderLoreTrash();
         return;
       }
-      restoreTrashRecord(rec);
+      if (restoreTrashRecord(rec) === false) return;
       renderLoreTrash();
       renderList(false);
       renderEditor();
@@ -673,5 +689,3 @@
     });
   })();
 
-  renderList(false);
-})();

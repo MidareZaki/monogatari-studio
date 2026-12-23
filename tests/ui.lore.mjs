@@ -172,6 +172,34 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
 
+    /* ---- 剧情时间线（第四视图）：右键新建 / 右键删除 / 纪年设置 ---- */
+    await page.locator('#loreTabs [data-ltab="timeline"]').click();
+    await waitUntil(async () => (await page.locator("#stCanvas").isVisible()), Math.max(250, 3000));
+    ok("时间线视图打开", await page.locator("#stCanvas").isVisible());
+    ok("时间线工具条显示纪年", ((await page.locator("#stName").textContent()) || "").trim().length > 0);
+    const tlBefore = await page.locator("#stCanvas .st-card").count();
+    const tlBox = await page.locator("#stCanvas").boundingBox();
+    await page.mouse.click(tlBox.x + 24, tlBox.y + 24, { button: "right" });
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(200, 3000));
+    ok("时间线右键空白弹出菜单", await page.locator("#menu").isVisible());
+    ok("右键菜单有「在此新建时间点」", (await page.locator("#menu button").filter({ hasText: "在此新建时间点" }).count()) === 1);
+    await page.locator("#menu button").filter({ hasText: "在此新建时间点" }).first().click();
+    await waitUntil(async () => (await page.locator("#stCanvas .st-card").count()) === tlBefore + 1, Math.max(350, 3000));
+    ok("右键新建时间点成功", (await page.locator("#stCanvas .st-card").count()) === tlBefore + 1);
+    await page.locator("#stCanvas .st-card").first().click({ button: "right" });
+    await waitUntil(async () => (await page.locator("#menu").isVisible()), Math.max(200, 3000));
+    ok("右键节点弹出菜单（含删除）", (await page.locator("#menu button").filter({ hasText: "删除这个" }).count()) >= 1);
+    await page.locator("#menu button").filter({ hasText: "删除这个" }).first().click();
+    await waitUntil(async () => (await page.locator("#confirmPrompt").isVisible()), Math.max(200, 3000));
+    await page.locator("#cfOk").click();
+    await waitUntil(async () => (await page.locator("#stCanvas .st-card").count()) === tlBefore, Math.max(500, 3000));
+    ok("右键删除节点成功", (await page.locator("#stCanvas .st-card").count()) === tlBefore);
+    await page.locator("#stSettings").click();
+    await waitUntil(async () => (await page.locator("#stCalendar").isVisible()), Math.max(200, 3000));
+    ok("纪年设置弹窗打开", await page.locator("#stCalendar").isVisible());
+    await page.locator("#stCalCancel").click();
+    await page.waitForTimeout(200);
+
 
     /* ---- 5d. 设定多作品：切换器 / 新建 / 切换 / 数据隔离 ---- */
     ok("设定作品切换器显示", await page.locator("#loreWorkSwitch").isVisible());

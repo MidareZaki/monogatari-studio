@@ -70,6 +70,10 @@
     }
     edCol.classList.add("open");
     form.hidden = false;
+    if (timelineOpen && hasPoint(item)) {
+      timeline.pointEditor(item, form);
+      return;
+    }
 
     if (activeTab === "characters") {
       var swatches = COLORS.map(function (col) {
@@ -269,6 +273,7 @@
         '<div class="lf-field"><div class="lf-label-row"><label>分场大纲与剧情备忘</label><button type="button" class="lf-expand-btn" data-focus-field="notes">专注编辑</button></div><textarea id="lfNotes" style="min-height:190px" placeholder="起承转合、出场人物、节奏提醒…">' + esc(item.notes || "") + "</textarea></div>" +
         '<div class="lf-foot"><span class="lore-status">更新于 ' + esc(item.updated || nowStr()) + '</span><button class="btn ghost danger" id="btnLoreDel">删除节点</button></div>';
 
+      if (timelineOpen) timeline.editor(item, form);
       $("#lfVol").addEventListener("input", function () { item.volume = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
       $("#lfTone").addEventListener("change", function () { item.tone = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
       $("#lfStatus").addEventListener("change", function () { item.status = this.value; item.updated = nowStr(); renderList(false); persistSoon(); });
@@ -333,11 +338,11 @@
           }).catch(wsCatch("lore"));
         }
         loadChaps(item.projectDir, item.chapterFile);
-        selP.addEventListener("change", function () { item.projectDir = selP.value; item.chapterFile = ""; item.chapterName = ""; item.updated = nowStr(); loadChaps(item.projectDir, ""); persistSoon(); });
+        selP.addEventListener("change", function () { item.projectDir = selP.value; item.chapterFile = ""; item.chapterName = ""; item.updated = nowStr(); loadChaps(item.projectDir, ""); if (timelineOpen) renderList(false); persistSoon(); });
         selC.addEventListener("change", function () {
           item.chapterFile = selC.value;
           item.chapterName = selC.options[selC.selectedIndex] ? selC.options[selC.selectedIndex].textContent : "";
-          item.updated = nowStr(); persistSoon();
+          item.updated = nowStr(); if (timelineOpen) renderList(false); persistSoon();
         });
         if ($("#btnLoreJumpChapter")) $("#btnLoreJumpChapter").addEventListener("click", function () {
           if (item.projectDir && item.chapterFile && window.WSJump) window.WSJump.openSerialChapter(item.projectDir, item.chapterFile);
@@ -356,14 +361,14 @@
     var delBtn = $("#btnLoreDel");
     if (delBtn) {
       delBtn.addEventListener("click", function () {
-        askConfirm("移到回收站？", "删掉后会先在回收站歇着，随时能在顶部「回收站」找回").then(function (ok) {
+        askConfirm("移到回收站？", activeTab === "outlines" ? "时间线和大纲共用此节点。删除后两处都会移除，可在设定回收站恢复。" : "删掉后会先在回收站歇着，随时能在顶部「回收站」找回").then(function (ok) {
           if (!ok) return;
           var rels = activeTab === "characters"
             ? (data.relations || []).filter(function (r) { return r.from === item.id || r.to === item.id; })
             : [];
           var kind = activeTab === "characters" ? "character" : (activeTab === "entries" ? "entry" : "outline");
           pushTrashRecord(kind, item, rels);
-          data[activeTab] = currentList().filter(function (x) { return x.id !== item.id; });
+          data[activeTab] = data[activeTab].filter(function (x) { return x.id !== item.id; });
           if (activeTab === "characters") {
             data.relations = (data.relations || []).filter(function (r) { return r.from !== item.id && r.to !== item.id; });
           }
@@ -377,7 +382,11 @@
     }
   }
 
-  function createItem() {
+  function createItem(placement) {
+    if (timelineOpen && !(placement && placement.outline)) {
+      timeline.newPoint(placement);
+      return;
+    }
     var item;
     if (activeTab === "characters") {
       item = {
@@ -407,13 +416,21 @@
         title: "大纲节点 " + (data.outlines.length + 1),
         status: "idea", tone: "setup", foreshadow: "", resolved: false, notes: "", updated: nowStr()
       };
+      if (timelineOpen) {
+        if (activeFilter.indexOf("tone:") === 0) item.tone = activeFilter.slice(5);
+        activeFilter = "all";
+        searchQuery = "";
+        $("#loreSearch").value = "";
+        timeline.place(item, placement);
+      }
       data.outlines.push(item);
     }
     selectedId = item.id;
     renderList(false);
     renderEditor();
     persistSoon();
-    var firstInput = $("#loreEditorForm input:not([type=file])");
+    if (timelineOpen) timeline.locate(item.id, false);
+    var firstInput = timelineOpen ? $("#lfTitle") : $("#loreEditorForm input:not([type=file])");
     if (firstInput) { firstInput.focus(); firstInput.select(); }
   }
 

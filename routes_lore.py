@@ -33,6 +33,8 @@ class LoreRoutes:
         }
         for k in ("characters", "entries", "outlines", "relations", "trash", "snapshots", "ideas"):
             out[k] = w.get(k) if isinstance(w.get(k), list) else []
+        if isinstance(w.get("chronicle"), dict):
+            out["chronicle"] = w["chronicle"]          # 剧情时间线（纪年 + 独立时间点），整体透传
         return out
 
     def _lore_default(self):
