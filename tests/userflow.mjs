@@ -274,8 +274,8 @@ async function main() {
     await page.waitForSelector("#serialEditor", { state: "visible", timeout: 8000 });
     await page.waitForTimeout(700);
     await page.locator("#btnSerialGauge").click();
-    await waitUntil(async () => (await page.locator("#serialEditor .gauge").isVisible()), Math.max(450, 3000));
-    ok("连载仪表盘可展开", await page.locator("#serialEditor .gauge").isVisible());
+    await waitUntil(async () => (await page.locator("#assistProg .gauge").isVisible()), Math.max(450, 3000));
+    ok("连载仪表盘可展开", await page.locator("#assistProg .gauge").isVisible());
     ok("进入连载写作界面时发布球收起（只在项目库显示）",
       await page.locator("#serialPubBall").isHidden());
     const cname = ((await page.locator("#serialList .cname").first().textContent()) || "").trim();
@@ -298,7 +298,7 @@ async function main() {
     const wbMeta = ((await page.locator("#wbMeta").textContent()) || "").trim();
     ok("连载保存后项目字数/已写章数刷新", wbMeta.includes("1/1") && !wbMeta.includes("· 0 字"), wbMeta);
     await shot(page, "15-serial");
-    await page.locator("#serialEditor .gauge").screenshot({ path: path.join(OUT, "15b-serial-gauge.png") });
+    await page.locator("#assistProg .gauge").screenshot({ path: path.join(OUT, "15b-serial-gauge.png") });
     await page.locator("#btnExportChapter").click();
     await page.waitForSelector("#menu", { state: "visible", timeout: 3000 });
     ok("连载导出菜单打开", await page.locator("#menu").isVisible());

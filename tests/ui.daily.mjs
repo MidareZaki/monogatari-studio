@@ -319,9 +319,8 @@ async function main() {
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+End");
     await page.locator("#btnQuickRef").click();
-    await waitUntil(async () => (await page.locator("#quickRefDrawer").evaluate((el) => el.classList.contains("open"))), Math.max(300, 3000));
-    ok("点「速查」打开资料速查抽屉",
-      await page.locator("#quickRefDrawer").evaluate((el) => el.classList.contains("open")));
+    await waitUntil(async () => (await page.locator("#quickRefDrawer").isVisible()), Math.max(300, 3000));
+    ok("点「速查」打开资料速查抽屉", await page.locator("#quickRefDrawer").isVisible());
     await waitUntil(async () => ((await page.locator("#qrList .qr-item").count()) === 3), Math.max(400, 3000));
     ok("速查抽屉列出设定条目",
       (await page.locator("#qrList .qr-item").count()) === 3,
@@ -334,9 +333,8 @@ async function main() {
     const qrText = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
     ok("点速查条目把名字插入到光标", qrText.includes("沈知微"), qrText.slice(-30));
     await page.locator("#qrClose").click();
-    await waitUntil(async () => (await page.locator("#quickRefDrawer").evaluate((el) => !el.classList.contains("open"))), Math.max(200, 3000));
-    ok("速查抽屉可关闭",
-      await page.locator("#quickRefDrawer").evaluate((el) => !el.classList.contains("open")));
+    await waitUntil(async () => (await page.locator("#quickRefDrawer").isHidden()), Math.max(200, 3000));
+    ok("速查抽屉可关闭", await page.locator("#quickRefDrawer").isHidden());
     await page.unroute("**/api/lore");
 
     /* 灵感卡片：添加 / 置顶 / 搜索 / 插入正文 / 删除（挂在 WSLore.ideas） */

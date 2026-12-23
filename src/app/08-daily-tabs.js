@@ -6,9 +6,7 @@
     this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
   });
   $("#btnSerialGauge").addEventListener("click", function () {
-    var off = serialCols.classList.toggle("gauge-off");
-    this.classList.toggle("on", off);
-    this.title = (off ? "展开仪表" : "收起仪表") + " (Ctrl+])";
+    if (typeof assistToggle === "function") assistToggle("prog");
   });
 
   /* ---------- 连载底部工具栏已并入页面底部工具条（见文件末尾的 #btnFontCycle） ---------- */

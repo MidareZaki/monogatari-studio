@@ -92,17 +92,7 @@
   (function bindQuickRef() {
     var qrDrawer = $("#quickRefDrawer");
     if (!qrDrawer) return;
-    var QR_W_KEY = "ws.quickRefWidth";
     var qrAll = [];                       /* 当前设定作品拍平后的条目 */
-
-    function qrClamp(w) { return Math.max(220, Math.min(520, w)); }
-
-    function applyQuickRefWidth(w) {
-      var px = qrClamp(Number(w) || 280);
-      qrDrawer.style.width = px + "px";
-      return px;
-    }
-    try { applyQuickRefWidth(Number(localStorage.getItem(QR_W_KEY)) || 280); } catch (err) { applyQuickRefWidth(280); }
 
     function qrFlatten(lore) {
       var out = [];
@@ -156,20 +146,14 @@
       }).catch(function () { qrAll = []; qrRender(); });
     }
 
-    function qrOpen() {
-      qrDrawer.classList.add("open");
-      qrDrawer.setAttribute("aria-hidden", "false");
-      if ($("#btnQuickRef")) $("#btnQuickRef").classList.add("on");
+    function qrClose() { assistClose(); }
+    window.__assistOpenHook = window.__assistOpenHook || {};
+    window.__assistOpenHook.ref = function () {
       qrRender();
       qrLoad();
       var inp = $("#qrSearch");
       if (inp) setTimeout(function () { try { inp.focus(); } catch (err) { /* 忽略 */ } }, 60);
-    }
-    function qrClose() {
-      qrDrawer.classList.remove("open");
-      qrDrawer.setAttribute("aria-hidden", "true");
-      if ($("#btnQuickRef")) $("#btnQuickRef").classList.remove("on");
-    }
+    };
 
     function qrInsert(text) {
       if (!text) return false;
@@ -187,9 +171,7 @@
     window.__wsInsertText = qrInsert;   /* 灵感卡片等也复用它插入到光标 */
 
     if ($("#btnQuickRef")) {
-      $("#btnQuickRef").addEventListener("click", function () {
-        if (qrDrawer.classList.contains("open")) qrClose(); else qrOpen();
-      });
+      $("#btnQuickRef").addEventListener("click", function () { assistToggle("ref"); });
     }
     if ($("#qrClose")) $("#qrClose").addEventListener("click", qrClose);
     if ($("#qrSearch")) $("#qrSearch").addEventListener("input", qrRender);
@@ -202,34 +184,6 @@
         if (qrInsert(it.insert)) flashStatus("已插入「" + it.insert + "」", "ok");
       });
     }
-    /* 拖左边缘调宽度（按界面缩放折算），双击恢复默认；宽度记在 localStorage */
-    var grip = $("#qrGrip");
-    if (grip) {
-      grip.addEventListener("mousedown", function (e) {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        var startX = e.clientX;
-        var startW = parseFloat(qrDrawer.style.width) || 280;
-        var z = parseFloat(document.body.style.zoom) || 1;
-        function onMove(ev) {
-          qrDrawer.style.width = qrClamp(startW + (startX - ev.clientX) / z) + "px";
-        }
-        function onUp() {
-          document.removeEventListener("mousemove", onMove);
-          document.removeEventListener("mouseup", onUp);
-          try { localStorage.setItem(QR_W_KEY, String(Math.round(qrDrawer.offsetWidth))); } catch (err2) { /* 忽略 */ }
-        }
-        document.addEventListener("mousemove", onMove);
-        document.addEventListener("mouseup", onUp);
-      });
-      grip.addEventListener("dblclick", function () {
-        applyQuickRefWidth(280);
-        try { localStorage.setItem(QR_W_KEY, "280"); } catch (err3) { /* 忽略 */ }
-      });
-    }
-    document.addEventListener("keydown", function (e) {
-      if (e && e.key === "Escape" && qrDrawer.classList.contains("open")) qrClose();
-    });
   })();
 
   /* ================================================================
@@ -287,16 +241,16 @@
     }
 
     if ($("#btnIdeas")) {
-      $("#btnIdeas").addEventListener("click", function () {
-        ideasModal.hidden = false;
-        if ($("#ideaSearch")) $("#ideaSearch").value = "";
-        renderIdeas();
-        var inp = $("#ideaInput");
-        if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* 忽略 */ } }, 60);
-      });
+      $("#btnIdeas").addEventListener("click", function () { assistToggle("idea"); });
     }
-    if ($("#ideasClose")) $("#ideasClose").addEventListener("click", function () { ideasModal.hidden = true; });
-    ideasModal.addEventListener("click", function (e) { if (e.target === ideasModal) ideasModal.hidden = true; });
+    window.__assistOpenHook = window.__assistOpenHook || {};
+    window.__assistOpenHook.idea = function () {
+      if ($("#ideaSearch")) $("#ideaSearch").value = "";
+      renderIdeas();
+      var inp = $("#ideaInput");
+      if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* 忽略 */ } }, 60);
+    };
+    if ($("#ideasClose")) $("#ideasClose").addEventListener("click", function () { assistClose(); });
     if ($("#ideaAdd")) $("#ideaAdd").addEventListener("click", addIdea);
     if ($("#ideaInput")) {
       $("#ideaInput").addEventListener("keydown", function (e) {
@@ -326,7 +280,7 @@
           if (!writing && typeof setMode === "function") setMode("daily");
           setTimeout(function () {
             if (window.__wsInsertText && window.__wsInsertText(it.text)) {
-              ideasModal.hidden = true;
+              assistClose();
               flashStatus("灵感已经插进正文啦", "ok");
             }
           }, writing ? 0 : 140);

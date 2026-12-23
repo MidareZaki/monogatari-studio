@@ -120,13 +120,10 @@
     $("#serialLibrary").hidden = true;
     $("#serialEditor").hidden = false;
     document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
-    /* 进入项目默认：目录展开、仪表收起 */
+    /* 进入项目默认：目录展开（进度在右侧辅助区按需打开） */
     serialCols.classList.remove("collapsed");
-    serialCols.classList.add("gauge-off");
     $("#btnSerialSide").classList.remove("on");
     $("#btnSerialSide").title = "收起目录（Ctrl+[）";
-    $("#btnSerialGauge").classList.add("on");
-    $("#btnSerialGauge").title = "展开仪表（Ctrl+]）";
     $("#wintitle").textContent = "连载 · " + p.title;
     ANIM.listIn($("#serialList"), ".citem");
   }

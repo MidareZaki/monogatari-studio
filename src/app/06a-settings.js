@@ -28,11 +28,18 @@
   }
 
   $("#btnTheme").addEventListener("click", function () { openSettings(); });
+  window.__assistOpenHook = window.__assistOpenHook || {};
+  window.__assistOpenHook.hist = function () { loadHistory(); };
   $("#btnHistory").addEventListener("click", function () {
-    openSideDrawer($("#historyDrawer"));
-    loadHistory();
+    if (typeof assistToggle === "function") assistToggle("hist");
+    else { openSideDrawer($("#historyDrawer")); loadHistory(); }
   });
-  $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
+  $$(".sd-close").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (typeof assistClose === "function") assistClose();
+      closeSideDrawer();
+    });
+  });
   panelMask.addEventListener("click", closeSideDrawer);
 
   /* 设置：配色主题（13 套经典 + 夜航 / 暖炭陶土 / 酒红鎏金 / 灯塔薄荷 / 霓虹酸橙 / 夜阑诸色 / 旧纸茶褐） */
@@ -374,6 +381,7 @@
       paintWordCount();
       markDirty();
       flashStatus("已恢复到编辑器 · " + r.chars.toLocaleString("zh-CN") + " 字 · 保存后生效", "ok");
+      if (typeof assistClose === "function") assistClose();
       closeSideDrawer();
     }).catch(function (e) {
       flashStatus("恢复失败：" + e.message, "err");

@@ -136,6 +136,7 @@
       </div>
     </header>
 
+    <div class="workrow">
     <div class="views" id="views">
 
       <!-- ---------- 日常模式 ---------- -->
@@ -397,18 +398,6 @@
 
           </div>
 
-          <aside class="gauge">
-            <div class="ring small" aria-label="今日目标 61%">
-              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" id="gaugeBar" cx="22" cy="22" r="18" style="stroke-dashoffset:42"/></svg>
-              <span id="gaugePct">—</span>
-            </div>
-            <div class="gline"><span>今日已写</span><b id="gaugeToday">—</b></div>
-            <div class="gline"><span>速度</span><b id="gaugeSpeed">—</b></div>
-            <div class="gline"><span>本章</span><b id="gaugeChapter">—</b></div>
-            <div class="gline"><span>还差</span><b id="gaugeRemain">—</b></div>
-            <div class="spark-head"><span>近 7 天字数</span><em id="streakText">—</em></div>
-            <div class="spark" id="sparkBars"></div>
-          </aside>
         </div>
         </div>
         <button type="button" class="pub-ball" id="serialPubBall" title="发布页" aria-label="打开发布页" aria-haspopup="dialog">
@@ -844,16 +833,74 @@
 
     </div>
 
-    <!-- 资料速查抽屉（写作页右侧，可拖宽；搜设定里的角色 / 词条 / 大纲，点击插入到光标） -->
-    <aside class="quickref" id="quickRefDrawer" aria-hidden="true" aria-label="资料速查">
-      <div class="qr-grip" id="qrGrip" title="拖一下就能调宽度，双击还原默认"></div>
-      <div class="qr-head">
-        <b>资料速查</b>
-        <button type="button" class="qr-close" id="qrClose" title="关闭">×</button>
+    <!-- 右侧统一辅助区（S2 · A 布局）：资料 / 进度 / 历史 / 灵感 四个页签共用一列，状态各自保留 -->
+    <aside class="assist" id="assistPane" hidden aria-label="辅助区">
+      <div class="assist-grip" id="assistGrip" title="拖一下调整辅助区宽度，双击还原默认"></div>
+      <div class="assist-tabs" role="tablist" aria-label="辅助区">
+        <button class="assist-tab" data-atab="ref" role="tab" title="资料速查：搜角色 / 词条 / 大纲，点一下插到光标处">资料</button>
+        <button class="assist-tab" data-atab="prog" role="tab" title="今日目标与近 7 天字数">进度</button>
+        <button class="assist-tab" data-atab="hist" role="tab" title="历史版本：每 30 秒留一份快照">历史</button>
+        <button class="assist-tab" data-atab="idea" role="tab" title="灵感卡片：随手记句子 / 画面 / 桥段">灵感</button>
+        <button class="assist-close" id="assistClose" title="收起辅助区（Esc）" aria-label="收起辅助区">✕</button>
       </div>
-      <input class="libsearch qr-search" id="qrSearch" placeholder="搜索角色 / 词条 / 大纲…" aria-label="搜索设定" spellcheck="false">
-      <div class="qr-list" id="qrList"><div class="qr-empty">输个关键词就能开始找啦</div></div>
+      <div class="assist-body">
+        <section class="assist-pane" data-atab="ref" id="quickRefDrawer" role="tabpanel" aria-label="资料速查">
+          <div class="qr-head">
+            <b>资料速查</b>
+            <button type="button" class="qr-close" id="qrClose" title="收起辅助区">×</button>
+          </div>
+          <input class="libsearch qr-search" id="qrSearch" placeholder="搜索角色 / 词条 / 大纲…" aria-label="搜索设定" spellcheck="false">
+          <div class="qr-list" id="qrList"><div class="qr-empty">输个关键词就能开始找啦</div></div>
+        </section>
+
+        <section class="assist-pane" data-atab="prog" id="assistProg" role="tabpanel" aria-label="进度">
+          <aside class="gauge">
+            <div class="ring small" aria-label="今日目标 61%">
+              <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/><circle class="bar" id="gaugeBar" cx="22" cy="22" r="18" style="stroke-dashoffset:42"/></svg>
+              <span id="gaugePct">—</span>
+            </div>
+            <div class="gline"><span>今日已写</span><b id="gaugeToday">—</b></div>
+            <div class="gline"><span>速度</span><b id="gaugeSpeed">—</b></div>
+            <div class="gline"><span>本章</span><b id="gaugeChapter">—</b></div>
+            <div class="gline"><span>还差</span><b id="gaugeRemain">—</b></div>
+            <div class="spark-head"><span>近 7 天字数</span><em id="streakText">—</em></div>
+            <div class="spark" id="sparkBars"></div>
+          </aside>
+        </section>
+
+        <section class="assist-pane" data-atab="hist" id="historyDrawer" role="tabpanel" aria-label="历史版本">
+  <div class="sd-head">
+    <span>历史版本</span>
+    <button class="sd-close" data-close="historyDrawer" aria-label="关闭">✕</button>
+  </div>
+  <div class="sd-body">
+    <div class="hist-hint">每 30 秒帮你留一份历史版本，内容没改动就不重复存，每文件最多留 20 份</div>
+    <div class="hist-list" id="histList">
+      <div class="hist-empty">正在读取…</div>
+    </div>
+    <div class="hist-foot">
+      <button class="btn ghost" id="histDiffBtn">对比当前</button>
+      <button class="btn accent" id="histRestore">恢复这个版本</button>
+    </div>
+  </div>
+        </section>
+
+        <section class="assist-pane" data-atab="idea" id="ideasModal" role="tabpanel" aria-label="灵感卡片">
+          <div class="assist-ideahead"><h3>灵感卡片 <span class="idea-work" id="ideaWorkName"></span></h3></div>
+          <p class="modalnote">灵光一现的句子、画面或桥段先存这儿，置顶的排前面，点「插入」就能放进正文光标处</p>
+          <div class="idea-addrow">
+            <input class="libsearch" id="ideaInput" placeholder="写一条灵感…" aria-label="新灵感" spellcheck="false">
+            <button class="btn accent" id="ideaAdd">添加</button>
+          </div>
+          <input class="libsearch idea-search" id="ideaSearch" placeholder="搜索灵感…" aria-label="搜索灵感" spellcheck="false">
+          <div class="trash-list" id="ideaList"></div>
+          <div class="assist-foot">
+            <button class="btn ghost" id="ideasClose">收起</button>
+          </div>
+        </section>
+      </div>
     </aside>
+    </div>
 
     <!-- 底部工具条：按「编辑 / 检查 / 资料 / 工具 / 文件」分组（S2 · A 布局） -->
     <div class="bottomtools">
@@ -1030,23 +1077,6 @@
   <div class="fb-results" id="fbResults" hidden></div>
 </div>
 
-<!-- ============ 历史版本抽屉 ============ -->
-<aside class="sidedrawer" id="historyDrawer" hidden>
-  <div class="sd-head">
-    <span>历史版本</span>
-    <button class="sd-close" data-close="historyDrawer" aria-label="关闭">✕</button>
-  </div>
-  <div class="sd-body">
-    <div class="hist-hint">每 30 秒帮你留一份历史版本，内容没改动就不重复存，每文件最多留 20 份</div>
-    <div class="hist-list" id="histList">
-      <div class="hist-empty">正在读取…</div>
-    </div>
-    <div class="hist-foot">
-      <button class="btn ghost" id="histDiffBtn">对比当前</button>
-      <button class="btn accent" id="histRestore">恢复这个版本</button>
-    </div>
-  </div>
-</aside>
 
 <!-- ============ 新建项目（连载） ============ -->
 <div class="modal" role="dialog" aria-modal="true" id="projectDialog" hidden>
@@ -1150,22 +1180,6 @@
   </div>
 </div>
 
-<!-- ============ 灵感卡片 ============ -->
-<div class="modal" role="dialog" aria-modal="true" id="ideasModal" hidden>
-  <div class="modalbox" style="width:min(560px,92vw)">
-    <h3>灵感卡片 <span class="idea-work" id="ideaWorkName"></span></h3>
-    <p class="modalnote">灵光一现的句子、画面或桥段先存这儿，置顶的排前面，点「插入」就能放进正文光标处</p>
-    <div class="idea-addrow">
-      <input class="libsearch" id="ideaInput" placeholder="写一条灵感…" aria-label="新灵感" spellcheck="false">
-      <button class="btn accent" id="ideaAdd">添加</button>
-    </div>
-    <input class="libsearch" id="ideaSearch" placeholder="搜索灵感…" aria-label="搜索灵感" spellcheck="false" style="width:100%;margin-bottom:8px">
-    <div class="trash-list" id="ideaList" style="max-height:42vh"></div>
-    <div class="modalfoot">
-      <button class="btn ghost" id="ideasClose">关闭</button>
-    </div>
-  </div>
-</div>
 
 <!-- ============ 连载回收站弹层 ============ -->
 <div class="modal" role="dialog" aria-modal="true" id="trashModal" hidden>

@@ -43,6 +43,11 @@
       e.preventDefault();
       return;
     }
+    if (typeof assistIsOpen === "function" && assistIsOpen()) {
+      assistClose();
+      e.preventDefault();
+      return;
+    }
     if (findbar && !findbar.hidden) {
       closeFind();
       handled = true;

@@ -453,4 +453,93 @@
     });
   })();
 
+
+  /* ================================================================
+     右侧统一辅助区（S2 · A 布局）：资料 / 进度 / 历史 / 灵感 四页签
+     旧浮层（速查抽屉 / 历史抽屉 / 灵感弹层 / 连载仪表）收进同一列，
+     宽度可拖（240–380），页签与宽度记在 localStorage。
+     ================================================================ */
+  var ASSIST_TABS = ["ref", "prog", "hist", "idea"];
+  var ASSIST_W_KEY = "ws.assistWidth";
+  var assistCur = "";
+
+  function assistPane() { return $("#assistPane"); }
+  function assistClamp(w) { return Math.max(240, Math.min(380, w)); }
+  function assistApplyWidth(w) {
+    var pane = assistPane();
+    var px = assistClamp(Math.round(Number(w) || 288));
+    if (pane) pane.style.width = px + "px";
+    return px;
+  }
+  function assistSyncButtons() {
+    var open = !!assistCur;
+    var map = [["#btnQuickRef", "ref"], ["#btnIdeas", "idea"], ["#btnHistory", "hist"], ["#btnSerialGauge", "prog"]];
+    map.forEach(function (pair) {
+      var b = $(pair[0]);
+      if (b) b.classList.toggle("on", open && assistCur === pair[1]);
+    });
+    if ($("#btnSerialGauge")) $("#btnSerialGauge").title = (assistCur === "prog" ? "收起进度" : "展开进度") + " (Ctrl+])";
+    $$("#assistPane .assist-tab").forEach(function (t) {
+      var on = open && t.dataset.atab === assistCur;
+      t.classList.toggle("on", on);
+      t.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+  function assistOpen(tab) {
+    tab = ASSIST_TABS.indexOf(tab) >= 0 ? tab : "ref";
+    var pane = assistPane();
+    if (!pane) return;
+    pane.hidden = false;
+    assistCur = tab;
+    $$("#assistPane .assist-pane").forEach(function (p) { p.classList.toggle("on", p.dataset.atab === tab); });
+    assistSyncButtons();
+    try { localStorage.setItem("ws.assistTab", tab); } catch (e) { /* 忽略 */ }
+    var hooks = window.__assistOpenHook || {};
+    if (typeof hooks[tab] === "function") {
+      try { hooks[tab](); } catch (e2) { wsLog("app", e2); }
+    }
+  }
+  function assistClose() {
+    var pane = assistPane();
+    assistCur = "";
+    if (pane) pane.hidden = true;
+    $$("#assistPane .assist-pane").forEach(function (p) { p.classList.remove("on"); });
+    assistSyncButtons();
+  }
+  function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.hidden && assistCur); }
+  function assistToggle(tab) {
+    if (assistIsOpen() && assistCur === tab) assistClose(); else assistOpen(tab);
+  }
+  (function bindAssist() {
+    try { assistApplyWidth(Number(localStorage.getItem(ASSIST_W_KEY)) || 288); } catch (e) { assistApplyWidth(288); }
+    $$("#assistPane .assist-tab").forEach(function (t) {
+      t.addEventListener("click", function () { assistToggle(t.dataset.atab); });
+    });
+    if ($("#assistClose")) $("#assistClose").addEventListener("click", assistClose);
+    var grip = $("#assistGrip");
+    if (grip) {
+      grip.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        var startX = e.clientX;
+        var startW = parseFloat(assistPane().style.width) || 288;
+        var z = parseFloat(document.body.style.zoom) || 1;
+        function onMove(ev) {
+          assistPane().style.width = assistClamp(Math.round(startW + (startX - ev.clientX) / z)) + "px";
+        }
+        function onUp() {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+          try { localStorage.setItem(ASSIST_W_KEY, String(Math.round(assistPane().offsetWidth))); } catch (e2) { /* 忽略 */ }
+        }
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+      grip.addEventListener("dblclick", function () {
+        assistApplyWidth(288);
+        try { localStorage.setItem(ASSIST_W_KEY, "288"); } catch (e2) { /* 忽略 */ }
+      });
+    }
+  })();
+
 })();

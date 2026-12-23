@@ -347,7 +347,6 @@
 
 /* 窄窗口：仪表只留数字 */
 @media (max-width: 1100px) {
-  .gauge { display: none; }
   .side { flex-basis: 220px; }
 }
 
