@@ -3596,6 +3596,7 @@
       if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
       if ($("#stRight")) $("#stRight").textContent = r.time;
       loadStats();
+      if (typeof noteRecentFile === "function") noteRecentFile(r.path, r.name);
       flashStatus("已保存到默认文件夹：" + r.path, "ok");
     }).catch(function (e) {
       onSaveFailed(e && e.message);
@@ -3623,6 +3624,7 @@
       $("#wintitle").textContent = "日常 · " + r.name;
       $("#stRight").textContent = r.time;
       loadStats();
+      if (typeof noteRecentFile === "function") noteRecentFile(r.path, r.name);
       flashStatus("已另存为 " + r.path, "ok");
       maybePromptDefaultDir(r.path);
     }).catch(function (e) {
@@ -6715,6 +6717,7 @@
       clearAutosave();
       $("#wintitle").textContent = "日常 · " + shortName(d.path);
       addTab(shortName(d.path), undefined, d.path);
+      if (typeof noteRecentFile === "function") noteRecentFile(d.path, shortName(d.path));
       var restoredExtra = restoreDailyDrafts(true);
       if (restoredExtra) {
         var mainTab = $$("#view-daily .tab:not(.plus)").find(function (t) { return t.__path === d.path; });
@@ -8379,6 +8382,132 @@
         try { localStorage.setItem(ASSIST_W_KEY, "288"); } catch (e2) { /* 忽略 */ }
       });
     }
+  })();
+
+
+  /* ================================================================
+     日常左区：近期文件（S2 · A 布局「日常取消章卷目录，左区可设为近期文件」）
+     最近保存 / 打开过的稿子路径记在 localStorage（只存路径，不存正文），
+     点条目就切到那个标签或重新读盘打开；默认显示，可点「近期」收起。
+     ================================================================ */
+  var RECENT_KEY = "ws.recentFiles";
+  var RECENT_MAX = 14;
+  var recentShown = true;
+
+  function recentLoad() {
+    try {
+      var raw = localStorage.getItem(RECENT_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(function (x) { return x && x.path; }) : [];
+    } catch (e) { return []; }
+  }
+  function recentSave(list) {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch (e) { /* 忽略 */ }
+  }
+  function recentBase(path) { return String(path || "").split(/[\\/]/).pop() || "未命名.txt"; }
+  function noteRecentFile(path, name) {
+    if (!path) return;
+    var list = recentLoad().filter(function (x) { return x.path !== path; });
+    list.unshift({ path: path, name: name || recentBase(path), time: Date.now() });
+    recentSave(list);
+    renderDailyRecent();
+  }
+  function renderDailyRecent() {
+    var box = $("#recentList");
+    if (!box) return;
+    var list = recentLoad();
+    if (!list.length) {
+      box.innerHTML = '<div class="recent-empty">保存过或打开过的稿子会出现在这里</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (it, i) {
+      return '<button class="recent-item" data-recent-i="' + i + '" title="' + esc(it.path) + '">' +
+        "<b>" + esc(it.name || recentBase(it.path)) + "</b>" +
+        "<span>" + esc(it.path) + "</span></button>";
+    }).join("");
+  }
+  function openRecentPath(path) {
+    if (!path) return;
+    var hit = null;
+    $$("#view-daily .tab:not(.plus)").forEach(function (t) { if (t.__path === path) hit = t; });
+    if (hit) {
+      if (document.body.dataset.mode !== "daily") setMode("daily");
+      selectTab(hit);
+      flashStatus("已切回「" + recentBase(path) + "」", "ok");
+      return;
+    }
+    if (!window.WSAPI || !window.WSAPI.available) { flashStatus("没连上本地服务，读不到这个文件", "warn"); return; }
+    window.WSAPI.doc(path).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || "读不到文件");
+      if (document.body.dataset.mode !== "daily") setMode("daily");
+      var label = (typeof shortName === "function") ? shortName(d.path) : recentBase(d.path);
+      addTab(label, d.text, d.path);
+      noteRecentFile(d.path, label);
+      flashStatus("已打开 " + recentBase(d.path), "ok");
+    }).catch(function (e) {
+      flashStatus("打开失败：" + ((e && e.message) || "文件可能已经不在原处"), "err");
+    });
+  }
+  (function bindDailyRecent() {
+    var pane = $("#dailyRecent"), btn = $("#btnDailyRecent");
+    if (!pane) return;
+    try { recentShown = localStorage.getItem("ws.dailyRecentShow") !== "0"; } catch (e) { /* 忽略 */ }
+    function apply() {
+      pane.hidden = !recentShown;
+      if (btn) {
+        btn.classList.toggle("on", recentShown);
+        btn.setAttribute("aria-pressed", recentShown ? "true" : "false");
+      }
+    }
+    function remember() {
+      try { localStorage.setItem("ws.dailyRecentShow", recentShown ? "1" : "0"); } catch (e) { /* 忽略 */ }
+    }
+    apply();
+    renderDailyRecent();
+    if (btn) btn.addEventListener("click", function () {
+      recentShown = !recentShown;
+      remember();
+      apply();
+    });
+    if ($("#dailyRecentClose")) $("#dailyRecentClose").addEventListener("click", function () {
+      recentShown = false;
+      remember();
+      apply();
+    });
+    if ($("#recentClear")) $("#recentClear").addEventListener("click", function () {
+      recentSave([]);
+      renderDailyRecent();
+      flashStatus("近期文件记录已清空", "ok");
+    });
+    if ($("#recentList")) $("#recentList").addEventListener("click", function (e) {
+      var it = e.target.closest("[data-recent-i]");
+      if (!it) return;
+      var cur = recentLoad()[Number(it.dataset.recentI)];
+      if (cur) openRecentPath(cur.path);
+    });
+  })();
+
+  /* 响应式：窗口 < 1200 时自动把侧栏收成图标轨道；宽回来且是自动收的才展开 */
+  (function bindResponsiveShell() {
+    var sh = $("#shell");
+    if (!sh) return;
+    function sync() {
+      var w = window.innerWidth || 0;
+      document.body.dataset.bp = w >= 1440 ? "xl" : (w >= 1200 ? "lg" : (w >= 960 ? "md" : (w >= 720 ? "sm" : "xs")));
+      var narrow = w < 1200;
+      var auto = sh.dataset.autoCompact === "1";
+      if (narrow && !sh.classList.contains("compact")) {
+        sh.classList.add("compact");
+        sh.dataset.autoCompact = "1";
+        document.body.classList.add("rail-compact");
+      } else if (!narrow && auto) {
+        sh.classList.remove("compact");
+        delete sh.dataset.autoCompact;
+        document.body.classList.remove("rail-compact");
+      }
+    }
+    window.addEventListener("resize", sync);
+    sync();
   })();
 
 })();

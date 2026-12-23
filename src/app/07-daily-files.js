@@ -338,6 +338,7 @@
       if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
       if ($("#stRight")) $("#stRight").textContent = r.time;
       loadStats();
+      if (typeof noteRecentFile === "function") noteRecentFile(r.path, r.name);
       flashStatus("已保存到默认文件夹：" + r.path, "ok");
     }).catch(function (e) {
       onSaveFailed(e && e.message);
@@ -365,6 +366,7 @@
       $("#wintitle").textContent = "日常 · " + r.name;
       $("#stRight").textContent = r.time;
       loadStats();
+      if (typeof noteRecentFile === "function") noteRecentFile(r.path, r.name);
       flashStatus("已另存为 " + r.path, "ok");
       maybePromptDefaultDir(r.path);
     }).catch(function (e) {

@@ -185,6 +185,7 @@
       clearAutosave();
       $("#wintitle").textContent = "日常 · " + shortName(d.path);
       addTab(shortName(d.path), undefined, d.path);
+      if (typeof noteRecentFile === "function") noteRecentFile(d.path, shortName(d.path));
       var restoredExtra = restoreDailyDrafts(true);
       if (restoredExtra) {
         var mainTab = $$("#view-daily .tab:not(.plus)").find(function (t) { return t.__path === d.path; });

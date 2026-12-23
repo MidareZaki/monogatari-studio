@@ -416,6 +416,17 @@ async function main() {
     // 侧栏收起动画（不报错即可）
     await page.locator("#railfold").click();
     await waitUntil(async () => (await page.evaluate(() => document.querySelector(".shell").classList.contains("compact"))), Math.max(350, 3000));
+    /* S2 · A 布局：日常左区「近期文件」 */
+    ok("日常左区有近期文件区", await page.locator("#dailyRecent").isVisible());
+    const recentCount = await page.locator("#recentList .recent-item").count();
+    ok("近期文件列出当前主稿", recentCount >= 1, String(recentCount));
+    await page.locator("#btnDailyRecent").click();
+    await waitUntil(async () => (await page.locator("#dailyRecent").isHidden()), Math.max(200, 3000));
+    ok("点「近期」可收起近期文件区", await page.locator("#dailyRecent").isHidden());
+    await page.locator("#btnDailyRecent").click();
+    await waitUntil(async () => (await page.locator("#dailyRecent").isVisible()), Math.max(200, 3000));
+    ok("再点「近期」重新展开", await page.locator("#dailyRecent").isVisible());
+
     ok("侧栏可收起", await page.evaluate(() => document.querySelector(".shell").classList.contains("compact")));
 
 

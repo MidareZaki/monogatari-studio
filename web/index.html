@@ -142,17 +142,25 @@
       <!-- ---------- 日常模式 ---------- -->
       <section class="view on" id="view-daily" data-view="daily">
         <div class="tabs">
+          <button class="tabs-recent on" id="btnDailyRecent" title="近期文件：最近保存或打开过的稿子（点一下切显示 / 收起）" aria-pressed="true">近期</button>
           <div class="tab plus">＋</div>
         </div>
-        <div class="editorwrap">
-          <div class="editor" id="dailyEditor"></div>
-          <div class="daily-empty" id="dailyEmpty">
-            <div class="de-title">桌面上还空着，先开一篇吧</div>
-            <div class="de-actions">
-              <button class="btn accent" id="deNew">新建文件</button>
-              <button class="btn ghost" id="deOpen">打开 TXT</button>
+        <div class="daily-body">
+          <aside class="recent" id="dailyRecent" aria-label="近期文件">
+            <div class="recent-head"><b>近期文件</b><button class="recent-close" id="dailyRecentClose" title="收起">×</button></div>
+            <div class="recent-list" id="recentList"><div class="recent-empty">保存过或打开过的稿子会出现在这里</div></div>
+            <div class="recent-foot"><button class="btn ghost" id="recentClear">清空记录</button></div>
+          </aside>
+          <div class="editorwrap">
+            <div class="editor" id="dailyEditor"></div>
+            <div class="daily-empty" id="dailyEmpty">
+              <div class="de-title">桌面上还空着，先开一篇吧</div>
+              <div class="de-actions">
+                <button class="btn accent" id="deNew">新建文件</button>
+                <button class="btn ghost" id="deOpen">打开 TXT</button>
+              </div>
+              <div class="de-hint">点上面的「＋」也能开新标签；长篇稿子都在连载项目里</div>
             </div>
-            <div class="de-hint">点上面的「＋」也能开新标签；长篇稿子都在连载项目里</div>
           </div>
         </div>
       </section>
