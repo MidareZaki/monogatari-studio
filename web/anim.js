@@ -14,8 +14,8 @@
   var ANIM = window.ANIM = window.ANIM || {};
 
   var DUR = 240;        /* 统一进入时长 */
-  var TAB_IN = 170;     /* 切页：新页淡入（和旧页收起并行，不再先等淡出） */
-  var STAGGER = 14;     /* 列表逐项间隔 */
+  var SWITCH_MS = 280;  /* 切页：新旧两页交叉淡入淡出（新页淡入 + 上浮，旧页同时淡出） */
+  var STAGGER = 18;     /* 列表逐项间隔 */
   var CLOSE_MS = 180;   /* 关闭比进入快 */
 
   var forcedReduce = false;
@@ -31,6 +31,35 @@
   }
   function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
   function easeOutExpo(t) { return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+
+  /* 三次贝塞尔缓动（CSS cubic-bezier(0.22, 1, 0.36, 1) 等价）：开头果断、尾巴软着落 */
+  function cubicBezier(p1x, p1y, p2x, p2y) {
+    var cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
+    var cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
+    function sx(t) { return ((ax * t + bx) * t + cx) * t; }
+    function sy(t) { return ((ay * t + by) * t + cy) * t; }
+    function dx(t) { return (3 * ax * t + 2 * bx) * t + cx; }
+    function tx(x) {
+      var t = x;
+      for (var i = 0; i < 8; i++) {
+        var d = sx(t) - x;
+        if (Math.abs(d) < 1e-4) return t;
+        var dd = dx(t);
+        if (Math.abs(dd) < 1e-6) break;
+        t -= d / dd;
+      }
+      var lo = 0, hi = 1; t = x;
+      while (lo < hi) {
+        var v = sx(t);
+        if (Math.abs(v - x) < 1e-4) break;
+        if (v < x) lo = t; else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return t;
+    }
+    return function (p) { return p <= 0 ? 0 : (p >= 1 ? 1 : sy(tx(p))); };
+  }
+  var easeSwitch = cubicBezier(0.22, 1, 0.36, 1);
 
   function tick(dur, ease, onFrame, done) {
     var start = now();
@@ -52,18 +81,18 @@
   ANIM.STAGGER = STAGGER;
 
   /* ---------------------------------------------------------------- 列表入场
-     最多 60 项、每项 20ms 错开；1.2s 兜底直接把终态写上，
-     避免 rAF 被后台标签页暂停后列表停在 opacity:0。 */
+     首屏最多 24 项、每项 18ms 错开（总时长约 0.7s，看得到逐条浮起又不拖沓）；
+     兜底定时器直接把终态写上，避免 rAF 被后台标签页暂停后列表停在 opacity:0。 */
   ANIM.listIn = function (box, sel) {
     if (!box || reduced()) return;
     var nodes = box.querySelectorAll(sel || ".chap, .citem");
     if (!nodes.length) return;
-    var n = Math.min(nodes.length, 8);
+    var n = Math.min(nodes.length, 24);
     var els = [], i;
     for (i = 0; i < n; i++) {
       els.push(nodes[i]);
       nodes[i].style.opacity = "0";
-      nodes[i].style.transform = "translateY(14px)";
+      nodes[i].style.transform = "translateY(18px)";
     }
     var start = now();
     function frame() {
@@ -74,9 +103,9 @@
         var q = (t - j * STAGGER) / DUR;
         if (q < 0) { alive++; continue; }
         if (q > 1) q = 1;
-        var e = easeOutExpo(q);
-        el.style.opacity = String(0.12 + 0.88 * e);
-        el.style.transform = "translateY(" + ((1 - e) * 14).toFixed(2) + "px)";
+        var e = easeSwitch(q);
+        el.style.opacity = String(e);
+        el.style.transform = "translateY(" + ((1 - e) * 18).toFixed(2) + "px)";
         if (q >= 1) { el.style.opacity = ""; el.style.transform = ""; }
         else alive++;
       }
@@ -94,42 +123,71 @@
   };
 
   /* ---------------------------------------------------------------- 视图切换
-     并行：新页立刻显示并淡入 170ms，旧页直接收起（以前先等旧页淡出 120ms 才换 class，
-     360ms 内点什么都像没反应）。每次切换给目标页一个序号，旧的 rAF / 兜底定时器作废。 */
+     交叉淡入淡出：新页立刻叠在上面淡入 + 上浮 18px（280ms，缓出曲线）；
+     旧页同时留在下面更快淡出（前 2/3 就淡完），不再先等 120ms 淡出才换页，
+     也不是"170ms 一闪就没"。每次切换给目标页编号，旧 rAF / 兜底定时器自动作废。 */
+  function swReset(v) {
+    if (!v) return;
+    v.style.opacity = "";
+    v.style.transform = "";
+    v.style.zIndex = "";
+  }
   ANIM.switchView = function (from, to) {
     if (!to) return;
+    /* 清理上一轮没播完的切页（快速连点时） */
+    var stale = document.querySelectorAll(".view.leaving");
+    for (var i = 0; i < stale.length; i++) {
+      var sv = stale[i];
+      if (sv === from) continue;
+      sv.classList.remove("leaving");
+      sv.classList.remove("on");
+      swReset(sv);
+    }
     if (!from || from === to || reduced()) {
       if (from) {
         from.classList.remove("on");
-        from.style.opacity = "";
-        from.style.transform = "";
+        from.classList.remove("leaving");
+        swReset(from);
       }
+      to.classList.remove("leaving");
       to.classList.add("on");
-      to.style.opacity = "";
-      to.style.transform = "";
+      swReset(to);
       return;
     }
-    from.classList.remove("on");
-    from.style.opacity = "";
-    from.style.transform = "";
+    from.__swSeq = (from.__swSeq || 0) + 1;   /* 让上一轮把 from 当 to 在播的旧动画作废 */
     to.__swSeq = (to.__swSeq || 0) + 1;
     var seq = to.__swSeq;
+    /* 旧页留在下面（.leaving 让它保持显示但不接收点击），新页叠在上面 */
+    from.classList.add("leaving");
+    from.style.zIndex = "1";
+    from.style.opacity = "1";
+    from.style.transform = "translateY(0px)";
     to.classList.add("on");
+    to.style.zIndex = "2";
     to.style.opacity = "0";
-    to.style.transform = "translateY(6px)";
-    tick(TAB_IN, easeOutExpo, function (e) {
+    to.style.transform = "translateY(18px)";
+    tick(SWITCH_MS, easeSwitch, function (e) {
       if (to.__swSeq !== seq) return;
       to.style.opacity = String(e);
-      to.style.transform = "translateY(" + ((1 - e) * 6).toFixed(2) + "px)";
+      to.style.transform = "translateY(" + ((1 - e) * 18).toFixed(2) + "px)";
+      var out = 1 - Math.min(1, e * 1.9);        /* 旧页前 2/3 就淡完 */
+      from.style.opacity = String(out);
+      from.style.transform = "translateY(" + (-6 * e).toFixed(2) + "px)";
     }, function () {
       if (to.__swSeq !== seq) return;
-      to.style.opacity = "";
-      to.style.transform = "";
+      from.classList.remove("on");
+      from.classList.remove("leaving");
+      swReset(from);
+      swReset(to);
     });
     /* rAF 被后台挂起 / 极少帧时兜底回终态 */
     setTimeout(function () {
-      if (to.__swSeq === seq) { to.style.opacity = ""; to.style.transform = ""; }
-    }, TAB_IN + 600);
+      if (to.__swSeq !== seq) return;
+      from.classList.remove("on");
+      from.classList.remove("leaving");
+      swReset(from);
+      swReset(to);
+    }, SWITCH_MS + 600);
   };
 
   /* ------------------------------------------------------------ 高度折叠（文件组）

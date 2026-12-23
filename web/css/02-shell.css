@@ -257,6 +257,7 @@
   min-height: 0;
 }
 .view.on { display: flex; }
+.view.leaving { pointer-events: none; }
 
 .statusbar {
   flex: none;
