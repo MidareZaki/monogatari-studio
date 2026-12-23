@@ -25,6 +25,23 @@ import time
 ENCODINGS = ("utf-8-sig", "utf-8", "gb18030")
 LIB_VERSION = 2          # library.json 的结构版本；改动结构时加 1 并写迁移
 
+_WIN_RESERVED = frozenset(
+    ["con", "prn", "aux", "nul"]
+    + ["com%d" % i for i in range(1, 10)]
+    + ["lpt%d" % i for i in range(1, 10)]
+)
+
+
+def safe_win_name(text, fallback="未命名", maxlen=60):
+    """用户输入 → Windows 上安全的文件名片段（去非法字符/控制符、尾随点空格、保留设备名）。"""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]+', "_", str(text or "")).strip()
+    name = name.rstrip(". ").strip()
+    if not name:
+        name = fallback
+    if name.split(".")[0].lower() in _WIN_RESERVED:
+        name = "_" + name
+    return name[:maxlen] or fallback
+
 # 章节标题：第X章/节/回/卷、序章、楔子、尾声、后记
 CHAPTER_RE = re.compile(
     r"^[ \t]*(第[0-9零一二三四五六七八九十百千万两]{1,9}[章节回卷][^\n]{0,40}"
@@ -349,13 +366,20 @@ def read_text(path):
     with open(path, "rb") as f:
         raw = f.read()
     newline = detect_newline(raw)
-    for enc in ENCODINGS:
+    if raw.startswith(b"\xef\xbb\xbf"):
+        # 只有真的带 BOM 才按 utf-8-sig 读（否则普通 UTF-8 会被"记住 BOM"再写回时强加 BOM）
+        try:
+            text = raw.decode("utf-8-sig")
+            return text.replace("\r\n", "\n").replace("\r", "\n"), "utf-8-sig", newline
+        except UnicodeDecodeError:
+            pass
+    for enc in ("utf-8", "gb18030"):
         try:
             text = raw.decode(enc)
             return text.replace("\r\n", "\n").replace("\r", "\n"), enc, newline
         except UnicodeDecodeError:
             continue
-    return (raw.decode("utf-8", "replace").replace("\r\n", "\n"),
+    return (raw.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n"),
             "utf-8", newline)
 
 
@@ -589,6 +613,8 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                 continue
             got = 0
             for ci, (ctitle, ctext) in enumerate(chaps):
+                if got >= per:
+                    break
                 pos = ctext.lower().find(low)
                 while pos >= 0 and got < per and len(out["library"]) < 40:
                     before, hit, after = ctx(ctext, pos)
@@ -599,8 +625,6 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                     })
                     got += 1
                     pos = ctext.lower().find(low, pos + max(1, qlen))
-            if got >= per:
-                break
     except Exception:
         pass
 
@@ -621,6 +645,8 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                 ptitle = meta.get("title") or name
                 got = 0
                 for ci, c in enumerate(meta.get("chapters") or []):
+                    if got >= per:
+                        break
                     fp = os.path.join(d, "章节", c.get("file") or "")
                     if not os.path.isfile(fp):
                         continue
@@ -639,8 +665,6 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                         })
                         got += 1
                         pos = text.lower().find(low, pos + max(1, qlen))
-                if got >= per:
-                    break
     except Exception:
         pass
 
@@ -708,8 +732,8 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
 # --------------------------------------------------------------------------- #
 # 整库备份 / 恢复（data 目录核心用户数据 → zip）
 # --------------------------------------------------------------------------- #
-BACKUP_SKIP_DIRS = {"webview", "exports", "backups"}
-BACKUP_SKIP_FILES = {"startup.log", "window.json"}
+BACKUP_SKIP_DIRS = {"webview", "exports", "backups", "music_cache"}
+BACKUP_SKIP_FILES = {"startup.log", "window.json", "fonts-cache.json"}
 BACKUP_ALLOWED_FILES = {"settings.json", "library.json", "lore.json", "stats.json", "music_prefs.json", "themes.json"}
 BACKUP_ALLOWED_DIRS = {"covers", "workspace", "projects", "music"}
 
@@ -798,11 +822,15 @@ def data_restore(zip_path, safety_dir):
                             if not buf:
                                 break
                             dst.write(buf)
-                safety = ""
                 try:
                     safety, _, _ = data_backup(safety_dir)
+                except Exception as exc:
+                    return False, "恢复前的安全备份失败，已中止恢复：%s" % exc
+                try:                      # 先松开可能被 MCI 占着的音频，避免覆盖失败
+                    import app as _app
+                    _app.music_close()
                 except Exception:
-                    safety = ""
+                    pass
                 restored = []
                 for fn in BACKUP_ALLOWED_FILES:
                     src = os.path.join(tmp, fn)
@@ -819,6 +847,12 @@ def data_restore(zip_path, safety_dir):
                             os.remove(dst)
                         shutil.copytree(src, dst)
                         restored.append(dn + "/")
+                try:                      # 恢复后旧缓存全失效
+                    _BOOK_CACHE.clear()
+                    import epub as _epub
+                    _epub._CACHE.clear()
+                except Exception:
+                    pass
                 return True, {"restored": restored, "safety_backup": safety, "source": os.path.basename(zip_path)}
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)

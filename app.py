@@ -460,6 +460,8 @@ def music_close():
 def music_play(path):
     """打开并播放一个音频文件；返回 (ok, error)。"""
     ext = os.path.splitext(path)[1].lower()
+    if ext in BROWSER_AUDIO_EXTS:
+        return False, "FLAC / OGG 由内核直接播放，不走 MCI"
     if ext not in MUSIC_EXTS:
         return False, "MCI 不支持 %s，换个 MP3 / WAV / WMA / MID 试试" % (ext or "该格式")
 
@@ -918,10 +920,12 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
             self._json({"ok": True, "state": music_state()})
             return
         if action == "volume":
-            try:
-                v = max(0, min(100, int(payload.get("volume") or 75)))
+            raw_vol = payload.get("volume")
+            try:                    # 0 是「静音」，不能被 or 75 吃掉
+                v = 75 if raw_vol is None or raw_vol == "" else int(raw_vol)
             except (TypeError, ValueError):
                 v = 75
+            v = max(0, min(100, v))
             global _music_volume
             _music_volume = max(0, min(1000, v * 10))
             _mci_run(lambda: mci("setaudio ws_music volume to %d" % _music_volume))
@@ -948,10 +952,11 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
 # --------------------------------------------------------------------------- #
 # 外壳
 # --------------------------------------------------------------------------- #
-def start_server(root):
+def start_server(root, threaded=True):
     handler = functools.partial(AppHandler, directory=root)
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    if threaded:
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, httpd.server_address[1]
 
 
@@ -975,12 +980,34 @@ def single_instance():
 
 
 def work_area():
-    """屏幕工作区（考虑任务栏），返回 (w, h)。"""
+    """主屏工作区（扣掉任务栏），返回 (w, h)。"""
+    try:
+        import ctypes.wintypes as wt
+        rc = wt.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rc), 0):
+            w, h = int(rc.right - rc.left), int(rc.bottom - rc.top)
+            if w > 0 and h > 0:
+                return w, h
+    except Exception:
+        pass
     try:
         user32 = ctypes.windll.user32
         return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
     except Exception:
         return 1280, 800
+
+
+def virtual_screen():
+    """所有显示器拼成的桌面范围（多显示器），返回 (x, y, w, h)。"""
+    try:
+        u = ctypes.windll.user32
+        x, y = int(u.GetSystemMetrics(76)), int(u.GetSystemMetrics(77))
+        w, h = int(u.GetSystemMetrics(78)), int(u.GetSystemMetrics(79))
+        if w > 0 and h > 0:
+            return x, y, w, h
+    except Exception:
+        pass
+    return 0, 0, 1280, 800
 
 
 WINDOW_STATE_VERSION = 3
@@ -1418,16 +1445,22 @@ def main():
         print("找不到 web 目录：", root)
         return 1
 
-    httpd, port = start_server(root)
+    httpd, port = start_server(root, threaded=not serve_only)
     url = "http://127.0.0.1:%d/index.html" % port
 
     # 只跑 HTTP 服务、不开窗口（调试 API / 自动化测试用）
-    if "--serve-only" in sys.argv:
+    if serve_only:
         print("http://127.0.0.1:%d/" % port, flush=True)
         try:
-            httpd.serve_forever()
+            httpd.serve_forever()           # 这一种模式由主线程自己跑（不再另起线程）
         except KeyboardInterrupt:
             pass
+        finally:
+            try:
+                httpd.server_close()
+            except Exception as exc:
+                _swallow("server_close", exc)
+            music_close()
         return 0
 
     framed = "--framed" in sys.argv          # 调试时用系统边框，便于移动窗口
@@ -1448,10 +1481,10 @@ def main():
     height = max(1, min(height, sh))
     x = int(st.get("x", max(0, (sw - width) // 2)))
     y = int(st.get("y", max(0, (sh - height) // 2)))
-    # 上次的位置可能来自别的显示器或旧尺寸：越界就回到居中
-    if x < 0 or x + width > sw:
+    # 上次的位置只要还落在某块屏幕的桌面范围内就保留；完全脱离才回主屏居中
+    vx, vy, vw, vh = virtual_screen()
+    if x + width <= vx or x >= vx + vw or y + height <= vy or y >= vy + vh:
         x = max(0, (sw - width) // 2)
-    if y < 0 or y + height > sh:
         y = max(0, (sh - height) // 2)
 
     window = webview.create_window(

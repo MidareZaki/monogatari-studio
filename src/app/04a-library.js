@@ -523,7 +523,10 @@
     $("#rbMeta").textContent = b.ch + " 章 · " + b.words + " 字";
     $("#bookTitle").textContent = b.title;
     $("#bookMeta").textContent = b.ch + " 章 · " + b.words + " 字";
-    swapBlocks($("#library"), $("#readerView"));
+    swapBlocks($("#library"), $("#readerView"), function () {
+      /* 阅读器真正显示出来之后再算一次分页 / 插图高度（rAF 过渡下 320ms 定时器可能还赶在显示之前） */
+      if (typeof paginate === "function") paginate();
+    });
     ANIM.listIn($("#readTree"), ".chap");
     renderChapter();
     /* 视图动画完成后补一次分页，避免刚进入阅读器时尺寸为 0 导致空白 */

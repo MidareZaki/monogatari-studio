@@ -349,10 +349,11 @@
     $("#mpTitle").textContent = t.name;
     $("#musicTitle").textContent = "♪ " + t.name;
     $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
-    $$("#mpList .mp-item").forEach(function (el, i) {
-      el.classList.toggle("on", i === trackIdx);
+    $$("#mpList .mp-item").forEach(function (el) {
+      var ti = Number(el.dataset.i);          /* 歌单/搜索过滤后看到的顺序 != 原曲目下标 */
+      el.classList.toggle("on", ti === trackIdx);
       var idxEl = el.querySelector(".mp-idx");
-      if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
+      if (idxEl) idxEl.textContent = (ti === trackIdx && playing) ? "●" : String(ti + 1);
     });
     paintBall();          /* 球的图标与进度环跟着走 */
   }
@@ -1037,7 +1038,7 @@
       var addBtn = e.target.closest("#mpAddPlaylist");
       if (addBtn) {
         if (typeof askText !== "function") return;
-        askText("新建歌单", "给歌单起个名字", "").then(function (name) {
+        askText("新建歌单", "").then(function (name) {
           if (!name) return;
           name = name.trim();
           if (!name || name === "all" || name === "fav") return;
@@ -1067,7 +1068,7 @@
           id: "rename-pl",
           label: "重命名歌单",
           act: function () {
-            askText("重命名歌单", "给歌单换个新名字", pl).then(function (nn) {
+            askText("重命名歌单", pl).then(function (nn) {
               if (!nn) return;
               nn = nn.trim();
               if (!nn || nn === pl || nn === "all" || nn === "fav") return;

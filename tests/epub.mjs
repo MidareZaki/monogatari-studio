@@ -169,10 +169,16 @@ async function main() {
       const img = document.querySelector("#rtext .epub-content img");
       return img && img.complete && img.naturalWidth > 0;
     }, null, { timeout: 5000 }).catch(() => {});
-    /* 阅读器从书库切过来后 fitEpubImages() 才会算出 --epub-img-max-h；等它设好再看图的实际尺寸 */
+    /* 阅读器从书库切过来后 fitEpubImages() 才会算出 --epub-img-max-h，且版面稳定前可能先写一次旧值；
+       直接等「图片真的被缩到阅读区里」再做精确断言，避免和这一帧的时序赛跑 */
     await waitUntil(async () =>
-      (await page.evaluate(() => document.documentElement.style.getPropertyValue("--epub-img-max-h"))) !== "",
-      Math.max(700, 3000));
+      await page.evaluate(() => {
+        const img = document.querySelector("#rtext .epub-content img");
+        const body = document.querySelector("#readerBody");
+        if (!img || !body || !body.clientHeight) return false;
+        const r = img.getBoundingClientRect();
+        return r.height > 0 && r.height <= body.clientHeight;
+      }), Math.max(900, 3000));
     const imgInfo = await page.evaluate(() => {
       const img = document.querySelector("#rtext .epub-content img");
       if (!img) return null;

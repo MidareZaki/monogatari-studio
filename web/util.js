@@ -212,6 +212,7 @@
     return new Promise(function (resolve) {
       var box = document.querySelector("#confirmPrompt");
       if (!box) { resolve(false); return; }
+      if (!box.hidden) { resolve(false); return; }    /* 重入防抖：已开着就别再叠一层 */
       var btnOk = document.querySelector("#cfOk");
       var btnCancel = document.querySelector("#cfCancel");
       document.querySelector("#cfTitle").textContent = title;
@@ -223,7 +224,12 @@
       box.hidden = false;
 
       function onKey(e) {
-        if (e.key === "Escape") { e.preventDefault(); cleanup(); resolve(false); }
+        if (e.key === "Escape") { e.preventDefault(); cleanup(); resolve(false); return; }
+        if (e.key === "Enter") {
+          if (e.target && e.target.tagName === "BUTTON") return;   /* 焦点按钮自己响应 Enter */
+          e.preventDefault();
+          onOk();
+        }
       }
       function cleanup() {
         box.hidden = true;
@@ -247,14 +253,21 @@
     return new Promise(function (resolve) {
       var box = document.querySelector("#textPrompt");
       if (!box) { resolve(null); return; }
+      if (!box.hidden) { resolve(null); return; }     /* 重入防抖：已开着就别再叠一层 */
+      var inp = document.querySelector("#tpInput");
       document.querySelector("#tpTitle").textContent = title;
-      document.querySelector("#tpInput").value = value || "";
+      inp.value = value || "";
       box.hidden = false;
-      document.querySelector("#tpInput").focus();
-      document.querySelector("#tpInput").select();
+      inp.focus();
+      inp.select();
 
+      function onKey(e) {
+        if (e.key === "Enter") { e.preventDefault(); onOk(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      }
       function cleanup() {
         box.hidden = true;
+        inp.removeEventListener("keydown", onKey);
         document.querySelector("#tpOk").removeEventListener("click", onOk);
         document.querySelector("#tpCancel").removeEventListener("click", onCancel);
       }
@@ -264,6 +277,7 @@
         resolve(v || (allowEmpty ? "" : null));
       }
       function onCancel() { cleanup(); resolve(null); }
+      inp.addEventListener("keydown", onKey);
       document.querySelector("#tpOk").addEventListener("click", onOk);
       document.querySelector("#tpCancel").addEventListener("click", onCancel);
     });

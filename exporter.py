@@ -9,13 +9,18 @@ tests/smoke_test.py、tests/ui.daily.mjs / ui.read.mjs / ui.serial.mjs / ui.app.
 tests/music.memory.mjs、scripts/build.mjs。
 """
 import os
+import re
 import time
 import uuid
 import zipfile
 
+# XML 1.0 不允许的控制字符（除了 \t \n \r）
+_XML_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
 
 def _xml_esc(s):
-    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;")
+    s = _XML_BAD.sub("", str(s or ""))
+    return (s.replace("&", "&amp;").replace("<", "&lt;")
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 

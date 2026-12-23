@@ -111,7 +111,7 @@
       var addBtn = e.target.closest("#mpAddPlaylist");
       if (addBtn) {
         if (typeof askText !== "function") return;
-        askText("新建歌单", "给歌单起个名字", "").then(function (name) {
+        askText("新建歌单", "").then(function (name) {
           if (!name) return;
           name = name.trim();
           if (!name || name === "all" || name === "fav") return;
@@ -141,7 +141,7 @@
           id: "rename-pl",
           label: "重命名歌单",
           act: function () {
-            askText("重命名歌单", "给歌单换个新名字", pl).then(function (nn) {
+            askText("重命名歌单", pl).then(function (nn) {
               if (!nn) return;
               nn = nn.trim();
               if (!nn || nn === pl || nn === "all" || nn === "fav") return;

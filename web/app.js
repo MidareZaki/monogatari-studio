@@ -1347,7 +1347,10 @@
     $("#rbMeta").textContent = b.ch + " 章 · " + b.words + " 字";
     $("#bookTitle").textContent = b.title;
     $("#bookMeta").textContent = b.ch + " 章 · " + b.words + " 字";
-    swapBlocks($("#library"), $("#readerView"));
+    swapBlocks($("#library"), $("#readerView"), function () {
+      /* 阅读器真正显示出来之后再算一次分页 / 插图高度（rAF 过渡下 320ms 定时器可能还赶在显示之前） */
+      if (typeof paginate === "function") paginate();
+    });
     ANIM.listIn($("#readTree"), ".chap");
     renderChapter();
     /* 视图动画完成后补一次分页，避免刚进入阅读器时尺寸为 0 导致空白 */
@@ -1986,21 +1989,23 @@
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     var nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
+    var lowKw = kw.toLowerCase();
     nodes.forEach(function (node) {
       var text = node.nodeValue || "";
-      if (text.indexOf(kw) < 0) return;
+      var low = text.toLowerCase();
+      if (low.indexOf(lowKw) < 0) return;      /* 与编辑器查找一致：不区分大小写 */
       var frag = document.createDocumentFragment();
       var start = 0;
-      var idx = text.indexOf(kw);
+      var idx = low.indexOf(lowKw);
       while (idx >= 0) {
         if (idx > start) frag.appendChild(document.createTextNode(text.slice(start, idx)));
         var m = document.createElement("mark");
         m.className = "find-hit";
-        m.textContent = kw;
+        m.textContent = text.slice(idx, idx + kw.length);
         frag.appendChild(m);
         findMarks.push(m);
         start = idx + kw.length;
-        idx = text.indexOf(kw, start);
+        idx = low.indexOf(lowKw, start);
       }
       if (start < text.length) frag.appendChild(document.createTextNode(text.slice(start)));
       if (node.parentNode) node.parentNode.replaceChild(frag, node);
@@ -2179,12 +2184,32 @@
     var v = currentCM();
     if (!v) return;
     var text = v.state.doc.toString();
-    var next = all ? text.split(kw).join(to) : text.replace(kw, to);
-    if (next === text) {
+    var low = text.toLowerCase();
+    var needle = kw.toLowerCase();
+    var hits = [];
+    var p = low.indexOf(needle);
+    while (p >= 0) {
+      hits.push(p);
+      p = low.indexOf(needle, p + Math.max(1, needle.length));
+    }
+    if (!hits.length) {
       flashStatus("没找到能替换的地方", "warn");
       return;
     }
-    v.dispatch({ changes: { from: 0, to: text.length, insert: next } });
+    var changes = [];
+    if (all) {
+      hits.forEach(function (pos) { changes.push({ from: pos, to: pos + kw.length, insert: to }); });
+    } else {
+      /* 单处替换：优先替换当前停着的那一处；没跳转过就换第一处 */
+      var at = -1;
+      if (findIdx >= 0 && findIdx < findHits.length) {
+        var pos = findHits[findIdx];
+        if (pos >= 0 && pos + kw.length <= text.length && low.slice(pos, pos + kw.length) === needle) at = pos;
+      }
+      if (at < 0) at = hits[0];
+      changes.push({ from: at, to: at + kw.length, insert: to });
+    }
+    v.dispatch({ changes: changes });
     refreshFind();
   }
 
@@ -2225,12 +2250,12 @@
   $("#fbReplaceOne").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
     if (!kw) return;
-    replaceInActive(kw, $("#fbReplace").value || "（已替换）", false);
+    replaceInActive(kw, $("#fbReplace").value || "", false);      /* 允许替换为空（删除） */
   });
   $("#fbReplaceAll").addEventListener("click", function () {
     var kw = $("#fbFind").value.trim();
     if (!kw) return;
-    replaceInActive(kw, $("#fbReplace").value || "（已替换）", true);
+    replaceInActive(kw, $("#fbReplace").value || "", true);
   });
 
 /* ===== src/app/06a-settings.js ===== */

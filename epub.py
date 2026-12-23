@@ -53,6 +53,9 @@ SKIP_TAGS = {
     "base", "noscript", "template", "canvas", "audio", "video", "source",
     "head", "title",
 }
+# 这些「跳过」标签是 HTML5 里没有结束标签的空元素：遇到它们不能把 skip 加 1，
+# 否则后面的内容全被当成 skip 内层吞掉（整章/整目录消失）
+SKIP_VOID = {"meta", "link", "base", "input", "embed", "source"}
 # SVG 里只认 <image>（EPUB 常用 <svg><image xlink:href=.../></svg> 包插图），其余图形标签忽略
 SVG_IGNORE_TAGS = {
     "svg", "g", "defs", "path", "circle", "ellipse", "rect", "line",
@@ -105,6 +108,7 @@ class _SafeZip:
         total = 0
         self.names = set()
         self.sizes = {}
+        self.infos = {}
         for info in infos:
             if info.flag_bits & 0x1:
                 self.close()
@@ -119,6 +123,7 @@ class _SafeZip:
                 raise EpubError("EPUB 解压后过大，无法打开")
             self.names.add(name)
             self.sizes[name] = int(info.file_size or 0)
+            self.infos[name] = info
 
     def has(self, name):
         return name in self.names
@@ -127,7 +132,7 @@ class _SafeZip:
         n = _norm_zip_name(name)
         if not n or n not in self.names:
             raise EpubError("EPUB 内缺少文件：%s" % name)
-        data = self.z.read(n)
+        data = self.z.read(self.infos[n])       # 用扫描时的 ZipInfo 读，避免 ./ 或 \ 路径名不匹配
         if len(data) > MAX_ENTRY_SIZE:
             raise EpubError("EPUB 内文件过大：%s" % name)
         return data
@@ -176,7 +181,8 @@ class _NavParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         if tag in SKIP_TAGS:
-            self.skip += 1
+            if tag not in SKIP_VOID:
+                self.skip += 1
             return
         if self.skip:
             return
@@ -203,6 +209,8 @@ class _NavParser(HTMLParser):
         if tag in ("br", "hr", "img", "meta", "link", "input"):
             return
         self.handle_starttag(tag, attrs)
+        if tag not in SKIP_TAGS:
+            self.handle_endtag(tag)
 
     def handle_data(self, data):
         if self.skip or not self.cur:
@@ -212,7 +220,8 @@ class _NavParser(HTMLParser):
     def handle_endtag(self, tag):
         tag = tag.lower()
         if tag in SKIP_TAGS:
-            self.skip = max(0, self.skip - 1)
+            if tag not in SKIP_VOID:
+                self.skip = max(0, self.skip - 1)
             return
         if self.skip:
             return
@@ -300,7 +309,8 @@ class _Sanitizer(HTMLParser):
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         if tag in SKIP_TAGS:
-            self.skip += 1
+            if tag not in SKIP_VOID:
+                self.skip += 1
             return
         if self.skip:
             return
@@ -374,13 +384,16 @@ class _Sanitizer(HTMLParser):
             return
         if tag in SKIP_TAGS:
             return
+        depth = len(self.stack)
         self.handle_starttag(tag, attrs)
-        self.handle_endtag(tag)
+        if len(self.stack) > depth:
+            self.handle_endtag(self.stack[-1])     # 关掉真正入栈的那个（外链 <a> 会换成 span）
 
     def handle_endtag(self, tag):
         tag = tag.lower()
         if tag in SKIP_TAGS:
-            self.skip = max(0, self.skip - 1)
+            if tag not in SKIP_VOID:
+                self.skip = max(0, self.skip - 1)
             return
         if self.skip:
             return

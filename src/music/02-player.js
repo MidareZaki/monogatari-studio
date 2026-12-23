@@ -20,10 +20,11 @@
     $("#mpTitle").textContent = t.name;
     $("#musicTitle").textContent = "♪ " + t.name;
     $("#musicState").textContent = modes[modeIdx] + (playing ? " · 播放中" : " · 已暂停");
-    $$("#mpList .mp-item").forEach(function (el, i) {
-      el.classList.toggle("on", i === trackIdx);
+    $$("#mpList .mp-item").forEach(function (el) {
+      var ti = Number(el.dataset.i);          /* 歌单/搜索过滤后看到的顺序 != 原曲目下标 */
+      el.classList.toggle("on", ti === trackIdx);
       var idxEl = el.querySelector(".mp-idx");
-      if (idxEl) idxEl.textContent = (i === trackIdx && playing) ? "●" : String(i + 1);
+      if (idxEl) idxEl.textContent = (ti === trackIdx && playing) ? "●" : String(ti + 1);
     });
     paintBall();          /* 球的图标与进度环跟着走 */
   }

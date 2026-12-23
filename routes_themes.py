@@ -212,12 +212,13 @@ class ThemeRoutes:
                 skipped += 1
                 continue
             raw_id = str(src.get("id") or key or "").strip()
-            tid = raw_id if _THEME_ID_RX.match(raw_id) and raw_id not in themes else ""
+            tid = raw_id if _THEME_ID_RX.match(raw_id) and raw_id in themes else ""
             if not tid:
+                # 新增（含带了新 id 的）都受 60 条上限约束
                 if len(themes) >= THEMES_MAX:
                     skipped += 1
                     continue
-                tid = _new_theme_id(themes)
+                tid = raw_id if _THEME_ID_RX.match(raw_id) else _new_theme_id(themes)
             name = str(src.get("name") or "").strip()[:THEME_NAME_MAX] or "自定义主题"
             base = str(src.get("base") or "").strip()
             if base and not _THEME_BASE_RX.match(base):

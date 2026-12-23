@@ -6,7 +6,9 @@ app.py 在导入这些路由模块后会调用 _inject_route_globals() 把这些
 所以这里不需要（也不能）import app —— app.py 通常是作为 __main__ 运行的。
 """
 
-from store import write_locked
+import uuid
+
+from store import safe_win_name, write_locked
 
 
 class LoreRoutes:
@@ -135,7 +137,7 @@ class LoreRoutes:
         if work is None:
             work = doc["works"][0]
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        safe_name = re.sub(r'[\\/:*?"<>|]+', "_", work.get("name") or "设定")[:40] or "设定"
+        safe_name = safe_win_name(work.get("name") or "设定", "设定", 40)
         try:
             os.makedirs(EXPORTS_ROOT, exist_ok=True)
             if fmt == "md":
@@ -283,7 +285,7 @@ class LoreRoutes:
                     for item in inc_list:
                         if not isinstance(item, dict):
                             continue
-                        iid = item.get("id") or ("%s_%d" % (k[0], int(time.time() * 1000)))
+                        iid = item.get("id") or ("%s_%s" % (k[0], uuid.uuid4().hex[:10]))
                         item["id"] = iid
                         if iid not in by_id:
                             order.append(iid)

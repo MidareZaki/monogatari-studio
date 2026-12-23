@@ -276,6 +276,10 @@ class LibraryRoutes:
                     entry["favorite"] = True
                 if b.get("cover"):
                     entry["cover"] = b["cover"]
+                if b.get("tags"):
+                    entry["tags"] = b["tags"]
+                if b.get("note"):
+                    entry["note"] = b["note"]
                 lib["books"][i] = entry
                 break
         else:
@@ -622,6 +626,9 @@ class LibraryRoutes:
             hit["favorite"] = True
         else:
             hit.pop("favorite", None)
+            # 书库按 tags 里的「喜欢」分组/标 ♥：取消收藏要一起摘掉，否则界面还挂着喜欢
+            if isinstance(hit.get("tags"), list) and "喜欢" in hit["tags"]:
+                hit["tags"] = [t for t in hit["tags"] if t != "喜欢"]
         try:
             save_library(lib)
         except Exception as exc:

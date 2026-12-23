@@ -6,7 +6,7 @@ app.py 在导入这些路由模块后会调用 _inject_route_globals() 把这些
 所以这里不需要（也不能）import app —— app.py 通常是作为 __main__ 运行的。
 """
 
-from store import WRITE_LOCK, write_locked
+from store import WRITE_LOCK, safe_win_name, write_locked
 
 
 class ProjectRoutes:
@@ -131,11 +131,12 @@ class ProjectRoutes:
             self._json({"ok": False, "error": err}, 400)
             return
         title = (payload.get("title") or "").strip() or "未命名新书"
+        raw_goal = payload.get("goal")
         try:
-            goal = int(payload.get("goal") or 3000)
+            goal = 3000 if raw_goal is None or raw_goal == "" else int(raw_goal)
         except (TypeError, ValueError):
             goal = 3000
-        safe = re.sub(r'[\\/:*?"<>|\s]+', "_", title)[:40] or "新项目"
+        safe = safe_win_name(re.sub(r"\s+", "_", title), "新项目", 40)
         d = os.path.join(PROJECTS_ROOT, safe)
         n = 2
         while os.path.exists(d):
@@ -247,7 +248,8 @@ class ProjectRoutes:
             atomic_write(fp, text, "utf-8-sig", "\r\n")
             chaps[i]["chars"] = count_chars(text)
             if _stats_include_serial():
-                stats_add(d + "#" + str(i), chaps[i]["chars"], prev_chars)
+                # 统计 key 用稳定的章节文件名（按下标，删章/调序后当日字数会错位）
+                stats_add(d + "#" + chaps[i]["file"], chaps[i]["chars"], prev_chars)
             meta["chapters"] = chaps
             meta["lastIndex"] = i            # 记住最后编辑的章节
             meta["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -301,7 +303,7 @@ class ProjectRoutes:
                         break
             n = len(chaps) + 1
             title = name or ("第%d章" % n)
-            fn = "%03d %s.txt" % (n, re.sub(r'[\\/:*?"<>|]+', "_", title))
+            fn = "%03d %s.txt" % (n, safe_win_name(title, "未命名章节", 60))
             os.makedirs(os.path.join(d, "章节"), exist_ok=True)
             atomic_write(os.path.join(d, "章节", fn), "", "utf-8-sig", "\r\n")
             chaps.append({"name": title, "volume": volume, "file": fn, "chars": 0})
@@ -464,7 +466,7 @@ class ProjectRoutes:
             ch_dir = os.path.join(d, "章节")
             os.makedirs(ch_dir, exist_ok=True)
             n = len(chaps) + 1
-            safe_title = re.sub(r'[\\/:*?"<>|]+', "_", title)
+            safe_title = safe_win_name(title, "未命名章节", 60)
             new_fn = "%03d %s.txt" % (n, safe_title)
             dst = os.path.join(ch_dir, new_fn)
             dup = 2
@@ -605,7 +607,7 @@ class ProjectRoutes:
                     continue
                 idx += 1
                 base = (cur_vol[:8] + " " + name) if cur_vol else name
-                fn = "%03d %s.txt" % (idx, re.sub(r'[\\/:*?"<>|]+', "_", base)[:60])
+                fn = "%03d %s.txt" % (idx, safe_win_name(base, "未命名章节", 60))
                 atomic_write(os.path.join(d, "章节", fn), body + "\r\n", "utf-8-sig", "\r\n")
                 meta_chaps.append({
                     "name": name,
