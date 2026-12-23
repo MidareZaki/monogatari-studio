@@ -338,6 +338,7 @@
               <button class="btn ghost" id="btnNewProject">＋ 新建项目</button>
               <button class="btn ghost" id="btnImportProject" title="把 TXT 按「第 X 章」自动拆成连载项目">导入 TXT 拆章</button>
               <button class="btn ghost" id="btnExportFolder" title="打开导出文件夹">导出文件夹</button>
+              <button class="btn ghost" id="btnPubPage" title="打开发布页（右键：设置站点）">发布页</button>
             </div>
           </div>
           <div class="thumbgrid" id="serialGrid"></div>
@@ -674,6 +675,13 @@
                     <button class="set-reset" data-reset-btn="statsIncludeSerial" title="恢复默认">默认</button>
                   </div>
                 </div>
+                <div class="set-row" data-reset="pubBallFloat" data-keywords="发布页 悬浮球 圆球 发布">
+                  <div class="set-label"><b>发布页悬浮球</b><span>开启后连载项目库右下角显示悬浮圆球（默认收起，用项目库顶部的「发布页」按钮）</span></div>
+                  <div class="set-ctrl">
+                    <label class="lf-check" style="font-size:12.5px"><input type="checkbox" id="setPubBallFloat"> 开启</label>
+                    <button class="set-reset" data-reset-btn="pubBallFloat" title="恢复默认">默认</button>
+                  </div>
+                </div>
                 <div class="set-row" data-reset="formatIndent" data-keywords="排版 缩进 首行 两格 indent">
                   <div class="set-label"><b>排版时首行缩进两格</b><span>开启后，点「排版」会自动帮每个正文段开头空两格</span></div>
                   <div class="set-ctrl">
@@ -950,7 +958,11 @@
     <footer class="statusbar">
       <span id="stLeft">0 字</span>
       <span class="stmid"><i class="dot ok" aria-hidden="true"></i><span id="stSave" aria-live="polite">已保存</span></span>
-      <span class="stright" id="stRight">12:34</span>
+      <span class="st-end">
+        <span class="sttoday" id="stToday" title="今日已写 / 今日目标">今日 —</span>
+        <button class="stfocus" id="stFocus" title="专注模式（F9）" aria-label="专注模式">专注 F9</button>
+        <span class="stright" id="stRight">12:34</span>
+      </span>
     </footer>
   </main>
 </div>

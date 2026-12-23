@@ -73,6 +73,7 @@
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
+  var pubBallFloat = false;          /* 发布页悬浮球（旧偏好）：默认收起，改用项目库顶部「发布页」按钮 */
   var publishActiveId = "";         /* 当前选中的发布站点 id */
   var dailyGoal = 12000;
   var lastStats = null;
@@ -759,11 +760,6 @@
       e.preventDefault();
       return;
     }
-    if (typeof assistIsOpen === "function" && assistIsOpen()) {
-      assistClose();
-      e.preventDefault();
-      return;
-    }
     if (findbar && !findbar.hidden) {
       closeFind();
       handled = true;
@@ -778,6 +774,11 @@
     }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
+      handled = true;
+    }
+    /* 辅助区放在其他浮层之后：设置页 / 回收站开着时 Esc 先关它们，再按一次才收辅助区 */
+    if (!handled && typeof assistIsOpen === "function" && assistIsOpen()) {
+      assistClose();
       handled = true;
     }
     if (handled) e.preventDefault();
@@ -2587,9 +2588,12 @@
   /* ---------- 专注模式 ---------- */
   function toggleFocus() {
     document.body.classList.toggle("focus");
-    $("#btnFocus").classList.toggle("on", document.body.classList.contains("focus"));
+    var on = document.body.classList.contains("focus");
+    if ($("#btnFocus")) $("#btnFocus").classList.toggle("on", on);
+    if ($("#stFocus")) $("#stFocus").classList.toggle("on", on);
   }
   $("#btnFocus").addEventListener("click", toggleFocus);
+  if ($("#stFocus")) $("#stFocus").addEventListener("click", toggleFocus);
   $("#focusExit").addEventListener("click", toggleFocus);
 
   /* ---------- 快捷键补全 ---------- */
@@ -2620,7 +2624,8 @@
     formatIndent: false,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
-    defaultSaveDir: "", noDefaultDirTip: false
+    defaultSaveDir: "", noDefaultDirTip: false,
+    pubBallFloat: false
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -2756,6 +2761,13 @@
         statsIncludeSerial = true;
         var ss = $("#setStatsSerial");
         if (ss) ss.checked = true;
+        break;
+      }
+      case "pubBallFloat": {
+        pubBallFloat = false;
+        document.body.classList.remove("pub-ball-float");
+        var pb = $("#setPubBallFloat");
+        if (pb) pb.checked = false;
         break;
       }
       case "boot": {
@@ -2974,6 +2986,14 @@
       statsIncludeSerial = !!this.checked;
       scheduleSaveSettings();
       flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
+    });
+
+    var pubBallCb = $("#setPubBallFloat");
+    if (pubBallCb) pubBallCb.addEventListener("change", function () {
+      pubBallFloat = !!this.checked;
+      document.body.classList.toggle("pub-ball-float", pubBallFloat);
+      scheduleSaveSettings();
+      flashStatus(pubBallFloat ? "发布页悬浮球已打开（连载项目库右下角）" : "发布页悬浮球已收起（用项目库顶部「发布页」）", "ok");
     });
 
     var fmtIndentCb = $("#setFormatIndent");
@@ -5017,17 +5037,18 @@
 
   function renderPubBall() {
     var ball = $("#serialPubBall");
-    if (!ball) return;
+    var btn = $("#btnPubPage");
     var active = pubActiveSite();
-    if (active) {
-      ball.title = "发布页：" + (active.name || "发布页") + "（左键打开 / 右键设置）";
-      ball.setAttribute("aria-label", "打开发布页：" + (active.name || "发布页"));
-      ball.classList.remove("is-empty");
-    } else {
-      ball.title = "发布页：还没设置，点一下就能配好";
-      ball.setAttribute("aria-label", "配置发布页");
-      ball.classList.add("is-empty");
-    }
+    var label = active
+      ? ("发布页：" + (active.name || "发布页") + "（左键打开 / 右键设置）")
+      : "发布页：还没设置，点一下就能配好";
+    var aria = active ? ("打开发布页：" + (active.name || "发布页")) : "配置发布页";
+    [ball, btn].forEach(function (el) {
+      if (!el) return;
+      el.title = label;
+      el.setAttribute("aria-label", aria);
+      el.classList.toggle("is-empty", !active);
+    });
   }
 
   function openExternalUrl(url) {
@@ -5133,6 +5154,19 @@
         openPubBallLink();
       });
       ball.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPubLinkModal();
+      });
+    }
+    /* 项目库顶部「发布页」按钮：左键打开发布页 / 右键设置（和旧悬浮球同一套行为） */
+    var pubBtn = $("#btnPubPage");
+    if (pubBtn) {
+      pubBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        openPubBallLink();
+      });
+      pubBtn.addEventListener("contextmenu", function (e) {
         e.preventDefault();
         e.stopPropagation();
         openPubLinkModal();
@@ -5318,6 +5352,7 @@
       $("#todayRing").style.strokeDashoffset = String((100 - pct * 100).toFixed(1));
     }
     if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
+    if ($("#stToday")) $("#stToday").textContent = "今日 " + today.toLocaleString("zh-CN") + " / " + goal.toLocaleString("zh-CN");
 
     var rawDays = s.last7 || [];
     var days = rawDays.map(function (d) { return Number(d && d.chars) || 0; });
@@ -6144,6 +6179,7 @@
       noDefaultDirTip: noDefaultDirTip,
       publishSites: publishSites,
       publishActiveId: publishActiveId,
+      pubBallFloat: pubBallFloat,
       savedAt: new Date().toISOString()
     };
   }
@@ -6159,6 +6195,9 @@
     applyBackground(true);
     defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
     noDefaultDirTip = !!s.noDefaultDirTip;
+    pubBallFloat = !!s.pubBallFloat;
+    document.body.classList.toggle("pub-ball-float", pubBallFloat);
+    if ($("#setPubBallFloat")) $("#setPubBallFloat").checked = pubBallFloat;
     if (Array.isArray(s.publishSites)) {
       publishSites = s.publishSites.filter(function (x) {
         return x && typeof x === "object" && typeof x.url === "string";

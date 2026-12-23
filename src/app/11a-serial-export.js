@@ -78,6 +78,7 @@
       $("#todayRing").style.strokeDashoffset = String((100 - pct * 100).toFixed(1));
     }
     if ($("#gaugeToday")) $("#gaugeToday").textContent = today.toLocaleString("zh-CN");
+    if ($("#stToday")) $("#stToday").textContent = "今日 " + today.toLocaleString("zh-CN") + " / " + goal.toLocaleString("zh-CN");
 
     var rawDays = s.last7 || [];
     var days = rawDays.map(function (d) { return Number(d && d.chars) || 0; });

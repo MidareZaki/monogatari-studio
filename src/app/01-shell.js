@@ -47,6 +47,7 @@
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
+  var pubBallFloat = false;          /* 发布页悬浮球（旧偏好）：默认收起，改用项目库顶部「发布页」按钮 */
   var publishActiveId = "";         /* 当前选中的发布站点 id */
   var dailyGoal = 12000;
   var lastStats = null;

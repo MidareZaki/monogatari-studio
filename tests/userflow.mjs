@@ -339,22 +339,14 @@ async function main() {
       window.open = function (u) { window.__openedUrls.push(String(u)); return null; };
     });
     const ball = page.locator("#serialPubBall");
-    ok("回到连载项目库后发布页圆球重新出现", await ball.isVisible());
-    const ballGeom = await ball.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      const view = document.getElementById("view-serial").getBoundingClientRect();
-      return {
-        round: Math.abs(r.width - r.height) < 1 && (cs.borderTopLeftRadius.includes("%") || parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1),
-        rightBottom: r.right > view.right - 90 && r.bottom > view.bottom - 110 && r.right <= view.right + 1 && r.bottom <= view.bottom + 1
-      };
-    });
-    ok("发布球是圆形并位于连载页右下角", ballGeom.round && ballGeom.rightBottom, JSON.stringify(ballGeom));
+    const pubBtn = page.locator("#btnPubPage");
+    ok("回到连载项目库后工具栏出现「发布页」按钮", await pubBtn.isVisible());
+    ok("发布页悬浮球默认收起（旧偏好保留在设置里）", await ball.isHidden());
     await shot(page, "22-publish-ball");
 
-    await ball.click({ button: "right" });
+    await pubBtn.click({ button: "right" });
     await page.waitForSelector("#pubLinkModal", { state: "visible", timeout: 3000 });
-    ok("右键圆球打开发布页设置", await page.locator("#pubLinkModal").isVisible());
+    ok("右键「发布页」打开设置", await page.locator("#pubLinkModal").isVisible());
     await page.locator("#pubSiteAdd").click();
     await page.locator("#pubSiteName").fill("站点甲");
     await page.locator("#pubSiteUrl").fill("example.com/novel");
@@ -366,23 +358,23 @@ async function main() {
     await page.locator("#pubSiteSave").click();
     await waitUntil(async () => (await page.locator("#pubLinkModal").isHidden()), Math.max(350, 3000));
     ok("保存后弹层关闭", await page.locator("#pubLinkModal").isHidden());
-    ok("圆球提示显示当前站点", ((await ball.getAttribute("title")) || "").includes("站点乙"), await ball.getAttribute("title"));
-    await ball.click();
+    ok("发布页提示显示当前站点", ((await pubBtn.getAttribute("title")) || "").includes("站点乙"), await pubBtn.getAttribute("title"));
+    await pubBtn.click();
     await page.waitForTimeout(300);
     let opened = await page.evaluate(() => window.__openedUrls || []);
-    ok("左键单击直接跳转当前站点", opened.length === 1 && opened[0] === "https://example.org/b", JSON.stringify(opened));
+    ok("左键「发布页」直接跳转当前站点", opened.length === 1 && opened[0] === "https://example.org/b", JSON.stringify(opened));
 
-    await ball.click({ button: "right" });
+    await pubBtn.click({ button: "right" });
     await page.waitForSelector("#pubLinkModal", { state: "visible", timeout: 3000 });
     await page.locator("#pubSiteSelect").selectOption({ label: "站点甲" });
     await page.locator("#pubSiteSave").click();
     await page.waitForTimeout(350);
-    await ball.click();
+    await pubBtn.click();
     await page.waitForTimeout(300);
     opened = await page.evaluate(() => window.__openedUrls || []);
     ok("下拉切换站点后左键打开新站点", opened.length === 2 && opened[1] === "https://example.com/novel", JSON.stringify(opened));
 
-    await ball.click({ button: "right" });
+    await pubBtn.click({ button: "right" });
     await page.waitForSelector("#pubLinkModal", { state: "visible", timeout: 3000 });
     await page.locator("#pubSiteUrl").fill("javascript:alert(1)");
     await page.locator("#pubSiteSave").click();
@@ -391,8 +383,8 @@ async function main() {
     ok("非法链接被拦截并留在设置弹层", await page.locator("#pubLinkModal").isVisible() &&
       ((await page.locator("#pubSiteHint").getAttribute("class")) || "").includes("err"));
     await page.locator("#pubSiteCancel").click();
-    await waitUntil(async () => (((await ball.getAttribute("title")) || "").includes("站点甲")), Math.max(250, 3000));
-    ok("取消不会污染已保存配置", ((await ball.getAttribute("title")) || "").includes("站点甲"));
+    await waitUntil(async () => (((await pubBtn.getAttribute("title")) || "").includes("站点甲")), Math.max(250, 3000));
+    ok("取消不会污染已保存配置", ((await pubBtn.getAttribute("title")) || "").includes("站点甲"));
 
     const savedPub = await waitFor(async () => {
       const r = await page.evaluate(() => window.WSAPI.settings());
@@ -420,6 +412,42 @@ async function main() {
       return { darkLum, lightLum };
     });
     ok("发布球配色：暗色主题亮球、亮色主题深球", ballColors.darkLum > 0.55 && ballColors.lightLum < 0.45, JSON.stringify(ballColors));
+
+    /* 旧悬浮偏好：设置里打开 → 右下角圆球回来；再关掉又收起 */
+    await page.locator("#btnTheme").click();
+    await page.waitForTimeout(350);
+    await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
+    await page.locator("#setPubBallFloat").check();
+    await page.waitForTimeout(200);
+    ok("设置里打开「发布页悬浮球」写入偏好",
+      await page.evaluate(() => document.body.classList.contains("pub-ball-float")));
+    await page.keyboard.press("Escape");
+    await waitUntil(async () => (await page.locator("#view-serial").isVisible()) && (await ball.isVisible()), 3000);
+    ok("打开悬浮偏好后发布球回到项目库右下角", await ball.isVisible());
+    const ballGeom = await ball.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const view = document.getElementById("view-serial").getBoundingClientRect();
+      return {
+        round: Math.abs(r.width - r.height) < 1 && (cs.borderTopLeftRadius.includes("%") || parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1),
+        rightBottom: r.right > view.right - 90 && r.bottom > view.bottom - 110 && r.right <= view.right + 1 && r.bottom <= view.bottom + 1
+      };
+    });
+    ok("发布球是圆形并位于连载页右下角", ballGeom.round && ballGeom.rightBottom, JSON.stringify(ballGeom));
+    await ball.click();
+    await page.waitForTimeout(300);
+    opened = await page.evaluate(() => window.__openedUrls || []);
+    ok("悬浮球左键也能直接跳转当前站点", opened.length === 3 && opened[2] === "https://example.com/novel", JSON.stringify(opened));
+    await shot(page, "22b-publish-ball-float");
+
+    await page.locator("#btnTheme").click();
+    await page.waitForTimeout(350);
+    await page.locator('#setNav .set-nav-item[data-sec="write"]').click();
+    await page.locator("#setPubBallFloat").uncheck();
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Escape");
+    await waitUntil(async () => (await ball.isHidden()), 3000);
+    ok("关掉悬浮偏好后圆球收起", await ball.isHidden());
 
     console.log("7. 全局搜索 / Ctrl+点击角色卡");
     await page.keyboard.press("Control+Shift+F");

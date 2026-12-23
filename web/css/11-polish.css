@@ -422,6 +422,8 @@ body.no-anim .rtext .epub-content img { animation: none !important; transition: 
 /* ---------- 连载发布页快捷圆球 ---------- */
 /* 只在连载项目库显示：进入写作界面（#serialEditor 出来）时把球收起来 */
 #serialEditor:not([hidden]) ~ .pub-ball { display: none; }
+/* 发布页悬浮球默认收起（改由项目库顶部「发布页」按钮）；设置里打开旧偏好 body.pub-ball-float 才显示 */
+body.pub-ball-float .pub-ball { display: grid; }
 .pub-ball {
   position: absolute;
   right: 22px;
@@ -432,7 +434,7 @@ body.no-anim .rtext .epub-content img { animation: none !important; transition: 
   padding: 0;
   border: 0;
   border-radius: 50%;
-  display: grid;
+  display: none;
   place-items: center;
   cursor: pointer;
   color: var(--pub-ball-ink);
@@ -633,3 +635,18 @@ body.trash-open .assist { display: none; }
     box-shadow: var(--shadow);
   }
 }
+
+/* ============================ 状态栏收敛（S2 · A 布局） ============================ */
+.st-end { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+.sttoday { font-size: 11.5px; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stfocus {
+  font-size: 11.5px; color: var(--sub); padding: 2px 9px;
+  border-radius: 999px; border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.stfocus:hover { color: var(--text); background: var(--hover); }
+.stfocus.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+body[data-mode="read"] .sttoday,
+body[data-mode="lore"] .sttoday,
+body[data-mode="read"] .stfocus,
+body[data-mode="lore"] .stfocus { display: none; }

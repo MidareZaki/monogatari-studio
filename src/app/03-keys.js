@@ -43,11 +43,6 @@
       e.preventDefault();
       return;
     }
-    if (typeof assistIsOpen === "function" && assistIsOpen()) {
-      assistClose();
-      e.preventDefault();
-      return;
-    }
     if (findbar && !findbar.hidden) {
       closeFind();
       handled = true;
@@ -62,6 +57,11 @@
     }
     if (document.body.classList.contains("pure-read")) {
       setPureRead(false);
+      handled = true;
+    }
+    /* 辅助区放在其他浮层之后：设置页 / 回收站开着时 Esc 先关它们，再按一次才收辅助区 */
+    if (!handled && typeof assistIsOpen === "function" && assistIsOpen()) {
+      assistClose();
       handled = true;
     }
     if (handled) e.preventDefault();

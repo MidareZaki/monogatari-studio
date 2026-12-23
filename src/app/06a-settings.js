@@ -391,9 +391,12 @@
   /* ---------- 专注模式 ---------- */
   function toggleFocus() {
     document.body.classList.toggle("focus");
-    $("#btnFocus").classList.toggle("on", document.body.classList.contains("focus"));
+    var on = document.body.classList.contains("focus");
+    if ($("#btnFocus")) $("#btnFocus").classList.toggle("on", on);
+    if ($("#stFocus")) $("#stFocus").classList.toggle("on", on);
   }
   $("#btnFocus").addEventListener("click", toggleFocus);
+  if ($("#stFocus")) $("#stFocus").addEventListener("click", toggleFocus);
   $("#focusExit").addEventListener("click", toggleFocus);
 
   /* ---------- 快捷键补全 ---------- */

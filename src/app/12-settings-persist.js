@@ -186,6 +186,7 @@
       noDefaultDirTip: noDefaultDirTip,
       publishSites: publishSites,
       publishActiveId: publishActiveId,
+      pubBallFloat: pubBallFloat,
       savedAt: new Date().toISOString()
     };
   }
@@ -201,6 +202,9 @@
     applyBackground(true);
     defaultSaveDir = (typeof s.defaultSaveDir === "string") ? s.defaultSaveDir.trim() : "";
     noDefaultDirTip = !!s.noDefaultDirTip;
+    pubBallFloat = !!s.pubBallFloat;
+    document.body.classList.toggle("pub-ball-float", pubBallFloat);
+    if ($("#setPubBallFloat")) $("#setPubBallFloat").checked = pubBallFloat;
     if (Array.isArray(s.publishSites)) {
       publishSites = s.publishSites.filter(function (x) {
         return x && typeof x === "object" && typeof x.url === "string";

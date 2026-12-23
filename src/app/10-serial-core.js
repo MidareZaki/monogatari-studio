@@ -467,17 +467,18 @@
 
   function renderPubBall() {
     var ball = $("#serialPubBall");
-    if (!ball) return;
+    var btn = $("#btnPubPage");
     var active = pubActiveSite();
-    if (active) {
-      ball.title = "发布页：" + (active.name || "发布页") + "（左键打开 / 右键设置）";
-      ball.setAttribute("aria-label", "打开发布页：" + (active.name || "发布页"));
-      ball.classList.remove("is-empty");
-    } else {
-      ball.title = "发布页：还没设置，点一下就能配好";
-      ball.setAttribute("aria-label", "配置发布页");
-      ball.classList.add("is-empty");
-    }
+    var label = active
+      ? ("发布页：" + (active.name || "发布页") + "（左键打开 / 右键设置）")
+      : "发布页：还没设置，点一下就能配好";
+    var aria = active ? ("打开发布页：" + (active.name || "发布页")) : "配置发布页";
+    [ball, btn].forEach(function (el) {
+      if (!el) return;
+      el.title = label;
+      el.setAttribute("aria-label", aria);
+      el.classList.toggle("is-empty", !active);
+    });
   }
 
   function openExternalUrl(url) {
@@ -583,6 +584,19 @@
         openPubBallLink();
       });
       ball.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPubLinkModal();
+      });
+    }
+    /* 项目库顶部「发布页」按钮：左键打开发布页 / 右键设置（和旧悬浮球同一套行为） */
+    var pubBtn = $("#btnPubPage");
+    if (pubBtn) {
+      pubBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        openPubBallLink();
+      });
+      pubBtn.addEventListener("contextmenu", function (e) {
         e.preventDefault();
         e.stopPropagation();
         openPubLinkModal();

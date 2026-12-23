@@ -12,7 +12,8 @@
     formatIndent: false,
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
-    defaultSaveDir: "", noDefaultDirTip: false
+    defaultSaveDir: "", noDefaultDirTip: false,
+    pubBallFloat: false
   };
 
   function settingsSectionEls() { return $$("#setContent .set-sec"); }
@@ -148,6 +149,13 @@
         statsIncludeSerial = true;
         var ss = $("#setStatsSerial");
         if (ss) ss.checked = true;
+        break;
+      }
+      case "pubBallFloat": {
+        pubBallFloat = false;
+        document.body.classList.remove("pub-ball-float");
+        var pb = $("#setPubBallFloat");
+        if (pb) pb.checked = false;
         break;
       }
       case "boot": {
@@ -366,6 +374,14 @@
       statsIncludeSerial = !!this.checked;
       scheduleSaveSettings();
       flashStatus(statsIncludeSerial ? "每日字数已计入连载章节" : "每日字数只统计日常", "ok");
+    });
+
+    var pubBallCb = $("#setPubBallFloat");
+    if (pubBallCb) pubBallCb.addEventListener("change", function () {
+      pubBallFloat = !!this.checked;
+      document.body.classList.toggle("pub-ball-float", pubBallFloat);
+      scheduleSaveSettings();
+      flashStatus(pubBallFloat ? "发布页悬浮球已打开（连载项目库右下角）" : "发布页悬浮球已收起（用项目库顶部「发布页」）", "ok");
     });
 
     var fmtIndentCb = $("#setFormatIndent");
