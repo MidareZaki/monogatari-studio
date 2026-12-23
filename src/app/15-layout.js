@@ -462,6 +462,7 @@
   var ASSIST_TABS = ["ref", "prog", "hist", "idea"];
   var ASSIST_W_KEY = "ws.assistWidth";
   var assistCur = "";
+  var assistSeq = 0;
 
   function assistPane() { return $("#assistPane"); }
   function assistClamp(w) { return Math.max(240, Math.min(380, w)); }
@@ -489,10 +490,21 @@
     tab = ASSIST_TABS.indexOf(tab) >= 0 ? tab : "ref";
     var pane = assistPane();
     if (!pane) return;
+    assistSeq++;
+    var fromHidden = pane.hidden;
     pane.hidden = false;
+    pane.classList.remove("leave");
     assistCur = tab;
     $$("#assistPane .assist-pane").forEach(function (p) { p.classList.toggle("on", p.dataset.atab === tab); });
     assistSyncButtons();
+    if (fromHidden && !(window.ANIM && ANIM.reduced && ANIM.reduced())) {
+      /* 起始态：宽 0 + 右移 → 下一帧去掉 .enter 让 width / opacity / transform 过渡 */
+      pane.classList.add("enter");
+      void pane.offsetWidth;
+      requestAnimationFrame(function () { pane.classList.remove("enter"); });
+    } else {
+      pane.classList.remove("enter");
+    }
     try { localStorage.setItem("ws.assistTab", tab); } catch (e) { /* 忽略 */ }
     var hooks = window.__assistOpenHook || {};
     if (typeof hooks[tab] === "function") {
@@ -501,10 +513,25 @@
   }
   function assistClose() {
     var pane = assistPane();
+    var wasOpen = !!(pane && !pane.hidden);
     assistCur = "";
-    if (pane) pane.hidden = true;
     $$("#assistPane .assist-pane").forEach(function (p) { p.classList.remove("on"); });
     assistSyncButtons();
+    if (!pane || !wasOpen) return;
+    assistSeq++;
+    var seq = assistSeq;
+    pane.classList.remove("enter");
+    if (window.ANIM && ANIM.reduced && ANIM.reduced()) {
+      pane.hidden = true;
+      pane.classList.remove("leave");
+      return;
+    }
+    pane.classList.add("leave");
+    setTimeout(function () {
+      if (seq !== assistSeq) return;
+      pane.hidden = true;
+      pane.classList.remove("leave");
+    }, 240);
   }
   function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.hidden && assistCur); }
   function assistToggle(tab) {
@@ -610,27 +637,50 @@
     var pane = $("#dailyRecent"), btn = $("#btnDailyRecent");
     if (!pane) return;
     try { recentShown = localStorage.getItem("ws.dailyRecentShow") !== "0"; } catch (e) { /* 忽略 */ }
-    function apply() {
-      pane.hidden = !recentShown;
+    var recentTimer = 0;
+    function apply(animate) {
       if (btn) {
         btn.classList.toggle("on", recentShown);
         btn.setAttribute("aria-pressed", recentShown ? "true" : "false");
       }
+      clearTimeout(recentTimer);
+      var noAnim = !animate || (window.ANIM && ANIM.reduced && ANIM.reduced());
+      if (recentShown) {
+        if (pane.hidden && !noAnim) {
+          pane.classList.add("recent-off");
+          pane.hidden = false;
+          void pane.offsetWidth;
+          requestAnimationFrame(function () { pane.classList.remove("recent-off"); });
+        } else {
+          pane.hidden = false;
+          pane.classList.remove("recent-off");
+        }
+        return;
+      }
+      if (noAnim) {
+        pane.hidden = true;
+        pane.classList.remove("recent-off");
+        return;
+      }
+      pane.classList.add("recent-off");
+      recentTimer = setTimeout(function () {
+        if (!recentShown) pane.hidden = true;
+      }, 240);
     }
     function remember() {
       try { localStorage.setItem("ws.dailyRecentShow", recentShown ? "1" : "0"); } catch (e) { /* 忽略 */ }
     }
-    apply();
+    apply(false);
     renderDailyRecent();
     if (btn) btn.addEventListener("click", function () {
       recentShown = !recentShown;
       remember();
-      apply();
+      apply(true);
     });
     if ($("#dailyRecentClose")) $("#dailyRecentClose").addEventListener("click", function () {
       recentShown = false;
       remember();
-      apply();
+      apply(true);
     });
     if ($("#recentClear")) $("#recentClear").addEventListener("click", function () {
       recentSave([]);
