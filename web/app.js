@@ -6972,16 +6972,19 @@
       }
     });
 
-    var bar = document.querySelector(".railhead");   /* 没有标题栏了：拖侧栏顶部品牌区来拖窗口 */
-    if (!bar) return;
+    /* 没有标题栏：可拖窗口的把手 = 侧栏顶部品牌区 + 各视图顶栏的空白处
+       （顶栏里的按钮 / 输入框 / 滑块 / 标签页都不算把手，照常点） */
+    var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
+    var DRAG_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
 
     var drag = null;
     var pending = null;
     var raf = 0;
 
-    bar.addEventListener("mousedown", function (e) {
+    document.addEventListener("mousedown", function (e) {
       if (e.button !== 0) return;
-      if (e.target.closest("[data-win], button")) return;
+      if (!e.target.closest || e.target.closest(DRAG_SKIP)) return;
+      if (!e.target.closest(DRAG_ZONE)) return;
       api().pos().then(function (p) {
         drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
         document.body.classList.add("dragging");
@@ -7007,9 +7010,10 @@
       document.body.classList.remove("dragging");
     });
 
-    /* 双击标题栏 = 最大化 / 还原 */
-    bar.addEventListener("dblclick", function (e) {
-      if (e.target.closest("[data-win], button")) return;
+    /* 双击顶栏空白 = 最大化 / 还原 */
+    document.addEventListener("dblclick", function (e) {
+      if (!e.target.closest || e.target.closest(DRAG_SKIP)) return;
+      if (!e.target.closest(DRAG_ZONE)) return;
       api().toggle_max().then(function (maxed) {
         document.body.classList.toggle("winmax", !!maxed);
       });
