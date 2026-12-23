@@ -237,9 +237,9 @@
   border-bottom: 1px solid var(--line);
 }
 .wintitle { font-family: var(--font-display); font-size: 14.5px; letter-spacing: .05em; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 没有标题栏：三个窗口按钮放进状态栏右端（不挡主区任何按钮） */
-.st-end .winbtns { display: flex; gap: 2px; margin-left: 6px; }
-.st-end .winbtn { width: 26px; height: 22px; font-size: 11px; }
+/* 没有标题栏：三个窗口按钮固定在右上角，融进顶栏（各顶栏在 11-polish 里让出右侧空间） */
+.winbtns { position: fixed; top: 0; right: 0; z-index: 60; display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 6px 0 8px; }
+.winbtn { width: 30px; height: 28px; font-size: 12px; border-radius: 6px; }
 .winbtn {
   width: 30px; height: 26px;
   display: grid; place-items: center;

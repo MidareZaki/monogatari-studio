@@ -762,3 +762,10 @@ body.no-anim .assist-pane.on { animation: none; }
   .assist, .recent { transition: none; }
   .assist-pane.on { animation: none; }
 }
+
+/* ---------- 无标题栏的窗口按钮：右上角固定，各顶栏右侧统一让出 108px ---------- */
+.tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top {
+  padding-right: 108px;
+}
+body.focus .winbtns, body.pure-read .winbtns { opacity: .45; }
+body.focus .winbtns:hover, body.pure-read .winbtns:hover { opacity: 1; }

@@ -288,10 +288,11 @@ body.batch-mode .cover-tags { right: 30px; }
   display: flex; align-items: center; justify-content: center;
   transition: border-color var(--t-fast), transform var(--t-mid) cubic-bezier(.16, 1, .3, 1);
 }
-.bookcard:hover .cover { border-color: var(--accent); transform: translateY(-2px); }
-.bookcard:focus-visible .cover { border-color: var(--accent); }
-/* 卡片已经用封面的描边表示焦点，不再套全局 2px 蓝色 outline / 内阴影 */
-.bookcard:focus-visible { outline: none; box-shadow: none; }
+.bookcard:hover .cover { border-color: rgba(255, 255, 255, .42); transform: translateY(-2px); }
+.bookcard:focus-visible .cover { border-color: rgba(255, 255, 255, .42); }
+/* 卡片不用全局 2px 蓝色 outline（:focus-visible 走 --accent，阅读分区是蓝的） */
+.bookcard:focus-visible, .bookcard:focus { outline: none; box-shadow: none; }
+.bookcard:focus-visible .cover, .bookcard:focus .cover { outline: none; }
 
 /* ---------- 默认封面（还没上传图）：程序化「书封」——渐变底 + 纹样 + 大号首字水印 ---------- */
 .cover { container-type: inline-size; }
