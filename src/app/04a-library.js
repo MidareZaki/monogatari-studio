@@ -416,27 +416,65 @@
     });
   }
 
-  /* 块级淡出/淡入（书库 ↔ 阅读器）。动效关闭时直接切。 */
-  function swapBlocks(from, to) {
-    function show() {
-      from.hidden = true;
-      from.style.opacity = "";
-      from.style.transition = "";
-      to.hidden = false;
-      if (ANIM.reduced()) return;
-      to.style.opacity = "0";
-      to.style.transform = "translateY(10px)";
-      to.style.transition = "opacity 240ms cubic-bezier(.16,1,.3,1), transform 240ms cubic-bezier(.16,1,.3,1)";
-      requestAnimationFrame(function () {
-        to.style.opacity = "";
-        to.style.transform = "";
-        setTimeout(function () { to.style.transition = ""; }, 320);
-      });
+  /* 块级切换（书库 ↔ 阅读器 / 连载项目库 ↔ 写作界面）：
+     rAF 手动补间 opacity / transform —— 和 ANIM 一致，不依赖 CSS transition
+     （WebView2 里忙碌的帧会把 CSS opacity 过渡整段吃掉，变成硬切）。
+     旧页 120ms 淡出 → 换显示 → 新页 240ms 淡入 + 上浮 10px。动效关闭时直接切。 */
+  var swapBlockSeq = 0;
+  function swapBlocks(from, to, after) {
+    var seq = ++swapBlockSeq;
+    function reset(el) {
+      if (!el) return;
+      el.style.opacity = "";
+      el.style.transform = "";
+      el.style.transition = "";
     }
-    if (ANIM.reduced()) { show(); return; }
-    from.style.transition = "opacity 120ms ease-out";
-    from.style.opacity = "0";
-    setTimeout(show, 130);
+    function finish() {
+      if (from) { from.hidden = true; reset(from); }
+      if (to) { to.hidden = false; reset(to); }
+    }
+    if (ANIM.reduced()) {
+      finish();
+      if (typeof after === "function") after();
+      return;
+    }
+    var t1 = 0, outStep = 0, inStep = 0, afterDone = false;
+    /* 旧页按帧数淡出（8 帧 ≈ 130ms）：即使某一帧卡顿也不会一帧跳完变硬切 */
+    function outFrame() {
+      if (seq !== swapBlockSeq) return;
+      outStep++;
+      var q = Math.min(1, outStep / 8);
+      if (from) from.style.opacity = String(1 - q);
+      if (q < 1) { requestAnimationFrame(outFrame); return; }
+      if (from) { from.hidden = true; reset(from); }
+      if (to) {
+        to.hidden = false;
+        to.style.opacity = "0";
+        to.style.transform = "translateY(10px)";
+      }
+      if (!afterDone && typeof after === "function") { afterDone = true; after(); }
+      function inFrame(now2) {
+        if (seq !== swapBlockSeq) return;
+        if (!t1) t1 = now2;
+        inStep++;
+        var p = Math.min(1, Math.max(inStep / 14, (now2 - t1) / 240));
+        var e = 1 - Math.pow(1 - p, 3);
+        if (to) {
+          to.style.opacity = String(e);
+          to.style.transform = "translateY(" + ((1 - e) * 10).toFixed(2) + "px)";
+        }
+        if (p < 1) { requestAnimationFrame(inFrame); return; }
+        reset(to);
+      }
+      requestAnimationFrame(inFrame);
+    }
+    requestAnimationFrame(outFrame);
+    /* rAF 被挂起（窗口最小化等）时的兜底：直接回终态 */
+    setTimeout(function () {
+      if (seq !== swapBlockSeq) return;
+      finish();
+      if (!afterDone && typeof after === "function") { afterDone = true; after(); }
+    }, 900);
   }
 
   function openBook(id, chap) {

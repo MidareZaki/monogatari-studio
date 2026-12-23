@@ -118,25 +118,30 @@
     if (typeof paintSerialPaperHead === "function") paintSerialPaperHead();
     paintSerialSide(p);
     paintSerialLore();
-    $("#serialLibrary").hidden = true;
-    $("#serialEditor").hidden = false;
-    document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
-    /* 进入项目默认：目录展开（进度在右侧辅助区按需打开） */
-    serialCols.classList.remove("collapsed");
-    $("#btnSerialSide").classList.remove("on");
-    $("#btnSerialSide").title = "收起目录（Ctrl+[）";
     $("#wintitle").textContent = "连载 · " + p.title;
-    if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
-    ANIM.listIn($("#serialList"), ".citem");
+    /* 项目库 ↔ 写作界面：和阅读器「书库 ↔ 阅读器」同一套 swapBlocks（旧页 120ms 淡出，新页 240ms 淡入上浮） */
+    function reveal() {
+      document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
+      /* 进入项目默认：目录展开（进度在右侧辅助区按需打开） */
+      serialCols.classList.remove("collapsed");
+      $("#btnSerialSide").classList.remove("on");
+      $("#btnSerialSide").title = "收起目录（Ctrl+[）";
+      if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
+      ANIM.listIn($("#serialList"), ".citem");
+    }
+    if (typeof swapBlocks === "function") swapBlocks($("#serialLibrary"), $("#serialEditor"), reveal);
+    else { $("#serialLibrary").hidden = true; $("#serialEditor").hidden = false; reveal(); }
   }
 
   function backToSerialLibrary() {
-    $("#serialEditor").hidden = true;
-    $("#serialLibrary").hidden = false;
-    document.body.classList.remove("writing-serial");
-    $("#wintitle").textContent = "连载 · 项目库";
-    /* 写作界面里字数/进度会变：回列表时重新拉一次项目，卡片才不会还停在旧数字 */
-    if (typeof loadProjects === "function") loadProjects();
+    function reveal() {
+      document.body.classList.remove("writing-serial");
+      $("#wintitle").textContent = "连载 · 项目库";
+      /* 写作界面里字数/进度会变：回列表时重新拉一次项目，卡片才不会还停在旧数字 */
+      if (typeof loadProjects === "function") loadProjects();
+    }
+    if (typeof swapBlocks === "function") swapBlocks($("#serialEditor"), $("#serialLibrary"), reveal);
+    else { $("#serialEditor").hidden = true; $("#serialLibrary").hidden = false; reveal(); }
   }
 
   if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
