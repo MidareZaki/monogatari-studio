@@ -41,13 +41,19 @@
   --shadow: 0 8px 30px rgba(15, 23, 42, .10);
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, .08);
 
+  /* 设计令牌（S2 设计系统）：间距 / 控件 / 动效 */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --control-h: 36px;
+  --motion-fast: 100ms; --motion-panel: 200ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+
   /* 几何 */
   --radius: 16px;
   --radius-sm: 8px;
   --radius-xs: 6px;
   --rail-w: 184px;
   --rail-c: 56px;
-  --titlebar-h: 42px;
+  --titlebar-h: 44px;
   --status-h: 30px;
 
   /* 动效：只准这四档（与 MangaNest 一致） */

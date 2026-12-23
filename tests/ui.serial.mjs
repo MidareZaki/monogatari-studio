@@ -313,6 +313,8 @@ async function main() {
     await page.locator("#btnRecycle").click();
     await waitUntil(async () => (await page.locator("#view-trash").isVisible()), Math.max(1000, 3000));
     ok("回收站页打开", await page.locator("#view-trash").isVisible());
+    /* 回收站内容是一次异步拉取；切页现在立刻可见，要等内容到了再断言 */
+    await waitUntil(async () => (await page.locator("#trashPageBody .trash-group").count()) >= 1, Math.max(1000, 3000));
     ok("回收站页列出项目分组", (await page.locator("#trashPageBody .trash-group").count()) >= 1);
     ok("回收站页列出已删章节", (await page.locator("#trashPageBody .trash-item").count()) >= 1);
     await page.locator('#trashPageBody [data-tact="restore"]').first().click();
