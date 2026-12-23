@@ -769,3 +769,10 @@ body.no-anim .assist-pane.on { animation: none; }
 }
 body.focus .winbtns, body.pure-read .winbtns { opacity: .45; }
 body.focus .winbtns:hover, body.pure-read .winbtns:hover { opacity: 1; }
+
+/* ---------- 顶栏按钮：不允许被 flex 压扁 / 文字换行（辅助区展开、窄窗时整排保持一行） ---------- */
+.tabs button, .libhead .btn, .libhead .libsearch, .libhead select,
+.readerbar .btn, .writerbar .btn, .lore-head .btn, .lore-subbar .btn,
+.set-top .btn { white-space: nowrap; flex: 0 0 auto; }
+.writerbar { flex-wrap: wrap; row-gap: 6px; }
+.libhead { row-gap: 8px; }

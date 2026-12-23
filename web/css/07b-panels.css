@@ -193,7 +193,6 @@ body.app-mode .railhead { cursor: default; user-select: none; }
 
 /* 拖窗时给一点视觉反馈（拖动把手 = 侧栏顶部品牌区） */
 body.app-mode.dragging { cursor: grabbing; }
-body.app-mode.dragging .railhead { background: var(--hover); }
 #btnBookmark .bm-star { font-size: 14px; line-height: 1; color: var(--sub); }
 #btnBookmark.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 #btnBookmark.on .bm-star { color: var(--accent); }
