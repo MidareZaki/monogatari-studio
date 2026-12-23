@@ -8327,7 +8327,7 @@
   function assistApplyWidth(w) {
     var pane = assistPane();
     var px = assistClamp(Math.round(Number(w) || 288));
-    if (pane) pane.style.width = px + "px";
+    if (pane) pane.style.flexBasis = px + "px";
     return px;
   }
   function assistSyncButtons() {
@@ -8380,10 +8380,10 @@
         if (e.button !== 0) return;
         e.preventDefault();
         var startX = e.clientX;
-        var startW = parseFloat(assistPane().style.width) || 288;
+        var startW = parseFloat(assistPane().style.flexBasis) || 288;
         var z = parseFloat(document.body.style.zoom) || 1;
         function onMove(ev) {
-          assistPane().style.width = assistClamp(Math.round(startW + (startX - ev.clientX) / z)) + "px";
+          assistPane().style.flexBasis = assistClamp(Math.round(startW + (startX - ev.clientX) / z)) + "px";
         }
         function onUp() {
           document.removeEventListener("mousemove", onMove);
