@@ -29,6 +29,7 @@
      失败时保留 dirty（未保存状态），5 秒后自动重试。 */
   var saveInFlight = null;
   var saveQueued = false;
+  var saveWaiters = [];
   var saveRetryTimer = 0;
   var SAVE_RETRY_MS = 5000;
 
@@ -52,11 +53,17 @@
     scheduleSaveRetry();
   }
 
-  /* 外面调用的保存入口：串行排队，返回本次保存的 Promise */
+  function flushSaveWaiters() {
+    var w = saveWaiters;
+    saveWaiters = [];
+    w.forEach(function (fn) { fn(); });
+  }
+
+  /* 外面调用的保存入口：串行排队，返回的 Promise 在「最新一版已经发出并落盘」后 resolve */
   function saveNow(auto) {
     if (saveInFlight) {
       saveQueued = true;
-      return saveInFlight;
+      return new Promise(function (resolve) { saveWaiters.push(resolve); });
     }
     var p;
     try {
@@ -65,51 +72,56 @@
       onSaveFailed((e && e.message) || String(e));
       p = Promise.resolve();
     }
-    saveInFlight = Promise.resolve(p).catch(function () { /* 错误已在内部处理 */ })
-      .then(function () {
-        saveInFlight = null;
-        if (saveQueued) {
-          saveQueued = false;
-          if (dirty) saveNow(true);
-        }
-      });
-    return p;
+    function loop() {
+      return Promise.resolve(p).catch(function () { /* 错误已在内部处理 */ })
+        .then(function () {
+          if (saveQueued) {
+            saveQueued = false;
+            if (dirty) { p = doSave(true); return loop(); }
+          }
+          saveInFlight = null;
+          flushSaveWaiters();
+        });
+    }
+    saveInFlight = loop();
+    return saveInFlight;
   }
 
   /* 状态栏反馈 */
   function doSave(auto) {
     if (!auto) flashStatus("保存中…", "warn");
+    var rev = editRev;      /* 本次要保存的修订号：回包时若 editRev 已经更大，说明期间又改了，不能清 dirty */
 
     /* 连载模式：写当前项目的章节文件 */
     if (document.body.dataset.mode === "serial" && serialProject && serialProject.dir &&
         cmSerial && window.WSAPI && window.WSAPI.available) {
       var stext = cmSerial.state.doc.toString();
-      return window.WSAPI.saveChapter(serialProject.dir, serialChapter, stext).then(function (r) {
-        if (r && r.ok) {
-          dirty = false;
-          clearAutosave();
-          clearSaveRetry();
-          setSaveState("已保存 " + r.time);
-          loadStats();
-          var newChars = (stext || "").replace(/\s/g, "").length;
-          if (typeof paintSerialGauge === "function") paintSerialGauge(newChars);
-          if (serialProject) {
-            var oldChars = Number(serialChapterChars) || 0;
-            if (oldChars === 0 && newChars > 0) serialProject.done = Math.min(Number(serialProject.ch) || 1, (Number(serialProject.done) || 0) + 1);
-            serialProject.chars = Math.max(0, (Number(serialProject.chars) || 0) + (newChars - oldChars));
-            serialProject.words = fmtWords(serialProject.chars);
-            serialChapterChars = newChars;
-            if ($("#wbMeta")) $("#wbMeta").textContent = "已写 " + serialProject.done + "/" + serialProject.ch + " 章 · " + serialProject.words + " 字";
-            if ($("#serialBookSub")) $("#serialBookSub").textContent = serialProject.ch + " 章 · " + serialProject.words + " 字";
-            if ($("#serialBarFill")) $("#serialBarFill").style.width = (serialProject.ch ? Math.round((serialProject.done / serialProject.ch) * 100) : 0) + "%";
-            if ($("#serialBarText")) $("#serialBarText").textContent = serialProject.done + " / " + serialProject.ch;
-          }
-          flashStatus(
-            (auto ? "自动保存 · " : "已保存 · ") + r.time +
-            " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
-        } else {
-          onSaveFailed((r && r.error) || "未知错误");
+      var sProj = serialProject, sCh = serialChapter;
+      return window.WSAPI.saveChapter(sProj.dir, sCh, stext).then(function (r) {
+        if (!r || !r.ok) { onSaveFailed((r && r.error) || "未知错误"); return; }
+        if (serialProject !== sProj || serialChapter !== sCh) return;   /* 已经切到别的章 / 项目：旧回包不动当前界面 */
+        if (editRev !== rev) { setSaveState("未保存"); return; }        /* 保存期间又有新改动：留给下一轮保存 */
+        dirty = false;
+        clearAutosave();
+        clearSaveRetry();
+        setSaveState("已保存 " + r.time);
+        loadStats();
+        var newChars = (stext || "").replace(/\s/g, "").length;
+        if (typeof paintSerialGauge === "function") paintSerialGauge(newChars);
+        if (sProj) {
+          var oldChars = Number(serialChapterChars) || 0;
+          if (oldChars === 0 && newChars > 0) sProj.done = Math.min(Number(sProj.ch) || 1, (Number(sProj.done) || 0) + 1);
+          sProj.chars = Math.max(0, (Number(sProj.chars) || 0) + (newChars - oldChars));
+          sProj.words = fmtWords(sProj.chars);
+          serialChapterChars = newChars;
+          if ($("#wbMeta")) $("#wbMeta").textContent = "已写 " + sProj.done + "/" + sProj.ch + " 章 · " + sProj.words + " 字";
+          if ($("#serialBookSub")) $("#serialBookSub").textContent = sProj.ch + " 章 · " + sProj.words + " 字";
+          if ($("#serialBarFill")) $("#serialBarFill").style.width = (sProj.ch ? Math.round((sProj.done / sProj.ch) * 100) : 0) + "%";
+          if ($("#serialBarText")) $("#serialBarText").textContent = sProj.done + " / " + sProj.ch;
         }
+        flashStatus(
+          (auto ? "自动保存 · " : "已保存 · ") + r.time +
+          " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
       }).catch(function (e) {
         onSaveFailed(e && e.message);
       });
@@ -122,7 +134,7 @@
       setSaveState("未保存");
       if (defaultSaveDir) {
         /* 已设置默认保存文件夹：直接保存到默认目录（重名自动加序号，不覆盖已有文件） */
-        return saveToDefaultDir(text);
+        return saveToDefaultDir(text, rev);
       }
       if (!auto) {
         flashStatus("这一篇还没存到本地呢，先另存为吧", "warn");
@@ -134,25 +146,25 @@
 
     /* 有本地服务就写回真实文件（原子写 + 自动备份） */
     if (window.WSAPI && window.WSAPI.available && currentDoc) {
-      return window.WSAPI.save(currentDoc, text).then(function (r) {
-        if (r && r.ok) {
-          dirty = false;
-          clearAutosave();
-          clearSaveRetry();
-          if (r.skipped) {
-            setSaveState("已保存（无变化）");
-            if (!auto) flashStatus("和上次一样，不用重复写盘", "ok");
-            return;
-          }
-          setSaveState("已保存 " + r.time);
-          $("#stRight").textContent = r.time;
-          loadStats();               /* 今日字数实时刷新 */
-          flashStatus(
-            (auto ? "自动保存 · " : "已保存 · ") + r.time +
-            " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
-        } else {
-          onSaveFailed((r && r.error) || "未知错误");
+      var saveDoc = currentDoc;
+      return window.WSAPI.save(saveDoc, text).then(function (r) {
+        if (!r || !r.ok) { onSaveFailed((r && r.error) || "未知错误"); return; }
+        if (document.body.dataset.mode === "serial" || currentDoc !== saveDoc) return;  /* 已切走：旧回包不动当前状态 */
+        if (editRev !== rev) { setSaveState("未保存"); return; }   /* 保存期间又有新改动 */
+        dirty = false;
+        clearAutosave();
+        clearSaveRetry();
+        if (r.skipped) {
+          setSaveState("已保存（无变化）");
+          if (!auto) flashStatus("和上次一样，不用重复写盘", "ok");
+          return;
         }
+        setSaveState("已保存 " + r.time);
+        $("#stRight").textContent = r.time;
+        loadStats();               /* 今日字数实时刷新 */
+        flashStatus(
+          (auto ? "自动保存 · " : "已保存 · ") + r.time +
+          " · " + r.chars.toLocaleString("zh-CN") + " 字", "ok");
       }).catch(function (e) {
         onSaveFailed(e && e.message);
       });
@@ -165,10 +177,12 @@
           if (cmDaily) localStorage.setItem("mn.doc.daily", text);
           if (cmSerial) localStorage.setItem("mn.doc.serial", cmSerial.state.doc.toString());
         } catch (e) { /* 隐私模式等场景静默 */ }
-        dirty = false;
-        clearAutosave();
-        clearSaveRetry();
-        setSaveState("已保存（本地）");
+        if (editRev === rev) {
+          dirty = false;
+          clearAutosave();
+          clearSaveRetry();
+          setSaveState("已保存（本地）");
+        }
         if (!auto) flashStatus("已保存（浏览器本地）", "ok");
         resolve();
       }, 300);
@@ -302,7 +316,7 @@
     return tryN(1);
   }
 
-  function saveToDefaultDir(text) {
+  function saveToDefaultDir(text, rev) {
     if (!defaultSaveDir) return Promise.resolve();
     if (!window.WSAPI || !window.WSAPI.available) { setSaveState("未保存"); return Promise.resolve(); }
     flashStatus("正在保存到默认文件夹…", "warn");
@@ -315,10 +329,12 @@
       if (curTab) { curTab.__path = r.path; curTab.__doc = text; }
       renameCurrentTab(r.name);
       saveDailyDrafts();
-      dirty = false;
-      clearAutosave();
-      clearSaveRetry();
-      setSaveState("已保存 " + r.time);
+      if (rev === undefined || editRev === rev) {
+        dirty = false;
+        clearAutosave();
+        clearSaveRetry();
+        setSaveState("已保存 " + r.time);
+      }
       if ($("#wintitle")) $("#wintitle").textContent = "日常 · " + r.name;
       if ($("#stRight")) $("#stRight").textContent = r.time;
       loadStats();

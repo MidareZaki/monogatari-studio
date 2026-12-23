@@ -220,6 +220,30 @@ async function main() {
       ((await page2.locator("#stSave").textContent()) || "").trim());
     await page2.unroute("**/api/save");
 
+    /* 保存竞态：第一笔 /api/save 延迟 900ms；在飞期间继续打字（B）→ 回包不能清掉 B 的未保存态，B 必须落盘 */
+    let slowSave = true;
+    await page2.route("**/api/save", async (route) => {
+      if (slowSave) { slowSave = false; await new Promise((r) => setTimeout(r, 900)); }
+      return route.continue();
+    });
+    await page2.locator("#dailyEditor .cm-content").click();
+    await page2.keyboard.insertText("竞态A");
+    await page2.waitForTimeout(1650);                    /* 1.5 秒自动保存发出（慢回包在飞） */
+    await page2.keyboard.insertText("竞态B");
+    await page2.keyboard.press("Control+s");             /* 手动保存：要等最新一版也落盘 */
+    let raceSaved = true;
+    try {
+      await page2.waitForFunction(() => {
+        const t = ((document.querySelector("#stSave") || {}).textContent || "");
+        return (t.includes("已保存") || t.includes("自动保存")) && !t.includes("保存失败");
+      }, null, { timeout: 5000 });
+    } catch (e) { raceSaved = false; }
+    await page2.waitForTimeout(300);
+    const raceDoc = directName ? await readFile(path.join(server.savedDir, directName), "utf8") : "";
+    const raceState = ((await page2.locator("#stSave").textContent()) || "").trim();
+    ok("保存竞态：慢回包不会清掉新改动的未保存态，B 最终落盘", raceSaved && raceDoc.includes("竞态B"), "state=" + raceState + " | " + raceDoc.slice(-60));
+    await page2.unroute("**/api/save");
+
     /* ================= 设置页：显示 / 清除 / 手动输入设置 ================= */
     console.log("设置页：默认保存文件夹查看 / 清除 / 手动设置");
     await page2.locator("#btnTheme").click();

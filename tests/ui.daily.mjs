@@ -208,6 +208,13 @@ async function main() {
     const newDoc = await page.evaluate(() =>
       document.querySelector("#dailyEditor .cm-content").textContent);
     ok("切回新标签内容保留", newDoc.includes("BBB"), newDoc.slice(0, 40));
+    /* 每个标签各自的撤销栈：切走再切回后 Ctrl+Z 只撤本标签的输入 */
+    await page.locator("#dailyEditor .cm-content").click();
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(250);
+    const afterUndo = await page.evaluate(() =>
+      document.querySelector("#dailyEditor .cm-content").textContent);
+    ok("切回标签后撤销栈独立（撤销只撤本标签的输入）", !afterUndo.includes("BBB"), afterUndo.slice(0, 60));
 
     /* 历史快照：保存两次后能恢复到上一版 */
     await page.locator("#view-daily .tab:not(.plus)").first().click();

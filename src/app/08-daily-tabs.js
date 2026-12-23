@@ -115,6 +115,10 @@
     if (prev && cmDaily && prev.__doc !== undefined) {
       prev.__doc = cmDaily.state.doc.toString();
       prev.__path = currentDoc || prev.__path || "";
+      /* 每个标签各留一份 CM6 EditorState（撤销栈 / 光标 / 选区）与滚动位置，切回来能原地接上 */
+      prev.__state = cmDaily.state;
+      prev.__scroll = cmDaily.scrollDOM ? cmDaily.scrollDOM.scrollTop : 0;
+      prev.__dirty = dirty;
       saveDailyDrafts();
     }
     return prev;
@@ -188,13 +192,26 @@
     t.classList.add("on");
     $("#wintitle").textContent = "日常 · " + t.textContent.replace("×", "").trim();
 
-    /* 载入这个标签自己的正文与文件路径 */
+    /* 载入这个标签自己的正文、撤销栈与滚动位置（每个标签一份 CM6 EditorState） */
     if (cmDaily && t.__doc !== undefined) {
-      if (cmDaily.state.doc.toString() !== t.__doc) {
-        setDocText(cmDaily, t.__doc);
+      var canRestoreState = t.__state && t.__state.doc && t.__state.doc.toString() === t.__doc;
+      if (canRestoreState) {
+        if (cmDaily.state !== t.__state) {
+          loadingDoc = true;
+          try { cmDaily.setState(t.__state); } finally { loadingDoc = false; }
+          wordCounts.set(cmDaily, nonWsLen(t.__doc));
+        }
+        dirty = !!t.__dirty;
+        clearAutosave();
+        if (dirty) markDirty();
+      } else {
+        if (cmDaily.state.doc.toString() !== t.__doc) setDocText(cmDaily, t.__doc);
         dirty = false;
         clearAutosave();
       }
+      t.__state = cmDaily.state;
+      t.__doc = cmDaily.state.doc.toString();
+      if (typeof t.__scroll === "number") cmDaily.scrollDOM.scrollTop = t.__scroll;
       currentDoc = t.__path || "";
       cmDaily.focus();
       paintWordCount();

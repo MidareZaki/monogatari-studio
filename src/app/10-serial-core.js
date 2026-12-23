@@ -232,20 +232,25 @@
     r.textContent = parts.length > 1 ? parts.slice(1).join(" · ") : "";
   }
 
+  var serialLoadSeq = 0;   /* 连载章节加载序号：晚到的旧响应一律丢弃，避免把别的章灌进当前正文 */
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
-    window.WSAPI.project(serialProject.dir, serialChapter).then(function (r) {
+    var seq = ++serialLoadSeq;
+    var dir = serialProject.dir, chIdx = serialChapter, proj = serialProject;
+    window.WSAPI.project(dir, chIdx).then(function (r) {
+      if (seq !== serialLoadSeq) return;                                   /* 已点了别的章 / 别的项目 */
+      if (!serialProject || serialProject !== proj || serialProject.dir !== dir || serialChapter !== chIdx) return;
       if (!r || !r.ok || !cmSerial) return;
-      serialChapterFile = (r.files || [])[serialChapter] || "";
+      serialChapterFile = (r.files || [])[chIdx] || "";
       serialChapterChars = (r.text || "").replace(/\s/g, "").length;
       renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);
-      $("#wbTitle").textContent = serialProject.title + " · " + r.title;
+      $("#wbTitle").textContent = proj.title + " · " + r.title;
       paintSerialPaperHead();
-      $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + r.title;
+      $("#wintitle").textContent = "连载 · " + proj.title + " · " + r.title;
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
     }).catch(wsCatch("app"));

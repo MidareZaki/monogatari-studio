@@ -75,6 +75,7 @@
   };
 
   /* ---------------------------------------------------------- 模式切换 */
+  var modeSeq = 0;   /* 快速连点模式时只让最后一次的延迟任务（列表入场 / 重新分页）生效 */
   function setMode(name) {
     if (!views[name]) return;
     if (trashPageOpen) {
@@ -101,6 +102,7 @@
     } else if (name === current) return;
     var from = views[current];
     current = name;
+    var mySeq = ++modeSeq;
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
     if (window.WSMusic) window.WSMusic.close();   /* 切页时收起音乐面板，播放不中断 */
     if (typeof closeFind === "function") closeFind();     /* 查找栏不跨模式残留 */
@@ -114,13 +116,14 @@
     /* 切到阅读/连载后，让列表错落入场一次（等切换动画走完再播） */
     if (name !== "daily") {
       setTimeout(function () {
+        if (mySeq !== modeSeq) return;      /* 已经切去别的模式了 */
         var sel = name === "read" ? ".chap" : (name === "lore" ? ".lore-card" : ".citem");
         ANIM.listIn(views[name], sel);
       }, ANIM.DUR + 40);
     }
     /* 切回阅读模式后重新分页：视图刚显示时尺寸为 0，立即分页会失败 */
     if (name === "read") {
-      setTimeout(function () { paginate(); }, ANIM.DUR + 80);
+      setTimeout(function () { if (mySeq === modeSeq) paginate(); }, ANIM.DUR + 80);
     }
     if (name === "serial") {
       if (typeof paintSerialLore === "function") paintSerialLore();

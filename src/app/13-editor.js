@@ -116,6 +116,7 @@
   var AUTOSAVE_MS = 1500;
   var autosaveTimer = 0;
   var dirty = false;
+  var editRev = 0;        /* 保存修订号：每次编辑 +1；保存回包只清它发出时那一版的 dirty */
 
   function setSaveState(text) {
     var sv = $("#stSave");
@@ -123,6 +124,7 @@
   }
 
   function markDirty() {
+    editRev++;
     dirty = true;
     setSaveState("未保存");
     clearTimeout(autosaveTimer);
