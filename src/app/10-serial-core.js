@@ -247,6 +247,60 @@
     r.textContent = parts.length > 1 ? parts.slice(1).join(" · ") : "";
   }
 
+  /* ---------- 纸页第一行：大号宋体章节标题（改这里 = 改章节名，目录跟着变） ---------- */
+  function setSerialPaperTitle(title) {
+    var el = $("#paperTitle");
+    var t = String(title || "").replace(/^\d{3}\s+/, "");
+    if (el && document.activeElement !== el) el.textContent = t;
+    if (!serialProject) return;
+    if ($("#wbTitle")) $("#wbTitle").textContent = serialProject.title + " · " + t;
+    if ($("#wintitle")) $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + t;
+    paintSerialPaperHead();
+  }
+
+  function initPaperTitle() {
+    var el = $("#paperTitle");
+    if (!el || el.__wsBound) return;
+    el.__wsBound = true;
+    var before = "";
+    el.addEventListener("focus", function () { before = (el.textContent || "").trim(); });
+    el.addEventListener("keydown", function (e) {
+      if (e.isComposing) return;
+      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+      else if (e.key === "Escape") { e.preventDefault(); el.textContent = before; el.blur(); }
+    });
+    el.addEventListener("paste", function (e) {
+      var cd = e.clipboardData || window.clipboardData;
+      var txt = cd ? String(cd.getData("text") || "").replace(/\s+/g, " ").trim() : "";
+      e.preventDefault();
+      if (!txt) return;
+      if (document.execCommand) document.execCommand("insertText", false, txt);
+      else el.textContent = (el.textContent || "") + txt;
+    });
+    el.addEventListener("input", function () {
+      if ((el.textContent || "").indexOf("\n") >= 0) el.textContent = el.textContent.replace(/\s+/g, " ");
+    });
+    el.addEventListener("blur", function () {
+      if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
+      var name = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!name) { name = before || "未命名章节"; el.textContent = name; }
+      if (name === before) return;
+      var dir = serialProject.dir, idx = serialChapter;
+      window.WSAPI.projectRename(dir, idx, name).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+        if (!serialProject || serialProject.dir !== dir || serialChapter !== idx) return;
+        renderSerialChapters(r.chapters || [], serialChapter, r.volumes || []);
+        setSerialPaperTitle(name);
+        flashStatus("已重命名为：" + name, "ok");
+      }).catch(function (err) {
+        el.textContent = before || "";
+        flashStatus("重命名失败：" + err.message, "err");
+      });
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initPaperTitle);
+  else initPaperTitle();
+
   var serialLoadSeq = 0;   /* 连载章节加载序号：晚到的旧响应一律丢弃，避免把别的章灌进当前正文 */
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
@@ -263,9 +317,7 @@
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);
-      $("#wbTitle").textContent = proj.title + " · " + r.title;
-      paintSerialPaperHead();
-      $("#wintitle").textContent = "连载 · " + proj.title + " · " + r.title;
+      setSerialPaperTitle(r.title);
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
     }).catch(wsCatch("app"));

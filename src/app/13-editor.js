@@ -294,7 +294,7 @@
       }
     });
 
-    var bar = $("#titlebar");
+    var bar = document.querySelector(".railhead");   /* 没有标题栏了：拖侧栏顶部品牌区来拖窗口 */
     if (!bar) return;
 
     var drag = null;
@@ -303,7 +303,7 @@
 
     bar.addEventListener("mousedown", function (e) {
       if (e.button !== 0) return;
-      if (e.target.closest("[data-win]")) return;
+      if (e.target.closest("[data-win], button")) return;
       api().pos().then(function (p) {
         drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
         document.body.classList.add("dragging");
@@ -331,7 +331,7 @@
 
     /* 双击标题栏 = 最大化 / 还原 */
     bar.addEventListener("dblclick", function (e) {
-      if (e.target.closest("[data-win]")) return;
+      if (e.target.closest("[data-win], button")) return;
       api().toggle_max().then(function (maxed) {
         document.body.classList.toggle("winmax", !!maxed);
       });

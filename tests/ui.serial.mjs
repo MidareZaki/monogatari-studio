@@ -186,17 +186,13 @@ async function main() {
     const paperBack = await paperMetrics();
     ok("撤销后纸页回到一屏高", Math.abs(paperBack.paperH - paperShort.paperH) < 6, JSON.stringify(paperBack));
 
-    /* 新建章节：标题留空应当自动编号并真的建出来
-       （曾经的 bug：askText 把空串当取消，点确认后毫无反应）
+    /* 新建章节：不再弹命名框，直接建「未命名章节」并真的建出来；
        同时校验请求体不带 volume 字段——后端靠「没有这个键」来判断继承最后一卷 */
     const beforeNew = await page.locator("#serialList .citem").count();
     await page.locator("#btnNewChapter").click();
     await page.waitForTimeout(400);
     const appendReqP = page.waitForRequest((r) => r.url().includes("/api/project/append"));
     await page.locator('#menu [data-act="chapter"]').click();
-    await page.waitForTimeout(450);
-    await page.locator("#tpInput").fill("");
-    await page.locator("#tpOk").click();
     const appendBody = JSON.parse((await appendReqP).postData() || "{}");
     ok("新建章节请求不带 volume 字段", !("volume" in appendBody), JSON.stringify(appendBody));
     await waitUntil(async () =>

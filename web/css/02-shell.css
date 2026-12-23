@@ -237,7 +237,9 @@
   border-bottom: 1px solid var(--line);
 }
 .wintitle { font-family: var(--font-display); font-size: 14.5px; letter-spacing: .05em; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.winbtns { display: flex; gap: 2px; }
+/* 没有标题栏：三个窗口按钮放进状态栏右端（不挡主区任何按钮） */
+.st-end .winbtns { display: flex; gap: 2px; margin-left: 6px; }
+.st-end .winbtn { width: 26px; height: 22px; font-size: 11px; }
 .winbtn {
   width: 30px; height: 26px;
   display: grid; place-items: center;

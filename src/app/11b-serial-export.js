@@ -312,6 +312,7 @@
         window.WSAPI.projectRename(serialProject.dir, ctxIndex, name).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
           renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
+          if (ctxIndex === serialChapter) setSerialPaperTitle(name);
           flashStatus("已重命名为：" + name, "ok");
         }).catch(function (err) {
           flashStatus("重命名失败：" + err.message, "err");

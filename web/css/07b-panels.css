@@ -189,12 +189,11 @@ body[data-mode="serial"] #btnInsertQuote { display: grid; }
 /* ============================ 桌面壳（pywebview）适配 ============================ */
 /* 打包/壳里运行时 body 会加 .app-mode：窗口已无系统边框，页面自己撑满圆角 */
 body.app-mode .shell { border-radius: 0; }
-body.app-mode .titlebar { cursor: default; user-select: none; }
-body.app-mode .titlebar .wintitle { pointer-events: none; }
+body.app-mode .railhead { cursor: default; user-select: none; }
 
-/* 标题栏拖动时给一点视觉反馈 */
+/* 拖窗时给一点视觉反馈（拖动把手 = 侧栏顶部品牌区） */
 body.app-mode.dragging { cursor: grabbing; }
-body.app-mode.dragging .titlebar { background: var(--hover); }
+body.app-mode.dragging .railhead { background: var(--hover); }
 #btnBookmark .bm-star { font-size: 14px; line-height: 1; color: var(--sub); }
 #btnBookmark.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 #btnBookmark.on .bm-star { color: var(--accent); }

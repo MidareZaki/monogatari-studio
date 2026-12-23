@@ -4883,6 +4883,60 @@
     r.textContent = parts.length > 1 ? parts.slice(1).join(" · ") : "";
   }
 
+  /* ---------- 纸页第一行：大号宋体章节标题（改这里 = 改章节名，目录跟着变） ---------- */
+  function setSerialPaperTitle(title) {
+    var el = $("#paperTitle");
+    var t = String(title || "").replace(/^\d{3}\s+/, "");
+    if (el && document.activeElement !== el) el.textContent = t;
+    if (!serialProject) return;
+    if ($("#wbTitle")) $("#wbTitle").textContent = serialProject.title + " · " + t;
+    if ($("#wintitle")) $("#wintitle").textContent = "连载 · " + serialProject.title + " · " + t;
+    paintSerialPaperHead();
+  }
+
+  function initPaperTitle() {
+    var el = $("#paperTitle");
+    if (!el || el.__wsBound) return;
+    el.__wsBound = true;
+    var before = "";
+    el.addEventListener("focus", function () { before = (el.textContent || "").trim(); });
+    el.addEventListener("keydown", function (e) {
+      if (e.isComposing) return;
+      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+      else if (e.key === "Escape") { e.preventDefault(); el.textContent = before; el.blur(); }
+    });
+    el.addEventListener("paste", function (e) {
+      var cd = e.clipboardData || window.clipboardData;
+      var txt = cd ? String(cd.getData("text") || "").replace(/\s+/g, " ").trim() : "";
+      e.preventDefault();
+      if (!txt) return;
+      if (document.execCommand) document.execCommand("insertText", false, txt);
+      else el.textContent = (el.textContent || "") + txt;
+    });
+    el.addEventListener("input", function () {
+      if ((el.textContent || "").indexOf("\n") >= 0) el.textContent = el.textContent.replace(/\s+/g, " ");
+    });
+    el.addEventListener("blur", function () {
+      if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
+      var name = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!name) { name = before || "未命名章节"; el.textContent = name; }
+      if (name === before) return;
+      var dir = serialProject.dir, idx = serialChapter;
+      window.WSAPI.projectRename(dir, idx, name).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+        if (!serialProject || serialProject.dir !== dir || serialChapter !== idx) return;
+        renderSerialChapters(r.chapters || [], serialChapter, r.volumes || []);
+        setSerialPaperTitle(name);
+        flashStatus("已重命名为：" + name, "ok");
+      }).catch(function (err) {
+        el.textContent = before || "";
+        flashStatus("重命名失败：" + err.message, "err");
+      });
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initPaperTitle);
+  else initPaperTitle();
+
   var serialLoadSeq = 0;   /* 连载章节加载序号：晚到的旧响应一律丢弃，避免把别的章灌进当前正文 */
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
@@ -4899,9 +4953,7 @@
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);
-      $("#wbTitle").textContent = proj.title + " · " + r.title;
-      paintSerialPaperHead();
-      $("#wintitle").textContent = "连载 · " + proj.title + " · " + r.title;
+      setSerialPaperTitle(r.title);
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
     }).catch(wsCatch("app"));
@@ -5650,22 +5702,30 @@
   /* ---------- 新建：先选「新建卷 / 新建章节」 ---------- */
   function newChapterAction(asVolume) {
     if (!serialProject || !serialProject.dir) return;
-    askText(asVolume ? "新卷名称（例如：第七卷 青年期 「xxx篇」）"
-                     : "新章节名称（留空自动编号）", "", true).then(function (name) {
-      if (name === null) return;          /* 只有「取消」才返回 null，留空会返回 "" */
-      if (asVolume && !name) {
-        flashStatus("卷名不能为空", "warn");
-        return;
-      }
-      /* 新建卷：卷名写进 volume，章节名固定「卷首」；
-         新建章节：不传 volume，交给后端默认并进最后一卷 */
-      var chapName = asVolume ? "卷首" : name;
-      var volName = asVolume ? name : undefined;
-      return window.WSAPI.projectAppend(serialProject.dir, chapName, volName).then(function (r) {
+    /* 新建章节：不再弹命名框，直接建一个「未命名章节」，标题到纸页第一行里改 */
+    if (!asVolume) {
+      window.WSAPI.projectAppend(serialProject.dir, "未命名章节").then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
-        flashStatus((asVolume ? "已新建卷：" : "已新建：") + (asVolume ? volName : r.title), "ok");
+        flashStatus("已新建：未命名章节", "ok");
+      }).catch(function (e) {
+        flashStatus("新建失败：" + e.message, "err");
+      });
+      return;
+    }
+    askText("新卷名称（例如：第七卷 青年期 「xxx篇」）", "", true).then(function (name) {
+      if (name === null) return;          /* 只有「取消」才返回 null，留空会返回 "" */
+      if (!name) {
+        flashStatus("卷名不能为空", "warn");
+        return;
+      }
+      /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
+      return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
+        loadSerialChapter();
+        flashStatus("已新建卷：" + name, "ok");
       });
     }).catch(function (e) {
       flashStatus("新建失败：" + e.message, "err");
@@ -6029,6 +6089,7 @@
         window.WSAPI.projectRename(serialProject.dir, ctxIndex, name).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
           renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
+          if (ctxIndex === serialChapter) setSerialPaperTitle(name);
           flashStatus("已重命名为：" + name, "ok");
         }).catch(function (err) {
           flashStatus("重命名失败：" + err.message, "err");
@@ -6911,7 +6972,7 @@
       }
     });
 
-    var bar = $("#titlebar");
+    var bar = document.querySelector(".railhead");   /* 没有标题栏了：拖侧栏顶部品牌区来拖窗口 */
     if (!bar) return;
 
     var drag = null;
@@ -6920,7 +6981,7 @@
 
     bar.addEventListener("mousedown", function (e) {
       if (e.button !== 0) return;
-      if (e.target.closest("[data-win]")) return;
+      if (e.target.closest("[data-win], button")) return;
       api().pos().then(function (p) {
         drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
         document.body.classList.add("dragging");
@@ -6948,7 +7009,7 @@
 
     /* 双击标题栏 = 最大化 / 还原 */
     bar.addEventListener("dblclick", function (e) {
-      if (e.target.closest("[data-win]")) return;
+      if (e.target.closest("[data-win], button")) return;
       api().toggle_max().then(function (maxed) {
         document.body.classList.toggle("winmax", !!maxed);
       });

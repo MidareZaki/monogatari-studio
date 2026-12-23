@@ -290,6 +290,8 @@ body.batch-mode .cover-tags { right: 30px; }
 }
 .bookcard:hover .cover { border-color: var(--accent); transform: translateY(-2px); }
 .bookcard:focus-visible .cover { border-color: var(--accent); }
+/* 卡片已经用封面的描边表示焦点，不再套全局 2px 蓝色 outline / 内阴影 */
+.bookcard:focus-visible { outline: none; box-shadow: none; }
 
 /* ---------- 默认封面（还没上传图）：程序化「书封」——渐变底 + 纹样 + 大号首字水印 ---------- */
 .cover { container-type: inline-size; }

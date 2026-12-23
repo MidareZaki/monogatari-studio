@@ -295,22 +295,30 @@
   /* ---------- 新建：先选「新建卷 / 新建章节」 ---------- */
   function newChapterAction(asVolume) {
     if (!serialProject || !serialProject.dir) return;
-    askText(asVolume ? "新卷名称（例如：第七卷 青年期 「xxx篇」）"
-                     : "新章节名称（留空自动编号）", "", true).then(function (name) {
-      if (name === null) return;          /* 只有「取消」才返回 null，留空会返回 "" */
-      if (asVolume && !name) {
-        flashStatus("卷名不能为空", "warn");
-        return;
-      }
-      /* 新建卷：卷名写进 volume，章节名固定「卷首」；
-         新建章节：不传 volume，交给后端默认并进最后一卷 */
-      var chapName = asVolume ? "卷首" : name;
-      var volName = asVolume ? name : undefined;
-      return window.WSAPI.projectAppend(serialProject.dir, chapName, volName).then(function (r) {
+    /* 新建章节：不再弹命名框，直接建一个「未命名章节」，标题到纸页第一行里改 */
+    if (!asVolume) {
+      window.WSAPI.projectAppend(serialProject.dir, "未命名章节").then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
         renderSerialChapters(r.chapters, r.index, r.volumes || []);
         loadSerialChapter();
-        flashStatus((asVolume ? "已新建卷：" : "已新建：") + (asVolume ? volName : r.title), "ok");
+        flashStatus("已新建：未命名章节", "ok");
+      }).catch(function (e) {
+        flashStatus("新建失败：" + e.message, "err");
+      });
+      return;
+    }
+    askText("新卷名称（例如：第七卷 青年期 「xxx篇」）", "", true).then(function (name) {
+      if (name === null) return;          /* 只有「取消」才返回 null，留空会返回 "" */
+      if (!name) {
+        flashStatus("卷名不能为空", "warn");
+        return;
+      }
+      /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
+      return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
+        loadSerialChapter();
+        flashStatus("已新建卷：" + name, "ok");
       });
     }).catch(function (e) {
       flashStatus("新建失败：" + e.message, "err");
