@@ -149,7 +149,7 @@
 
   function collectSettings() {
     return {
-      theme: document.body.dataset.theme || "night",
+      theme: document.body.dataset.theme || "prism",
       fontSize: Number(($("#setFontSize") || {}).value) || 18,
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
@@ -220,7 +220,7 @@
     }
     if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
-    if (s.theme) applyTheme(s.theme === "dark" ? "night" : s.theme);
+    if (s.theme) applyTheme(s.theme === "dark" ? "prism" : s.theme);
 
     if (s.fontSize) {
       $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });
@@ -333,21 +333,25 @@
   }
 
   function loadSettings() {
-    if (window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.settings().then(function (r) {
-        var st = (r && r.ok && r.settings && typeof r.settings === "object") ? r.settings : {};
-        if (Object.keys(st).length) { adoptStoredSettings(st); return; }
-        var local = readLocalSettings();
-        if (local) { adoptStoredSettings(local); return; }
-        startFresh();
-      }).catch(function () {
-        var local = readLocalSettings();
-        if (local) adoptStoredSettings(local); else startFresh();
-      });
-      return;
-    }
-    var local = readLocalSettings();
-    if (local) adoptStoredSettings(local); else startFresh();
+    /* 自定义主题要先读出来：设置里的 theme 可能就是 custom-xxx，否则 applyTheme 会回落到暗夜 */
+    var ready = (typeof loadCustomThemes === "function") ? loadCustomThemes() : Promise.resolve();
+    ready.catch(function () { /* 自定义主题读不到也不能挡住设置加载 */ }).then(function () {
+      if (window.WSAPI && window.WSAPI.available) {
+        window.WSAPI.settings().then(function (r) {
+          var st = (r && r.ok && r.settings && typeof r.settings === "object") ? r.settings : {};
+          if (Object.keys(st).length) { adoptStoredSettings(st); return; }
+          var local = readLocalSettings();
+          if (local) { adoptStoredSettings(local); return; }
+          startFresh();
+        }).catch(function () {
+          var local = readLocalSettings();
+          if (local) adoptStoredSettings(local); else startFresh();
+        });
+        return;
+      }
+      var local = readLocalSettings();
+      if (local) adoptStoredSettings(local); else startFresh();
+    });
   }
 
   var settingsTimer = 0;
@@ -421,7 +425,7 @@
     },
     {
       title: "调整环境与数据备份",
-      body: "<p>打开左下角「设置」，你可以按习惯挑选 18 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
+      body: "<p>打开左下角「设置」，你可以按习惯挑选 19 套主题、调整界面缩放、开启笔记本横线或自定义背景图。<br>字体也可以直接从本机已安装的字体中选用。</p>" +
         "<p>侧栏自带本地音乐播放器。<br>需要节省空间时，可收起为悬浮球，双击即可放回侧栏。</p>" +
         "<p>如需更换电脑或重装系统，可在「设置 → 数据与备份」中将全部数据打包为 ZIP 备份，并随时恢复。<br>若遇运行异常，也可通过那里的「一键自检」排查环境状态。</p>" +
         "<p>这份指引不必一次记住，之后随时可从左下角「帮助」中重新打开。</p>" +

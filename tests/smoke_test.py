@@ -56,7 +56,7 @@ class SmokeTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
-        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"):
+        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py", "routes_themes.py"):
             shutil.copy(os.path.join(ROOT, _rf), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
 
@@ -1146,6 +1146,87 @@ class SmokeTest(unittest.TestCase):
         code, r3 = call(self.url("/api/export"), {"dir": d, "format": "docx", "mode": "overwrite", "path": p})
         self.assertTrue(r3.get("overwritten"), r3)
 
+    def test_36_custom_themes(self):
+        """自定义配色主题：空 → 保存 → 读取 → 更新 → 校验拒绝 → 导入 → 删除。"""
+        code, j = call(self.url("/api/themes"))
+        self.assertEqual(code, 200, j)
+        self.assertTrue(j["ok"], j)
+        self.assertEqual(j.get("themes"), {})
+
+        theme = {
+            "name": "测试主题",
+            "dark": True,
+            "base": "voyage",
+            "seeds": {"bg": "#0E1524", "text": "#E8EDF8", "accent": "#FF9F43", "bogus": "x"},
+            "vars": {
+                "--bg": "#0e1524", "--text": "#e8edf8", "--accent": "#ff9f43", "--on-accent": "#1a1400",
+                "--evil": "red; } body { display:none",
+                "--sub": "rgba(1,2,3,.5);} evil",
+            },
+        }
+        code, r = call(self.url("/api/themes"), {"theme": theme})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(r["ok"], r)
+        tid = r["id"]
+        self.assertTrue(tid.startswith("custom-"), tid)
+        self.assertEqual(r["theme"]["name"], "测试主题")
+        # 白名单外的键 / 含分号花括号的值被丢掉
+        self.assertEqual(
+            r["theme"]["vars"],
+            {"--bg": "#0e1524", "--text": "#e8edf8", "--accent": "#ff9f43", "--on-accent": "#1a1400"},
+        )
+        # seeds 只留 6 位 hex，并转小写
+        self.assertEqual(r["theme"]["seeds"], {"bg": "#0e1524", "text": "#e8edf8", "accent": "#ff9f43"})
+
+        code, j = call(self.url("/api/themes"))
+        self.assertIn(tid, j["themes"])
+
+        # 更新已有主题（带 id）
+        theme2 = {"id": tid, "name": "改名了", "dark": False,
+                  "vars": {"--bg": "#ffffff", "--text": "#111111", "--accent": "#0088ff"}}
+        code, r2 = call(self.url("/api/themes"), {"theme": theme2})
+        self.assertEqual(code, 200, r2)
+        self.assertEqual(r2["id"], tid)
+        self.assertEqual(r2["theme"]["name"], "改名了")
+        self.assertFalse(r2["theme"]["dark"])
+
+        # 缺基础色 / 非法 id / 不存在的 id，全部拒绝
+        code, _ = call(self.url("/api/themes"), {"theme": {"name": "x", "vars": {"--bg": "#111111"}}})
+        self.assertEqual(code, 400)
+        code, _ = call(self.url("/api/themes"), {"theme": {"id": "../evil", "name": "x",
+                                                          "vars": {"--bg": "#111111", "--text": "#eeeeee", "--accent": "#ff0000"}}})
+        self.assertEqual(code, 400)
+        code, _ = call(self.url("/api/themes"), {"theme": {"id": "custom-nope", "name": "x",
+                                                          "vars": {"--bg": "#111111", "--text": "#eeeeee", "--accent": "#ff0000"}}})
+        self.assertEqual(code, 404)
+
+        # 导入：合法条目合并（换成新的 custom id），非法条目跳过
+        code, imp = call(self.url("/api/themes/import"), {"themes": {
+            "x1": {"name": "导入主题", "dark": True,
+                   "vars": {"--bg": "#101010", "--text": "#f0f0f0", "--accent": "#00ffaa"}},
+            "bad": {"name": "缺色", "vars": {"--bg": "#101010"}},
+        }})
+        self.assertEqual(code, 200, imp)
+        self.assertEqual(imp["added"], 1)
+        self.assertEqual(imp["skipped"], 1)
+        imported = [k for k, v in imp["themes"].items() if v.get("name") == "导入主题"]
+        self.assertEqual(len(imported), 1)
+        self.assertTrue(imported[0].startswith("custom-"), imported[0])
+
+        # 数据落盘 + 写前留 .bak
+        self.assertTrue(os.path.isfile(os.path.join(self.dir_data, "themes.json")))
+        self.assertTrue(os.path.isdir(os.path.join(os.path.dirname(self.dir_data), "data")))
+
+        # 删除
+        code, d = call(self.url("/api/themes/delete"), {"id": tid})
+        self.assertEqual(code, 200, d)
+        self.assertTrue(d["ok"], d)
+        code, j = call(self.url("/api/themes"))
+        self.assertNotIn(tid, j["themes"])
+        self.assertIn(imported[0], j["themes"])
+        code, _ = call(self.url("/api/themes/delete"), {"id": tid})
+        self.assertEqual(code, 404)
+
 
 class JsonFallbackUnitTest(unittest.TestCase):
     """store.py 的容错读：主文件坏 → 回退 .bak；坏掉的 .bak 跳过继续往前找。"""
@@ -1204,7 +1285,7 @@ class CleanEnvTest(unittest.TestCase):
         shutil.copy(os.path.join(ROOT, "store.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "exporter.py"), cls.tmp)
         shutil.copy(os.path.join(ROOT, "epub.py"), cls.tmp)
-        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"):
+        for _rf in ("routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py", "routes_themes.py"):
             shutil.copy(os.path.join(ROOT, _rf), cls.tmp)
         shutil.copytree(os.path.join(ROOT, "web"), os.path.join(cls.tmp, "web"))
         os.makedirs(os.path.join(cls.tmp, "data"), exist_ok=True)

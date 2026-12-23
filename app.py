@@ -593,7 +593,7 @@ BACKUP_KEEP_TOTAL = 300        # 整个 backups 目录的总上限
 
 # data/backups 里数据 JSON 的容错备份前缀（不是稿件历史，/api/history 要跳过它们）
 DATA_JSON_BACKUP_PREFIXES = (
-    "settings.json.", "library.json.", "lore.json.", "stats.json.", "music_prefs.json.",
+    "settings.json.", "library.json.", "lore.json.", "stats.json.", "music_prefs.json.", "themes.json.",
 )
 
 # 扫描不到系统字体时的兜底（常见中文 + 西文字体）
@@ -651,8 +651,9 @@ import routes_library
 import routes_lore
 import routes_misc
 import routes_project
+import routes_themes
 
-_ROUTE_MODULES = (routes_daily, routes_library, routes_lore, routes_misc, routes_project)
+_ROUTE_MODULES = (routes_daily, routes_library, routes_lore, routes_misc, routes_project, routes_themes)
 
 
 def _inject_route_globals():
@@ -680,7 +681,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_project.ProjectRoutes,
-                  routes_lore.LoreRoutes, routes_misc.MiscRoutes, QuietHandler):
+                  routes_lore.LoreRoutes, routes_misc.MiscRoutes, routes_themes.ThemeRoutes, QuietHandler):
     """在静态服务旁边挂三个只服务本机的 API。"""
 
     server_version = "WritingStudio/1.0"
@@ -743,6 +744,7 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
         "/api/project": "_api_project",
         "/api/project/trash": "_api_project_trash",
         "/api/settings": "_api_settings_get",
+        "/api/themes": "_api_themes_get",
         "/api/lore": "_api_lore_get",
         "/api/stats": "_api_stats",
         "/api/selfcheck": "_api_selfcheck",
@@ -780,6 +782,9 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
         "/api/export/image": "_api_export_image",
         "/api/openfolder": "_api_openfolder",
         "/api/settings": "_api_settings_set",
+        "/api/themes": "_api_themes_set",
+        "/api/themes/delete": "_api_themes_delete",
+        "/api/themes/import": "_api_themes_import",
         "/api/backup/all": "_api_backup_all",
         "/api/backup/restore": "_api_backup_restore",
         "/api/lore": "_api_lore_set",

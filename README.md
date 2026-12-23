@@ -87,12 +87,12 @@
 
 ## 设置与全局
 
-| 外观：18 套主题 | 全局搜索（Ctrl+Shift+F） |
+| 外观：19 套主题（含「夜阑诸色」分区配色） | 全局搜索（Ctrl+Shift+F） |
 | :---: | :---: |
 | ![设置](docs/screenshots/13-settings-look.jpg) | ![全局搜索](docs/screenshots/14-global-search.jpg) |
 
 - **设置**（左下角齿轮）：外观 / 阅读 / 写作 / 数据与备份 / 快捷键 / 关于，支持搜索、单项或全部恢复默认、**一键自检**
-  - 18 套主题、界面缩放 80%–140%、侧栏宽度、笔记本横线、自定义背景图、写作 / 阅读字体（可以用系统字体）
+  - 19 套内置主题（**默认「夜阑诸色」prism**：暗底 + 分区色相——壳层暖炭黑，日常墨绿 / 阅读深青蓝 / 连载暖棕（纸页深棕）/ 设定暗紫 / 设置石板蓝 / 回收站暗锈红）+ **自定义配色主题**（设置 → 外观 → 我的主题：配色编辑器，改底色 / 主文字 / 强调色即时预览，自动派生其余颜色并做对比度体检）、界面缩放 80%–140%、侧栏宽度、笔记本横线、自定义背景图、写作 / 阅读字体（可以用系统字体）
   - 自动保存间隔、今日目标、默认保存文件夹
 - **整库备份 / 恢复**：设置 → 数据与备份，把设置、书库、设定、稿子和音乐偏好打成一个 zip；换电脑一键搬过去
 - **本地音乐**：侧栏自带播放器（把 mp3 / wav / flac 放进 `data/music`），可收成悬浮球，双击放回侧栏
@@ -106,7 +106,7 @@
 - 所有稿件、设定、书库、统计都在程序目录的 `data/` 里，**不联网、不上传**。
 - **自动保存**：停手 1.5 秒自动落盘；保存失败会自动重试，状态栏有提示。
 - **历史版本**：每次保存前留一份旧版（带 `.bak`），可以在「历史」里对比、恢复。
-- **写坏也不怕**：settings / library / lore / stats 的 JSON 读取失败时会自动回退到最近一份能解析的备份，并在「一键自检」里提示。
+- **写坏也不怕**：settings / library / lore / stats / themes 的 JSON 读取失败时会自动回退到最近一份能解析的备份，并在「一键自检」里提示。
 - **关窗落盘**：关窗口前会先把没保存的内容 flush 完（有 3 秒兜底），不会丢最后一段。
 - **首次启动自动建目录**：换新电脑不用手动配文件夹，程序会自己建 `data/`（settings、workspace、projects、exports、music、backups、webview …）。
 
@@ -127,6 +127,7 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 ├── routes_project.py         路由 mixin：连载项目（卷/章/回收站/绑定）+ 导出
 ├── routes_lore.py            路由 mixin：设定（多作品 / 角色 / 词条 / 大纲 / 导出导入）
 ├── routes_misc.py            路由 mixin：健康检查 / 统计 / 自检 / 字体 / 设置读 / 音乐偏好
+├── routes_themes.py          路由 mixin：自定义配色主题（data/themes.json 的读 / 存 / 删 / 导入）
 ├── store.py                  数据层：路径 / 书库 / 统计 / 备份 / 文件读写 / 跨库搜索
 ├── exporter.py               EPUB 3 导出
 ├── epub.py                   书库 EPUB 阅读解析（元数据 / 目录 / HTML 白名单净化 / 图片资源）
@@ -134,13 +135,13 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 ├── docs/screenshots/         README 用的截图
 ├── web/
 │   ├── index.html            单页（四模式 DOM + 弹层 / 抽屉）
-│   ├── app.js                日常 + 阅读 + 连载（由 src/app/ 18 个分片拼接，勿直接改）
+│   ├── app.js                日常 + 阅读 + 连载 + 配色编辑器（由 src/app/ 19 个分片拼接，勿直接改）
 │   ├── lore.js               设定模式（由 src/lore/ 5 片拼接）
 │   ├── music.js              音乐（由 src/music/ 4 片拼接）
 │   ├── api.js / util.js / anim.js
 │   ├── vendor/cm6.js         CodeMirror 6（离线包，勿手改）
-│   └── css/                  14 个 CSS（01-base … 11-polish；05/07/09 各拆 a/b）
-├── src/app/                  app.js 源码分片（18 个）
+│   └── css/                  15 个 CSS（01-base … 12-theme-editor；05/07/09 各拆 a/b）
+├── src/app/                  app.js 源码分片（19 个）
 ├── src/lore/                 lore.js 源码分片（5 个）
 ├── src/music/                music.js 源码分片（4 个）
 ├── scripts/
@@ -162,8 +163,8 @@ Python 3.13 + pywebview 6.2.1（WebView2）+ 原生 HTML/CSS/JS（无前端框�
 
 ```bash
 npm run check          # 拼接分片 + 语法检查 + ESLint + ruff
-npm run test:fast      # check + 后端 44 组
-npm test               # 后端 44 用例 + 浏览器断言 437（ui 分片 218：daily 62 + read 52 + serial 48 + app 31 + lore 25；音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50）= 481 项
+npm run test:fast      # check + 后端 45 组
+npm test               # 后端 45 用例 + 浏览器断言 456（ui 分片 237：daily 62 + read 52 + serial 48 + app 50 + lore 25；音乐 28 + 首次命名与指引 35 + 保存流程 23 + EPUB 29 + 星图手势 42 + 功能联动 12 + 用户流程 50）= 501 项
 npm run test:onboard   # 只跑首次命名与指引
 npm run test:save      # 只跑保存流程 / 默认保存文件夹
 npm run test:epub      # 只跑书库 EPUB 阅读

@@ -86,7 +86,7 @@ async function main() {
   for (const d of [PACK, BUILD, DIST_NEW]) rmSync(d, { recursive: true, force: true });
   mkdirSync(PACK, { recursive: true });
   for (const f of ["app.py", "store.py", "exporter.py", "epub.py",
-    "routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"]) {
+    "routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py", "routes_themes.py"]) {
     copyFileSync(path.join(ROOT, f), path.join(PACK, f));
   }
   for (const d of ["web", "assets"]) {

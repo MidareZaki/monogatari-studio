@@ -35,7 +35,7 @@
   $$(".sd-close").forEach(function (b) { b.addEventListener("click", closeSideDrawer); });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：配色主题（暗夜 / 墨青 / 暖褐 / 亮白 / 米黄，另加 6 套有色调的新主题） */
+  /* 设置：配色主题（13 套经典 + 夜航 / 暖炭陶土 / 酒红鎏金 / 灯塔薄荷 / 霓虹酸橙 / 夜阑诸色 / 旧纸茶褐） */
   var THEMES = {
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
@@ -43,25 +43,48 @@
     violet: { name: "墨紫", dark: true },
     teal: { name: "深青", dark: true },
     slate: { name: "石墨", dark: true },
-    sakura: { name: "樱霞", dark: true },
-    amber: { name: "琥珀夜", dark: true },
-    forest: { name: "森野", dark: true },
     voyage: { name: "夜航", dark: true },
+    clay: { name: "暖炭陶土", dark: true },
+    velvet: { name: "酒红鎏金", dark: true },
+    beacon: { name: "灯塔薄荷", dark: true },
+    neon: { name: "霓虹酸橙", dark: true },
+    prism: { name: "夜阑诸色", dark: true },
     mist: { name: "雾灰", dark: true },
     sage: { name: "青灰", dark: true },
     dusk: { name: "暮紫", dark: true },
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false },
     parchment: { name: "羊皮", dark: false },
-    xuan: { name: "宣纸", dark: false },
-    azure: { name: "雾蓝", dark: false }
+    teapaper: { name: "旧纸茶褐", dark: false }
   };
 
+  function themeInfo(name) {
+    if (THEMES[name]) return THEMES[name];
+    if (typeof CUSTOM_THEMES === "object" && CUSTOM_THEMES && CUSTOM_THEMES[name]) return CUSTOM_THEMES[name];
+    return null;
+  }
+
+  function clearThemeInlineVars() {
+    if (typeof __themeInlineVars === "undefined" || !__themeInlineVars || !__themeInlineVars.length) return;
+    __themeInlineVars.forEach(function (k) { document.body.style.removeProperty(k); });
+    __themeInlineVars.length = 0;
+  }
+
   function applyTheme(name) {
-    if (!THEMES[name]) name = "night";
+    var info = themeInfo(name);
+    if (!info) { name = "prism"; info = THEMES[name]; }
+    clearThemeInlineVars();
+    if (!THEMES[name] && info.vars && typeof info.vars === "object") {
+      /* 自定义主题：把派生好的变量写到 body 行内样式，盖过 01-base.css 默认的暗/亮变量 */
+      Object.keys(info.vars).forEach(function (k) {
+        if (!/^--[a-z0-9-]+$/.test(k)) return;
+        document.body.style.setProperty(k, String(info.vars[k]));
+        __themeInlineVars.push(k);
+      });
+    }
     document.body.dataset.theme = name;
-    document.body.classList.toggle("dark", !!THEMES[name].dark);
-    $$("#themeGrid .theme-chip").forEach(function (b) {
+    document.body.classList.toggle("dark", !!info.dark);
+    $$("#themeGrid .theme-chip, #themeGridCustom .theme-chip").forEach(function (b) {
       b.classList.toggle("on", b.dataset.theme === name);
     });
     if (typeof applyBackground === "function") applyBackground(true);

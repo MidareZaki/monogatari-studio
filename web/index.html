@@ -19,8 +19,9 @@
 <link rel="stylesheet" href="css/09b-lore.css">
 <link rel="stylesheet" href="css/10-settings.css">
 <link rel="stylesheet" href="css/11-polish.css">
+<link rel="stylesheet" href="css/12-theme-editor.css">
 </head>
-<body class="dark notebook-lines" data-mode="daily">
+<body class="dark notebook-lines" data-mode="daily" data-theme="prism">
 <div id="bootVeil" aria-hidden="true">
   <div class="boot-in">
     <div class="boot-dots"><i></i><i></i><i></i></div>
@@ -514,29 +515,39 @@
               <h4 class="set-sec-title">外观</h4>
               <div class="set-card">
                 <div class="set-row" data-reset="theme" data-keywords="配色 主题 皮肤 颜色 theme">
-                  <div class="set-label"><b>配色</b><span>18 套主题：暗色、中间调与亮色</span></div>
+                  <div class="set-label"><b>配色</b><span>19 套内置主题：暗色、中间调与亮色</span></div>
                   <div class="set-ctrl">
                     <div class="theme-grid" id="themeGrid">
-                      <button class="theme-chip on" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
+                      <button class="theme-chip" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
                       <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
                       <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
                       <button class="theme-chip" data-theme="violet" title="墨紫"><i style="background:#13101c;border-color:#b48ef7"></i>墨紫</button>
                       <button class="theme-chip" data-theme="teal" title="深青"><i style="background:#0b1618;border-color:#4cc9d4"></i>深青</button>
                       <button class="theme-chip" data-theme="slate" title="石墨"><i style="background:#15181d;border-color:#9fb0c7"></i>石墨</button>
-                      <button class="theme-chip" data-theme="sakura" title="樱霞"><i style="background:#2a1f26;border-color:#f38bb0"></i>樱霞</button>
-                      <button class="theme-chip" data-theme="amber" title="琥珀夜"><i style="background:#1a1510;border-color:#f0b85a"></i>琥珀夜</button>
-                      <button class="theme-chip" data-theme="forest" title="森野"><i style="background:#10201a;border-color:#7fd8a8"></i>森野</button>
                       <button class="theme-chip" data-theme="voyage" title="夜航"><i style="background:#0e1524;border-color:#ff9f43"></i>夜航</button>
+                      <button class="theme-chip" data-theme="clay" title="暖炭陶土（Claude 暗色）"><i style="background:#1e1d1b;border-color:#d97757"></i>暖炭陶土</button>
+                      <button class="theme-chip" data-theme="velvet" title="酒红鎏金"><i style="background:#1a1116;border-color:#e8b64c"></i>酒红鎏金</button>
+                      <button class="theme-chip" data-theme="beacon" title="灯塔薄荷"><i style="background:#181411;border-color:#4fe0c0"></i>灯塔薄荷</button>
+                      <button class="theme-chip" data-theme="neon" title="霓虹酸橙"><i style="background:#14101f;border-color:#d6ff5e"></i>霓虹酸橙</button>
+                      <button class="theme-chip on" data-theme="prism" title="夜阑诸色（暗底 + 分区色相）"><i style="background:#16151a;border-color:#e2b16f"></i>夜阑诸色</button>
                       <button class="theme-chip" data-theme="mist" title="雾灰（中间调）"><i style="background:#343a42;border-color:#8fb8e8"></i>雾灰</button>
                       <button class="theme-chip" data-theme="sage" title="青灰（中间调）"><i style="background:#3a4441;border-color:#7fc9a8"></i>青灰</button>
                       <button class="theme-chip" data-theme="dusk" title="暮紫（中间调）"><i style="background:#3a3550;border-color:#b9a3f0"></i>暮紫</button>
                       <button class="theme-chip" data-theme="parchment" title="羊皮（中间调）"><i style="background:#d9d2c4;border-color:#a06a3c"></i>羊皮</button>
                       <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
                       <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
-                      <button class="theme-chip" data-theme="xuan" title="宣纸"><i style="background:#f7f3ea;border-color:#b03a2e"></i>宣纸</button>
-                      <button class="theme-chip" data-theme="azure" title="雾蓝"><i style="background:#eaf1fa;border-color:#2f6fd0"></i>雾蓝</button>
+                      <button class="theme-chip" data-theme="teapaper" title="旧纸茶褐"><i style="background:#f4efe6;border-color:#b55b45"></i>旧纸茶褐</button>
                     </div>
                     <button class="set-reset" data-reset-btn="theme" title="恢复默认">默认</button>
+                  </div>
+                </div>
+                <div class="set-row" data-keywords="自定义 我的主题 配色 颜色 custom theme">
+                  <div class="set-label"><b>我的主题</b><span>自己调的配色，存在 data/themes.json，跟着整库备份一起走</span></div>
+                  <div class="set-ctrl theme-custom-ctrl">
+                    <div class="theme-custom-head">
+                      <button type="button" class="set-mini-btn" id="btnThemeNew">＋ 新建自定义主题</button>
+                    </div>
+                    <div class="theme-grid" id="themeGridCustom"></div>
                   </div>
                 </div>
                 <div class="set-row" data-reset="uiZoom" data-keywords="界面 缩放 比例 zoom">
@@ -1159,6 +1170,50 @@
     <div class="modalfoot">
       <button class="btn ghost danger" id="trashClearAll">清空回收站</button>
       <button class="btn ghost" id="trashClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 配色编辑器（自定义主题） ============ -->
+<div class="modal" role="dialog" aria-modal="true" id="themeEditor" aria-labelledby="teTitle" hidden>
+  <div class="modalbox theme-editor-box">
+    <h3 id="teTitle">新建自定义主题</h3>
+    <p class="modalnote">只改几个主色，其余颜色会自动推算；改动即时预览，取消会还原。</p>
+    <div class="te-layout">
+      <div class="te-form">
+        <label class="te-field te-name-field"><span>主题名称</span><input id="teName" maxlength="24" placeholder="给这套配色起个名字" spellcheck="false"></label>
+        <label class="te-field te-switch"><span>暗色主题</span><input type="checkbox" id="teDark" checked></label>
+        <label class="te-field te-color-field"><span>底色</span><span class="te-color"><input type="color" id="teBg" value="#111318"><input class="te-hex" id="teBgHex" maxlength="7" spellcheck="false" placeholder="#111318"></span></label>
+        <label class="te-field te-color-field"><span>主文字</span><span class="te-color"><input type="color" id="teText" value="#eceff4"><input class="te-hex" id="teTextHex" maxlength="7" spellcheck="false" placeholder="#eceff4"></span></label>
+        <label class="te-field te-color-field"><span>强调色</span><span class="te-color"><input type="color" id="teAccent" value="#7aa2f7"><input class="te-hex" id="teAccentHex" maxlength="7" spellcheck="false" placeholder="#7aa2f7"></span></label>
+        <details class="te-adv">
+          <summary>高级色（可选）</summary>
+          <label class="te-field te-color-field"><span>次要文字</span><span class="te-color"><input type="color" id="teSub" value="#949fae"><input class="te-hex" id="teSubHex" maxlength="7" spellcheck="false"></span></label>
+          <label class="te-field te-color-field"><span>正常（绿）</span><span class="te-color"><input type="color" id="teOk" value="#5fd39a"><input class="te-hex" id="teOkHex" maxlength="7" spellcheck="false"></span></label>
+          <label class="te-field te-color-field"><span>提醒（黄）</span><span class="te-color"><input type="color" id="teWarn" value="#e0b060"><input class="te-hex" id="teWarnHex" maxlength="7" spellcheck="false"></span></label>
+          <label class="te-field te-color-field"><span>危险（红）</span><span class="te-color"><input type="color" id="teDanger" value="#f27a8a"><input class="te-hex" id="teDangerHex" maxlength="7" spellcheck="false"></span></label>
+          <label class="te-field te-color-field"><span>发布球</span><span class="te-color"><input type="color" id="tePubBall" value="#ffd23f"><input class="te-hex" id="tePubBallHex" maxlength="7" spellcheck="false"></span></label>
+          <label class="te-field te-color-field"><span>纸页</span><span class="te-color"><input type="color" id="tePaperA" value="#1e222c"><input class="te-hex" id="tePaperAHex" maxlength="7" spellcheck="false"></span></label>
+        </details>
+      </div>
+      <div class="te-side">
+        <div class="te-preview" id="tePreview" aria-hidden="true">
+          <div class="tp-rail"><b>物语工坊</b><span class="tp-nav on">日常</span><span class="tp-nav">阅读</span><span class="tp-nav">连载</span></div>
+          <div class="tp-main">
+            <div class="tp-title">第一章　出发</div>
+            <div class="tp-line"></div><div class="tp-line w2"></div><div class="tp-line w3"></div>
+            <div class="tp-row"><span class="tp-btn">保存</span><span class="tp-btn ghost">校对</span><span class="tp-ball"></span></div>
+            <div class="tp-paper"><b>纸页</b><em>纸页上的墨色与细线</em></div>
+            <div class="tp-status"><span class="tp-ok">✓ 正常</span><span class="tp-warn">⚠ 提醒</span><span class="tp-danger">✕ 危险</span></div>
+          </div>
+        </div>
+        <div class="te-checks" id="teChecks"></div>
+      </div>
+    </div>
+    <div class="modalfoot">
+      <button class="btn ghost danger" id="teDelete" hidden>删除这套</button>
+      <button class="btn ghost" id="teCancel">取消</button>
+      <button class="btn accent" id="teSave">保存并应用</button>
     </div>
   </div>
 </div>

@@ -105,12 +105,101 @@ async function main() {
     await page.locator("#btnTheme").click();
     await waitUntil(async () => (await page.locator("#view-settings").isVisible()), Math.max(450, 3000));
     ok("设置页打开", await page.locator("#view-settings").isVisible());
-    ok("主题色卡 18 个", await page.locator("#themeGrid .theme-chip").count() === 18);
+    ok("主题色卡 19 个", await page.locator("#themeGrid .theme-chip").count() === 19);
+    ok("默认主题为夜阑诸色", await page.evaluate(() => document.body.dataset.theme === "prism" && document.querySelector('#themeGrid .theme-chip.on').dataset.theme === "prism"));
     ok("设置分类导航 6 个", await page.locator("#setNav .set-nav-item").count() === 6);
 
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
     await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme) === "teal"), Math.max(250, 3000));
     ok("主题切换生效", await page.evaluate(() => document.body.dataset.theme) === "teal");
+
+    /* 夜阑诸色（prism）：暗底 + 分区色相 —— 换模式换分区底色 / 强调色；连载纸页为深色 */
+    await page.locator('#themeGrid .theme-chip[data-theme="prism"]').click();
+    await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme === "prism")), Math.max(250, 3000));
+    ok("夜阑诸色切换生效", await page.evaluate(() => document.body.dataset.theme === "prism"));
+    const prismVars = await page.evaluate(() => {
+      const prevMode = document.body.dataset.mode || "";
+      const read = (mode) => {
+        document.body.dataset.mode = mode;
+        const cs = getComputedStyle(document.body);
+        return {
+          bg: cs.getPropertyValue("--bg").trim(),
+          accent: cs.getPropertyValue("--accent").trim(),
+          paper: cs.getPropertyValue("--paper-a").trim()
+        };
+      };
+      const out = { daily: read("daily"), read: read("read"), serial: read("serial"), lore: read("lore") };
+      document.body.dataset.mode = prevMode;
+      return out;
+    });
+    ok("prism 四个模式底色各不相同",
+      new Set([prismVars.daily.bg, prismVars.read.bg, prismVars.serial.bg, prismVars.lore.bg]).size === 4,
+      JSON.stringify(prismVars));
+    ok("prism 四个模式强调色各不相同",
+      new Set([prismVars.daily.accent, prismVars.read.accent, prismVars.serial.accent, prismVars.lore.accent]).size === 4);
+    ok("prism 连载纸页为深色", prismVars.serial.paper === "#2f261d", prismVars.serial.paper);
+    ok("prism 设置页为深石板蓝", (await page.evaluate(() =>
+      getComputedStyle(document.querySelector("#view-settings")).getPropertyValue("--bg").trim())) === "#1a1f26");
+    /* 侧栏入口按钮各带自己的分区色（图标着色，选中整条点亮） */
+    const prismRailOk = () => page.evaluate(() => {
+      const c = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? getComputedStyle(el).color : "";
+      };
+      return c('.rail .modeitem[data-mode="read"] .ico') === "rgb(127, 199, 232)"
+        && c('.rail .modeitem[data-mode="daily"] .ico') === "rgb(166, 216, 161)"
+        && c('.rail .modeitem[data-mode="serial"] .ico') === "rgb(226, 177, 111)"
+        && c('.rail .modeitem[data-mode="lore"] .ico') === "rgb(199, 161, 238)"
+        && c(".rail #btnRecycle .ico") === "rgb(224, 138, 120)";
+    });
+    await waitUntil(prismRailOk, Math.max(450, 3000));
+    ok("prism 侧栏按钮各带分区色", await prismRailOk());
+
+    /* ---- 自定义配色主题：新建 / 实时预览 / 保存 / 编辑 / 删除 ---- */
+    await page.locator("#btnThemeNew").click();
+    await waitUntil(async () => (await page.locator("#themeEditor").isVisible()), Math.max(350, 3000));
+    ok("配色编辑器打开", await page.locator("#themeEditor").isVisible());
+    ok("对比度体检 7 项", (await page.locator("#teChecks .te-check").count()) === 7);
+    await page.locator("#teName").fill("测试青柠");
+    await page.locator("#teAccentHex").fill("#7cff4f");
+    await waitUntil(async () => (await page.evaluate(() =>
+      getComputedStyle(document.body).getPropertyValue("--accent").trim())) === "#7cff4f", Math.max(300, 3000));
+    ok("改强调色即时预览", (await page.evaluate(() =>
+      getComputedStyle(document.body).getPropertyValue("--accent").trim())) === "#7cff4f");
+    await page.locator("#teSave").click();
+    await waitUntil(async () => (await page.evaluate(() =>
+      (document.body.dataset.theme || "").startsWith("custom-"))), Math.max(700, 3000));
+    const customId = await page.evaluate(() => document.body.dataset.theme);
+    ok("保存后切到自定义主题", /^custom-/.test(customId || ""), customId);
+    ok("我的主题色卡出现", (await page.locator("#themeGridCustom .theme-chip").count()) === 1);
+    ok("自定义主题色卡高亮", (await page.locator("#themeGridCustom .theme-chip.on").count()) === 1);
+    const apiThemes = await page.evaluate(() => fetch("/api/themes").then((r) => r.json()));
+    ok("自定义主题已落盘 /api/themes", !!(apiThemes.themes && apiThemes.themes[customId]));
+
+    // 切回内置主题：行内变量被清掉（不能残留成「串色」）
+    await page.locator('#themeGrid .theme-chip[data-theme="night"]').click();
+    await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme === "night")), Math.max(250, 3000));
+    ok("切回内置主题清掉自定义变量", await page.evaluate(() =>
+      document.body.style.getPropertyValue("--accent") === "" && document.body.style.getPropertyValue("--bg") === ""));
+
+    // 编辑：带回名称 → 改名保存
+    await page.locator('#themeGridCustom [data-edit]').first().click();
+    await waitUntil(async () => (await page.locator("#themeEditor").isVisible()), Math.max(350, 3000));
+    ok("编辑已有主题带入名称", (await page.locator("#teName").inputValue()) === "测试青柠");
+    await page.locator("#teName").fill("测试青柠改");
+    await page.locator("#teSave").click();
+    await waitUntil(async () => (await page.locator("#themeEditor").isHidden())
+      && (await page.locator("#themeGridCustom .theme-chip").first().textContent() || "").includes("测试青柠改"),
+      Math.max(700, 3000));
+    ok("编辑保存生效", ((await page.locator("#themeGridCustom .theme-chip").first().textContent()) || "").includes("测试青柠改"));
+
+    // 删除（二次确认）→ 正在用的主题回到暗夜
+    await page.locator("#themeGridCustom [data-del]").first().click();
+    await waitUntil(async () => (await page.locator("#confirmPrompt").isVisible()), Math.max(300, 2000));
+    await page.locator("#cfOk").click();
+    await waitUntil(async () => (await page.locator("#themeGridCustom .theme-chip").count()) === 0, Math.max(800, 3000));
+    ok("删除自定义主题后色卡消失", (await page.locator("#themeGridCustom .theme-chip").count()) === 0);
+    ok("删掉正在用的主题回到默认配色", await page.evaluate(() => document.body.dataset.theme === "prism"));
 
     // 自定义背景图（1×1 PNG → 前端压缩为 dataURL → 背景层开启；清除恢复）
     await page.locator("#setBgFile").setInputFiles({

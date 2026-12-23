@@ -169,6 +169,10 @@ async function main() {
       const img = document.querySelector("#rtext .epub-content img");
       return img && img.complete && img.naturalWidth > 0;
     }, null, { timeout: 5000 }).catch(() => {});
+    /* 阅读器从书库切过来后 fitEpubImages() 才会算出 --epub-img-max-h；等它设好再看图的实际尺寸 */
+    await waitUntil(async () =>
+      (await page.evaluate(() => document.documentElement.style.getPropertyValue("--epub-img-max-h"))) !== "",
+      Math.max(700, 3000));
     const imgInfo = await page.evaluate(() => {
       const img = document.querySelector("#rtext .epub-content img");
       if (!img) return null;
@@ -219,7 +223,11 @@ async function main() {
 
     console.log("翻章 / 目录 / 跳转 / 翻页");
     await page.locator("#btnNext").click();
-    await waitUntil(async () => (((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行"), Math.max(500, 3000));
+    await waitUntil(async () => {
+      const title = ((await page.locator("#rtitle").textContent()) || "").trim();
+      const txt = (await page.locator("#rtext .epub-content").textContent()) || "";
+      return title === "第二章 夜行" && txt.includes("第二章的正文在这里");
+    }, Math.max(500, 3000));
     ok("下一章切到第二章", ((await page.locator("#rtitle").textContent()) || "").trim() === "第二章 夜行",
       await page.locator("#rtitle").textContent());
     ok("第二章正文正确", ((await page.locator("#rtext .epub-content").textContent()) || "").includes("第二章的正文在这里"));

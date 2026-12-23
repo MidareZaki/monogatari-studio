@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const PYTHON = process.env.PYTHON || "python";
 const PY_FILES = ["app.py", "store.py", "exporter.py", "epub.py",
-  "routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py"];
+  "routes_daily.py", "routes_library.py", "routes_lore.py", "routes_misc.py", "routes_project.py", "routes_themes.py"];
 const DEFAULT_SETTINGS = { onboarded: true, workshopName: "物语工坊", penName: "" };
 
 export async function startTestServer(opts = {}) {

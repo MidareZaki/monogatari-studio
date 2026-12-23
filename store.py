@@ -710,7 +710,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
 # --------------------------------------------------------------------------- #
 BACKUP_SKIP_DIRS = {"webview", "exports", "backups"}
 BACKUP_SKIP_FILES = {"startup.log", "window.json"}
-BACKUP_ALLOWED_FILES = {"settings.json", "library.json", "lore.json", "stats.json", "music_prefs.json"}
+BACKUP_ALLOWED_FILES = {"settings.json", "library.json", "lore.json", "stats.json", "music_prefs.json", "themes.json"}
 BACKUP_ALLOWED_DIRS = {"covers", "workspace", "projects", "music"}
 
 

@@ -342,6 +342,35 @@
       });
     },
 
+    /* 自定义配色主题：读取 / 保存 / 删除 / 导入（data/themes.json） */
+    themesGet: function () {
+      return req("/api/themes");
+    },
+
+    themeSave: function (theme) {
+      return req("/api/themes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ theme: theme })
+      });
+    },
+
+    themeDelete: function (id) {
+      return req("/api/themes/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ id: id })
+      });
+    },
+
+    themesImport: function (themes) {
+      return req("/api/themes/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ themes: themes })
+      });
+    },
+
     lore: function () {
       return req("/api/lore");
     },

@@ -6,7 +6,7 @@
   var settingsSection = "look";
   var settingsPrevTitle = "";
   var SETTING_DEFAULTS = {
-    uiZoom: 100, railWidth: 184, theme: "night", fontSize: 18, lineWidth: 43,
+    uiZoom: 100, railWidth: 184, theme: "prism", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
     writeFont: "", readFont: "default",
     formatIndent: false,
@@ -113,7 +113,7 @@
       case "uiZoom": setRangeValue("#setUiZoom", SETTING_DEFAULTS.uiZoom); break;
       case "railWidth": setRangeValue("#setRailWidth", SETTING_DEFAULTS.railWidth); break;
       case "theme": {
-        var tb = $('#themeGrid .theme-chip[data-theme="night"]');
+        var tb = $('#themeGrid .theme-chip[data-theme="prism"]');
         if (tb) tb.click();
         break;
       }
