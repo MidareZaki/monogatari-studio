@@ -145,6 +145,7 @@
       setTimeout(function () {
         if (mySeq !== modeSeq) return;      /* 已经切去别的模式了 */
         var sel = name === "read" ? ".chap" : (name === "lore" ? ".lore-card" : ".citem");
+        if (name === "serial" && typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
         ANIM.listIn(views[name], sel);
       }, 50);
     }
@@ -4615,6 +4616,20 @@
   /* 正在拖拽的章节序号（−1 = 没在拖） */
   var dragChapIdx = -1;
 
+  /* 把当前章节（.citem.on，也就是最后一次打开 / 选中的那章）滚到目录列表中间：
+     进入连载模式、重新渲染目录（换项目 / 排序 / 增删章 / 展开卷）后都会调用。 */
+  function scrollSerialListToCurrent() {
+    var box = $("#serialList");
+    if (!box || !box.clientHeight) return;
+    var cur = box.querySelector(".citem.on") || box.querySelector(".citem.cur");
+    if (!cur) return;
+    var br = box.getBoundingClientRect();
+    var cr = cur.getBoundingClientRect();
+    var target = box.scrollTop + (cr.top - br.top) - (box.clientHeight - cr.height) / 2;
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    box.scrollTop = Math.max(0, Math.min(max, target));
+  }
+
   function renderSerialChapters(chapTitles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
@@ -4721,6 +4736,7 @@
         loadSerialChapter();
       });
     });
+    scrollSerialListToCurrent();
   }
 
   /* 章节操作后统一重新拉一次目录（带卷信息） */
@@ -5402,6 +5418,7 @@
     $("#btnSerialSide").classList.remove("on");
     $("#btnSerialSide").title = "收起目录（Ctrl+[）";
     $("#wintitle").textContent = "连载 · " + p.title;
+    if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
     ANIM.listIn($("#serialList"), ".citem");
   }
 
@@ -8304,7 +8321,6 @@
   var ASSIST_TABS = ["ref", "prog", "hist", "idea"];
   var ASSIST_W_KEY = "ws.assistWidth";
   var assistCur = "";
-  var assistSeq = 0;
 
   function assistPane() { return $("#assistPane"); }
   function assistClamp(w) { return Math.max(240, Math.min(380, w)); }
@@ -8332,21 +8348,10 @@
     tab = ASSIST_TABS.indexOf(tab) >= 0 ? tab : "ref";
     var pane = assistPane();
     if (!pane) return;
-    assistSeq++;
-    var fromHidden = pane.hidden;
-    pane.hidden = false;
-    pane.classList.remove("leave");
+    pane.classList.remove("assist-off");   /* 去掉收起态 → width / opacity 过渡展开（和目录同款） */
     assistCur = tab;
     $$("#assistPane .assist-pane").forEach(function (p) { p.classList.toggle("on", p.dataset.atab === tab); });
     assistSyncButtons();
-    if (fromHidden && !(window.ANIM && ANIM.reduced && ANIM.reduced())) {
-      /* 起始态：宽 0 + 右移 → 下一帧去掉 .enter 让 width / opacity / transform 过渡 */
-      pane.classList.add("enter");
-      void pane.offsetWidth;
-      requestAnimationFrame(function () { pane.classList.remove("enter"); });
-    } else {
-      pane.classList.remove("enter");
-    }
     try { localStorage.setItem("ws.assistTab", tab); } catch (e) { /* 忽略 */ }
     var hooks = window.__assistOpenHook || {};
     if (typeof hooks[tab] === "function") {
@@ -8355,27 +8360,11 @@
   }
   function assistClose() {
     var pane = assistPane();
-    var wasOpen = !!(pane && !pane.hidden);
     assistCur = "";
-    $$("#assistPane .assist-pane").forEach(function (p) { p.classList.remove("on"); });
     assistSyncButtons();
-    if (!pane || !wasOpen) return;
-    assistSeq++;
-    var seq = assistSeq;
-    pane.classList.remove("enter");
-    if (window.ANIM && ANIM.reduced && ANIM.reduced()) {
-      pane.hidden = true;
-      pane.classList.remove("leave");
-      return;
-    }
-    pane.classList.add("leave");
-    setTimeout(function () {
-      if (seq !== assistSeq) return;
-      pane.hidden = true;
-      pane.classList.remove("leave");
-    }, 240);
+    if (pane) pane.classList.add("assist-off");   /* 加收起态 → 过渡收成宽 0，内容留在里面不重建 */
   }
-  function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.hidden && assistCur); }
+  function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.classList.contains("assist-off") && assistCur); }
   function assistToggle(tab) {
     if (assistIsOpen() && assistCur === tab) assistClose(); else assistOpen(tab);
   }

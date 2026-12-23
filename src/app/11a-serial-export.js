@@ -126,6 +126,7 @@
     $("#btnSerialSide").classList.remove("on");
     $("#btnSerialSide").title = "收起目录（Ctrl+[）";
     $("#wintitle").textContent = "连载 · " + p.title;
+    if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
     ANIM.listIn($("#serialList"), ".citem");
   }
 

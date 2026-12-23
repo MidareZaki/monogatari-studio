@@ -119,6 +119,7 @@
       setTimeout(function () {
         if (mySeq !== modeSeq) return;      /* 已经切去别的模式了 */
         var sel = name === "read" ? ".chap" : (name === "lore" ? ".lore-card" : ".citem");
+        if (name === "serial" && typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
         ANIM.listIn(views[name], sel);
       }, 50);
     }

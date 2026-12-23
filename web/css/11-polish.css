@@ -583,9 +583,11 @@ body.no-anim .quickref { transition: none; }
   min-height: 0;
   background: var(--face);
   border-left: 1px solid var(--line);
-  transition: width 230ms cubic-bezier(.22, 1, .36, 1),
-              opacity 180ms ease-out,
-              transform 230ms cubic-bezier(.22, 1, .36, 1);
+  /* 和连载目录（.side）同款：同样的时长与缓动；visibility 等过渡播完才藏，开的时候立即显示 */
+  visibility: visible;
+  transition: width var(--t-slow) cubic-bezier(.16, 1, .3, 1),
+              opacity var(--t-mid) ease-out,
+              visibility 0s linear 0s;
 }
 .assist[hidden] { display: none; }
 body[data-mode="read"] .assist,
@@ -731,13 +733,16 @@ body[data-mode="lore"] .stfocus { display: none; }
 }
 
 /* ============================ 动效补全（S2 · 丝滑统一） ============================ */
-/* 辅助区打开：从宽 0 + 右移 14px 滑出（.enter 起始态，下一帧去掉 → transition 过渡）；
-   关闭：加 .leave 过渡回宽 0，240ms 后才置 hidden。no-anim / 减少动效 时直接切。 */
-.assist.enter, .assist.leave {
+/* 辅助区开合和连载目录（.cols.collapsed .side）同一款：宽度 + opacity 过渡，
+   时长与缓动一致（--t-slow / cubic-bezier(.16,1,.3,1) + --t-mid），不设 display:none、不做位移。 */
+.assist.assist-off {
   width: 0 !important; min-width: 0; max-width: 0;
   opacity: 0; overflow: hidden; pointer-events: none;
   border-left-color: transparent;
-  transform: translateX(14px);
+  visibility: hidden;
+  transition: width var(--t-slow) cubic-bezier(.16, 1, .3, 1),
+              opacity var(--t-mid) ease-out,
+              visibility 0s linear var(--t-slow);
 }
 /* 近期文件列开合 */
 .recent { transition: flex-basis 230ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease-out; }

@@ -462,7 +462,6 @@
   var ASSIST_TABS = ["ref", "prog", "hist", "idea"];
   var ASSIST_W_KEY = "ws.assistWidth";
   var assistCur = "";
-  var assistSeq = 0;
 
   function assistPane() { return $("#assistPane"); }
   function assistClamp(w) { return Math.max(240, Math.min(380, w)); }
@@ -490,21 +489,10 @@
     tab = ASSIST_TABS.indexOf(tab) >= 0 ? tab : "ref";
     var pane = assistPane();
     if (!pane) return;
-    assistSeq++;
-    var fromHidden = pane.hidden;
-    pane.hidden = false;
-    pane.classList.remove("leave");
+    pane.classList.remove("assist-off");   /* 去掉收起态 → width / opacity 过渡展开（和目录同款） */
     assistCur = tab;
     $$("#assistPane .assist-pane").forEach(function (p) { p.classList.toggle("on", p.dataset.atab === tab); });
     assistSyncButtons();
-    if (fromHidden && !(window.ANIM && ANIM.reduced && ANIM.reduced())) {
-      /* 起始态：宽 0 + 右移 → 下一帧去掉 .enter 让 width / opacity / transform 过渡 */
-      pane.classList.add("enter");
-      void pane.offsetWidth;
-      requestAnimationFrame(function () { pane.classList.remove("enter"); });
-    } else {
-      pane.classList.remove("enter");
-    }
     try { localStorage.setItem("ws.assistTab", tab); } catch (e) { /* 忽略 */ }
     var hooks = window.__assistOpenHook || {};
     if (typeof hooks[tab] === "function") {
@@ -513,27 +501,11 @@
   }
   function assistClose() {
     var pane = assistPane();
-    var wasOpen = !!(pane && !pane.hidden);
     assistCur = "";
-    $$("#assistPane .assist-pane").forEach(function (p) { p.classList.remove("on"); });
     assistSyncButtons();
-    if (!pane || !wasOpen) return;
-    assistSeq++;
-    var seq = assistSeq;
-    pane.classList.remove("enter");
-    if (window.ANIM && ANIM.reduced && ANIM.reduced()) {
-      pane.hidden = true;
-      pane.classList.remove("leave");
-      return;
-    }
-    pane.classList.add("leave");
-    setTimeout(function () {
-      if (seq !== assistSeq) return;
-      pane.hidden = true;
-      pane.classList.remove("leave");
-    }, 240);
+    if (pane) pane.classList.add("assist-off");   /* 加收起态 → 过渡收成宽 0，内容留在里面不重建 */
   }
-  function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.hidden && assistCur); }
+  function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.classList.contains("assist-off") && assistCur); }
   function assistToggle(tab) {
     if (assistIsOpen() && assistCur === tab) assistClose(); else assistOpen(tab);
   }

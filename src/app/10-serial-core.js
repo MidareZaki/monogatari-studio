@@ -43,6 +43,20 @@
   /* 正在拖拽的章节序号（−1 = 没在拖） */
   var dragChapIdx = -1;
 
+  /* 把当前章节（.citem.on，也就是最后一次打开 / 选中的那章）滚到目录列表中间：
+     进入连载模式、重新渲染目录（换项目 / 排序 / 增删章 / 展开卷）后都会调用。 */
+  function scrollSerialListToCurrent() {
+    var box = $("#serialList");
+    if (!box || !box.clientHeight) return;
+    var cur = box.querySelector(".citem.on") || box.querySelector(".citem.cur");
+    if (!cur) return;
+    var br = box.getBoundingClientRect();
+    var cr = cur.getBoundingClientRect();
+    var target = box.scrollTop + (cr.top - br.top) - (box.clientHeight - cr.height) / 2;
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    box.scrollTop = Math.max(0, Math.min(max, target));
+  }
+
   function renderSerialChapters(chapTitles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
@@ -149,6 +163,7 @@
         loadSerialChapter();
       });
     });
+    scrollSerialListToCurrent();
   }
 
   /* 章节操作后统一重新拉一次目录（带卷信息） */
