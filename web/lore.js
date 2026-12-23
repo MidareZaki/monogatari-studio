@@ -1751,7 +1751,7 @@
     var btn = e.target.closest("[data-lf]");
     if (!btn) return;
     activeFilter = btn.dataset.lf;
-    renderList(true);
+    renderList(false);   /* 切筛选不重播入场动画 */
   }
   if ($("#loreFilterBar")) $("#loreFilterBar").addEventListener("click", handleFilterClick);
   if ($("#loreShelf")) $("#loreShelf").addEventListener("click", handleFilterClick);

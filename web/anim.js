@@ -14,9 +14,8 @@
   var ANIM = window.ANIM = window.ANIM || {};
 
   var DUR = 240;        /* 统一进入时长 */
-  var TAB_OUT = 120;    /* 切页：旧页淡出 */
-  var TAB_IN = 240;     /* 切页：新页淡入 */
-  var STAGGER = 20;     /* 列表逐项间隔 */
+  var TAB_IN = 170;     /* 切页：新页淡入（和旧页收起并行，不再先等淡出） */
+  var STAGGER = 14;     /* 列表逐项间隔 */
   var CLOSE_MS = 180;   /* 关闭比进入快 */
 
   var forcedReduce = false;
@@ -59,7 +58,7 @@
     if (!box || reduced()) return;
     var nodes = box.querySelectorAll(sel || ".chap, .citem");
     if (!nodes.length) return;
-    var n = Math.min(nodes.length, 60);
+    var n = Math.min(nodes.length, 8);
     var els = [], i;
     for (i = 0; i < n; i++) {
       els.push(nodes[i]);
@@ -95,40 +94,42 @@
   };
 
   /* ---------------------------------------------------------------- 视图切换
-     两段式：旧页 120ms 淡出 + 上移 6px → 换 class → 新页 240ms 淡入 + 下移 10px 归位。
-     swap 有 120ms 兜底，rAF 停了也一定会切页。 */
+     并行：新页立刻显示并淡入 170ms，旧页直接收起（以前先等旧页淡出 120ms 才换 class，
+     360ms 内点什么都像没反应）。每次切换给目标页一个序号，旧的 rAF / 兜底定时器作废。 */
   ANIM.switchView = function (from, to) {
     if (!to) return;
     if (!from || from === to || reduced()) {
-      if (from) from.classList.remove("on");
+      if (from) {
+        from.classList.remove("on");
+        from.style.opacity = "";
+        from.style.transform = "";
+      }
       to.classList.add("on");
       to.style.opacity = "";
       to.style.transform = "";
       return;
     }
-    var swapped = false;
-    function swap() {
-      if (swapped) return;
-      swapped = true;
-      from.classList.remove("on");
-      from.style.opacity = "";
-      from.style.transform = "";
-      to.classList.add("on");
-      to.style.opacity = "0";
-      to.style.transform = "translateY(10px)";
-      tick(TAB_IN, easeOutExpo, function (e) {
-        to.style.opacity = String(e);
-        to.style.transform = "translateY(" + ((1 - e) * 10).toFixed(2) + "px)";
-      }, function () {
-        to.style.opacity = "";
-        to.style.transform = "";
-      });
-    }
-    tick(TAB_OUT, easeOutCubic, function (e) {
-      from.style.opacity = String(1 - e);
-      from.style.transform = "translateY(" + (-6 * e).toFixed(2) + "px)";
-    }, swap);
-    setTimeout(swap, TAB_OUT + 160);
+    from.classList.remove("on");
+    from.style.opacity = "";
+    from.style.transform = "";
+    to.__swSeq = (to.__swSeq || 0) + 1;
+    var seq = to.__swSeq;
+    to.classList.add("on");
+    to.style.opacity = "0";
+    to.style.transform = "translateY(6px)";
+    tick(TAB_IN, easeOutExpo, function (e) {
+      if (to.__swSeq !== seq) return;
+      to.style.opacity = String(e);
+      to.style.transform = "translateY(" + ((1 - e) * 6).toFixed(2) + "px)";
+    }, function () {
+      if (to.__swSeq !== seq) return;
+      to.style.opacity = "";
+      to.style.transform = "";
+    });
+    /* rAF 被后台挂起 / 极少帧时兜底回终态 */
+    setTimeout(function () {
+      if (to.__swSeq === seq) { to.style.opacity = ""; to.style.transform = ""; }
+    }, TAB_IN + 600);
   };
 
   /* ------------------------------------------------------------ 高度折叠（文件组）

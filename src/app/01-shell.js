@@ -113,17 +113,21 @@
     });
     $("#wintitle").textContent = titles[name];
 
-    /* 切到阅读/连载后，让列表错落入场一次（等切换动画走完再播） */
+    /* 切到阅读/连载后，让列表错落入场一次（切页动画一起步就排，不再等 280ms） */
     if (name !== "daily") {
       setTimeout(function () {
         if (mySeq !== modeSeq) return;      /* 已经切去别的模式了 */
         var sel = name === "read" ? ".chap" : (name === "lore" ? ".lore-card" : ".citem");
         ANIM.listIn(views[name], sel);
-      }, ANIM.DUR + 40);
+      }, 50);
     }
-    /* 切回阅读模式后重新分页：视图刚显示时尺寸为 0，立即分页会失败 */
+    /* 切回阅读模式后重新分页：只在阅读器开着时才需要算（停在书库时不用重新分页） */
     if (name === "read") {
-      setTimeout(function () { if (mySeq === modeSeq) paginate(); }, ANIM.DUR + 80);
+      setTimeout(function () {
+        if (mySeq !== modeSeq) return;
+        var rv = $("#readerView");
+        if (rv && !rv.hidden) paginate();
+      }, 90);
     }
     if (name === "serial") {
       if (typeof paintSerialLore === "function") paintSerialLore();

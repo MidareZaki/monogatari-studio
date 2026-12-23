@@ -265,6 +265,9 @@ body.batch-mode .cover-tags { right: 30px; }
 
 .bookcard {
   display: flex; flex-direction: column; gap: 8px;
+  /* 屏幕外的书卡不参与排版 / 绘制（500 本书的库按视口算） */
+  content-visibility: auto;
+  contain-intrinsic-size: 150px 240px;
   cursor: pointer;
   border: 0; background: none; padding: 0;
   text-align: left;

@@ -347,6 +347,10 @@
     return cmp ? list.slice().sort(cmp) : list;
   }
 
+  /* 一次先渲染这么多张书卡，剩下的等下一个空闲任务再补（510 本的库不用一口气建 510 个 DOM） */
+  var LIB_CHUNK = 90;
+  var libRenderSeq = 0;
+
   function renderLibrary(filter) {
     var kw = (filter || "").trim();
     var list = books.filter(function (b) {
@@ -360,42 +364,56 @@
     var tagged = list.filter(function (b) { return !hasTag(b, "喜欢") && (b.tags || []).length > 0; });
     var rest = list.filter(function (b) { return (b.tags || []).length === 0; });
 
+    var parts = [];
     function sec(title, arr) {
-      return '<div class="libsec-title">' + title + " <span>" + arr.length + "</span></div>" +
-        arr.map(cardHTML).join("");
+      parts.push('<div class="libsec-title">' + title + " <span>" + arr.length + "</span></div>");
+      arr.forEach(function (b) { parts.push(cardHTML(b)); });
     }
-
-    var html = "";
-    if (favs.length) html += sec("喜欢的书", favs);
-    if (tagged.length) html += sec("已标签", tagged);
+    if (favs.length) sec("喜欢的书", favs);
+    if (tagged.length) sec("已标签", tagged);
     if (rest.length || (!favs.length && !tagged.length)) {
       /* 没有喜欢 / 标签分组时不再加小标题——大标题「书库」已经写在上面了 */
-      if (favs.length || tagged.length) html += sec("其他书", rest);
-      else html += rest.map(cardHTML).join("");
+      if (favs.length || tagged.length) sec("其他书", rest);
+      else rest.forEach(function (b) { parts.push(cardHTML(b)); });
     }
+
+    var seq = ++libRenderSeq;      /* 重渲染作废上一轮的分批补全 */
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
-      html = '<div class="libempty">' +
+      grid.innerHTML = '<div class="libempty">' +
         (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面"
                 : "没找到符合的书；想搜书里的正文，点「搜正文」")
             : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
+    } else {
+      grid.innerHTML = "";
+      var i = 0;
+      (function more() {
+        if (seq !== libRenderSeq) return;
+        var end = Math.min(parts.length, i + LIB_CHUNK);
+        grid.insertAdjacentHTML("beforeend", parts.slice(i, end).join(""));
+        i = end;
+        if (i < parts.length) setTimeout(more, 0);
+      })();
     }
-    grid.innerHTML = html;
     $("#libCount").textContent = list.length + " 本";
-    $$(".bookcard", grid).forEach(function (el) {
-      el.addEventListener("click", function () {
-        /* 批量模式：点卡片 = 勾选，不打开书 */
-        if (batchMode) {
-          var id = String(el.dataset.id);
-          if (batchSel.has(id)) batchSel.delete(id);
-          else batchSel.add(id);
-          batchUpdate();
-          return;
-        }
-        openBook(el.dataset.id);
-      });
-    });
     if (batchMode) batchUpdate();
+  }
+
+  /* 书卡点击用事件委托（不在每张卡上各挂一个监听器，510 张卡只挂 grid 这一个） */
+  if (grid) {
+    grid.addEventListener("click", function (e) {
+      var el = e.target.closest ? e.target.closest(".bookcard") : null;
+      if (!el || !grid.contains(el)) return;
+      /* 批量模式：点卡片 = 勾选，不打开书 */
+      if (batchMode) {
+        var id = String(el.dataset.id);
+        if (batchSel.has(id)) batchSel.delete(id);
+        else batchSel.add(id);
+        batchUpdate();
+        return;
+      }
+      openBook(el.dataset.id);
+    });
   }
 
   /* 块级淡出/淡入（书库 ↔ 阅读器）。动效关闭时直接切。 */
