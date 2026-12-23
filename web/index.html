@@ -855,41 +855,49 @@
       <div class="qr-list" id="qrList"><div class="qr-empty">输个关键词就能开始找啦</div></div>
     </aside>
 
-    <!-- 底部工具条（照番茄作家助手的下方布局：撤销 / 重做 / 字号 / 保存 / 文件） -->
+    <!-- 底部工具条：按「编辑 / 检查 / 资料 / 工具 / 文件」分组（S2 · A 布局） -->
     <div class="bottomtools">
-      <!-- 查找 / 历史 / 专注：日常工具栏左侧（复用 .bt-btn，配色与撤销/保存一致） -->
-      <button class="bt-btn" id="btnFind" title="查找（Ctrl+F）" aria-label="查找">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
-      </button>
-      <button class="bt-btn" id="btnHistory" title="历史版本" aria-label="历史">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg>
-      </button>
-      <button class="bt-btn" id="btnFocus" title="专注模式（F9）" aria-label="专注">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg>
-      </button>
-      <span class="bt-sep only-daily"></span>
-      <button class="bt-btn js-undo" title="撤销（Ctrl+Z）">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
-      </button>
-      <button class="bt-btn js-redo" title="重做（Ctrl+Y）">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
-      </button>
+      <div class="bt-group" data-group="edit" role="group" aria-label="编辑">
+        <button class="bt-btn js-undo" title="撤销（Ctrl+Z）">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
+        </button>
+        <button class="bt-btn js-redo" title="重做（Ctrl+Y）">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
+        </button>
+      </div>
       <span class="bt-sep"></span>
-      <button class="bt-btn" id="btnInsertQuote" title="插入「」（Ctrl+Shift+[）">「」</button>
-      <button class="bt-btn" id="btnTypoCheck" title="错别字与标点检查">校对</button>
-      <button class="bt-btn" id="btnFormatDoc" title="一键理顺格式：去行尾空白、压空行、统一中文标点（Ctrl+Shift+L）">排版</button>
-      <button class="bt-btn" id="btnQuickRef" title="资料速查：边写边搜角色、词条和大纲，点一下插到光标处">速查</button>
-      <button class="bt-btn" id="btnIdeas" title="灵感卡片：抓到的好句子和画面先记这儿，能置顶也能插进正文">灵感</button>
+      <div class="bt-group" data-group="check" role="group" aria-label="检查">
+        <button class="bt-btn" id="btnFind" title="查找（Ctrl+F）" aria-label="查找">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
+        </button>
+        <button class="bt-btn" id="btnTypoCheck" title="错别字与标点检查">校对</button>
+        <button class="bt-btn" id="btnFormatDoc" title="一键理顺格式：去行尾空白、压空行、统一中文标点（Ctrl+Shift+L）">排版</button>
+        <button class="bt-btn" id="btnInsertQuote" title="插入「」（Ctrl+Shift+[）">「」</button>
+      </div>
       <span class="bt-sep"></span>
-      <button class="bt-btn bt-a" id="btnFontCycle" title="正文字号">A</button>
+      <div class="bt-group" data-group="docs" role="group" aria-label="资料">
+        <button class="bt-btn" id="btnQuickRef" title="资料速查：边写边搜角色、词条和大纲，点一下插到光标处">速查</button>
+        <button class="bt-btn" id="btnIdeas" title="灵感卡片：抓到的好句子和画面先记这儿，能置顶也能插进正文">灵感</button>
+      </div>
       <span class="bt-sep"></span>
-      <button class="bt-btn js-save" title="保存 (Ctrl+S)">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
-      </button>
+      <div class="bt-group" data-group="tools" role="group" aria-label="工具">
+        <button class="bt-btn bt-a" id="btnFontCycle" title="正文字号">A</button>
+        <button class="bt-btn" id="btnHistory" title="历史版本" aria-label="历史">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg>
+        </button>
+        <button class="bt-btn" id="btnFocus" title="专注模式（F9）" aria-label="专注">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg>
+        </button>
+      </div>
       <span class="bt-sep"></span>
-      <button class="bt-btn wide js-filemenu" title="文件">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span>文件</span>
-      </button>
+      <div class="bt-group" data-group="file" role="group" aria-label="文件">
+        <button class="bt-btn js-save" title="保存 (Ctrl+S)">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
+        </button>
+        <button class="bt-btn wide js-filemenu" title="文件">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg><span>文件</span>
+        </button>
+      </div>
     </div>
 
     <footer class="statusbar">

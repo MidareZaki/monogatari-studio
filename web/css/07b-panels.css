@@ -148,6 +148,7 @@ body[data-mode="lore"] .bottomtools { display: none; }
 /* 连载模式：只有进了写作界面才出现底部工具条（项目库列表页不显示） */
 body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 
+.bt-group { display: flex; align-items: center; gap: 4px; }
 .bt-btn {
   width: 36px; height: 36px;
   display: grid; place-items: center;

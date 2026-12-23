@@ -92,14 +92,17 @@ async function main() {
     ok("页面加载出壳层", await page.locator("#shell").count() === 1);
     ok("启动遮罩已淡出", await page.locator("#bootVeil").isHidden());
     ok("今日目标环形进度存在", await page.locator("#todayRing").count() === 1);
-    ok("查找/历史/专注在日常工具栏左侧",
+    ok("底部工具栏按 编辑/检查/资料/工具/文件 分组，查找/历史/专注仍在工具栏",
       (await page.locator(".bottomtools #btnFind").count()) === 1 &&
       (await page.locator(".bottomtools #btnHistory").count()) === 1 &&
       (await page.locator(".bottomtools #btnFocus").count()) === 1 &&
       (await page.locator("#titlebar #btnFind, #titlebar #btnHistory, #titlebar #btnFocus").count()) === 0 &&
       await page.evaluate(() => {
-        const btns = document.querySelectorAll(".bottomtools button");
-        return btns.length > 0 && btns[0].id === "btnFind";
+        const groups = Array.from(document.querySelectorAll(".bottomtools .bt-group")).map((g) => g.dataset.group).join(",");
+        return groups === "edit,check,docs,tools,file" &&
+          !!document.querySelector('.bottomtools .bt-group[data-group="check"] #btnFind') &&
+          !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnHistory') &&
+          !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnFocus');
       }));
     ok("侧栏页面组只剩四个模式",
       (await page.locator("#nav .modeitem").count()) === 4 &&
