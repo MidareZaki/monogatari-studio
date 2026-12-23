@@ -124,7 +124,7 @@
       document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
       /* 进入项目默认：目录展开（进度在右侧辅助区按需打开） */
       serialCols.classList.remove("collapsed");
-      $("#btnSerialSide").classList.remove("on");
+      $("#btnSerialSide").classList.add("on");            /* 目录展开着，按钮亮起 */
       $("#btnSerialSide").title = "收起目录（Ctrl+[）";
       if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
       ANIM.listIn($("#serialList"), ".citem");

@@ -3750,8 +3750,8 @@
   /* ---------- 连载模式：收起目录 / 收起仪表 ---------- */
   var serialCols = $("#view-serial .cols");
   $("#btnSerialSide").addEventListener("click", function () {
-    var off = serialCols.classList.toggle("collapsed");
-    this.classList.toggle("on", off);
+    var off = serialCols.classList.toggle("collapsed");   /* off = 目录被收起 */
+    this.classList.toggle("on", !off);                    /* 按钮只在目录展开时亮起 */
     this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
   });
   $("#btnSerialGauge").addEventListener("click", function () {
@@ -5531,7 +5531,7 @@
       document.body.classList.add("writing-serial");   /* 底部工具条只在这里出现 */
       /* 进入项目默认：目录展开（进度在右侧辅助区按需打开） */
       serialCols.classList.remove("collapsed");
-      $("#btnSerialSide").classList.remove("on");
+      $("#btnSerialSide").classList.add("on");            /* 目录展开着，按钮亮起 */
       $("#btnSerialSide").title = "收起目录（Ctrl+[）";
       if (typeof scrollSerialListToCurrent === "function") scrollSerialListToCurrent();
       ANIM.listIn($("#serialList"), ".citem");

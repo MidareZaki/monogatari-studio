@@ -1,8 +1,8 @@
   /* ---------- 连载模式：收起目录 / 收起仪表 ---------- */
   var serialCols = $("#view-serial .cols");
   $("#btnSerialSide").addEventListener("click", function () {
-    var off = serialCols.classList.toggle("collapsed");
-    this.classList.toggle("on", off);
+    var off = serialCols.classList.toggle("collapsed");   /* off = 目录被收起 */
+    this.classList.toggle("on", !off);                    /* 按钮只在目录展开时亮起 */
     this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
   });
   $("#btnSerialGauge").addEventListener("click", function () {
