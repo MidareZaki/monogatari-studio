@@ -58,10 +58,21 @@
     ["红", "#ff6b6b"], ["橙", "#ffa94d"], ["黄", "#ffd43b"], ["绿", "#51cf66"],
     ["青", "#22b8cf"], ["蓝", "#4dabf7"], ["紫", "#b197fc"], ["灰", "#adb5bd"]
   ];
+  /* 文字高亮底色（借 Novel Studio 的高亮配色：暖金 / 薄荷 / 天青 / 淡绯 / 藤紫） */
+  var STYLE_HIGHLIGHTS = [
+    ["暖金", "#bd7929"], ["薄荷", "#2c9a8b"], ["天青", "#4f7fb9"],
+    ["淡绯", "#bd6574"], ["藤紫", "#8865b4"]
+  ];
+  function hlCss(v) {
+    var m = /^#([0-9a-fA-F]{6})$/.exec(String(v || ""));
+    if (!m) return "background-color:rgba(255,212,59,.45);border-radius:3px";
+    var r = parseInt(m[1].slice(0, 2), 16), g = parseInt(m[1].slice(2, 4), 16), b = parseInt(m[1].slice(4, 6), 16);
+    return "background-color:rgba(" + r + "," + g + "," + b + ",.45);border-radius:3px";
+  }
   var textStyle = (function () {
     var CM = window.CM6;
     if (!CM || !CM.StateField || !CM.StateEffect || !CM.Decoration) return null;
-    var KINDS = ["b", "i", "u", "c", "f"];
+    var KINDS = ["b", "i", "u", "c", "f", "h"];
     var FONTS = {
       song: '"SimSun", "Songti SC", "STSong", serif',
       hei: '"SimHei", "Heiti SC", "Microsoft YaHei", sans-serif',
@@ -71,7 +82,7 @@
     };
     var setEffect = CM.StateEffect.define();
 
-    function blank() { return { b: [], i: [], u: [], c: [], f: [] }; }
+    function blank() { return { b: [], i: [], u: [], c: [], f: [], h: [] }; }
 
     function mapVal(val, changes) {
       var out = blank();
@@ -112,6 +123,7 @@
       add("u", function () { return "text-decoration:underline"; });
       add("c", function (r) { return "color:" + (STYLE_COLOR_RE.test(String(r[2] || "")) ? r[2] : "#ff6b6b"); });
       add("f", function (r) { return "font-family:" + (FONTS[r[2]] || FONTS.song); });
+      add("h", function (r) { return hlCss(r[2]); });
       if (!ranges.length) return CM.Decoration.none;
       return CM.Decoration.set(ranges, true);
     });
@@ -157,13 +169,13 @@
     function apply(view, kind, value, from, to) {
       var cur = view.state.field(field);
       var list = cur[kind] || [];
-      var has = value !== "" && covered(list, from, to, (kind === "c" || kind === "f") ? value : undefined);
+      var has = value !== "" && covered(list, from, to, (kind === "c" || kind === "f" || kind === "h") ? value : undefined);
       var rest = cut(list, from, to);
-      var next = { b: cur.b, i: cur.i, u: cur.u, c: cur.c, f: cur.f };
+      var next = { b: cur.b, i: cur.i, u: cur.u, c: cur.c, f: cur.f, h: cur.h };
       if (value === "" || has) {
         next[kind] = merge(rest);
       } else {
-        rest.push((kind === "c" || kind === "f") ? [from, to, value] : [from, to]);
+        rest.push((kind === "c" || kind === "f" || kind === "h") ? [from, to, value] : [from, to]);
         next[kind] = merge(rest);
       }
       view.dispatch({ effects: setEffect.of(next) });
@@ -199,7 +211,7 @@
         if (KINDS.indexOf(k) < 0) return;
         var f = x.f | 0, t = x.t | 0;
         if (f < 0 || t <= f) return;
-        if (k === "c" || k === "f") val[k].push([f, t, String(x.v || "")]);
+        if (k === "c" || k === "f" || k === "h") val[k].push([f, t, String(x.v || "")]);
         else val[k].push([f, t]);
       });
       view.dispatch({ effects: setEffect.of(val) });
@@ -696,10 +708,12 @@
   }
 
   /* ---------- Word 风格横向色块调色盘（无文字，色块横排） ---------- */
-  function swatchHTML() {
-    return '<button class="cp-sw cp-auto" data-c="" title="默认颜色" aria-label="默认颜色"></button>' +
-      STYLE_COLORS.map(function (c) {
-        return '<button class="cp-sw" data-c="' + c[1] + '" style="background:' + c[1] +
+  function swatchHTML(list, attr) {
+    list = list || STYLE_COLORS;
+    attr = attr || "data-c";
+    return '<button class="cp-sw cp-auto" ' + attr + '="" title="默认" aria-label="默认"></button>' +
+      list.map(function (c) {
+        return '<button class="cp-sw" ' + attr + '="' + c[1] + '" style="background:' + c[1] +
           '" title="' + c[0] + '" aria-label="' + c[0] + '"></button>';
       }).join("");
   }
@@ -752,6 +766,29 @@
   }
   function styleColorMenu(anchor, x, y) { openColorPal(anchor, x, y); }
 
+  var hlPalEl = null;
+  function closeHlPal() { if (hlPalEl) hlPalEl.hidden = true; }
+  function openHlPal(anchor, x, y) {
+    if (!hlPalEl) {
+      hlPalEl = document.createElement("div");
+      hlPalEl.className = "colorpal";
+      hlPalEl.id = "hlPal";
+      hlPalEl.hidden = true;
+      hlPalEl.innerHTML = swatchHTML(STYLE_HIGHLIGHTS, "data-h");
+      document.body.appendChild(hlPalEl);
+      hlPalEl.addEventListener("click", function (e) {
+        var b = e.target.closest(".cp-sw");
+        if (!b) return;
+        e.stopPropagation();
+        closeHlPal();
+        var col = b.getAttribute("data-h") || "";
+        applyStyleKind("h", col, col ? "文字高亮已改变" : "已取消高亮");
+      });
+    }
+    hlPalEl.hidden = false;
+    popPlace(hlPalEl, x || 0, y || 0, anchor || null);
+  }
+
   /* ---------- Word 风格右键菜单：顶部格式化条 + 标准菜单项 ---------- */
   var wordMenuEl = null;
   function closeWordMenu() { if (wordMenuEl) wordMenuEl.hidden = true; }
@@ -768,7 +805,8 @@
         '<button class="wm-ic wm-i" data-wm="i" title="斜体">I</button>' +
         '<button class="wm-ic wm-u" data-wm="u" title="下划线">U</button>' +
       '</div>' +
-      '<div class="wm-colors">' + swatchHTML() + '</div>' +
+      '<div class="wm-colors">' + swatchHTML(STYLE_COLORS, "data-c") + '</div>' +
+      '<div class="wm-colors wm-hl">' + swatchHTML(STYLE_HIGHLIGHTS, "data-h") + '</div>' +
       '<div class="wm-div"></div>' +
       '<button class="wm-item" data-wm="cut"><span>剪切</span><em>Ctrl+X</em></button>' +
       '<button class="wm-item" data-wm="copy"><span>复制</span><em>Ctrl+C</em></button>' +
@@ -778,9 +816,15 @@
       '<button class="wm-item" data-wm="clear"><span>清除文字样式</span></button>';
     document.body.appendChild(el);
     el.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-wm],[data-c]");
+      var b = e.target.closest("[data-wm],[data-c],[data-h]");
       if (!b) return;
       e.stopPropagation();
+      if (b.hasAttribute("data-h")) {
+        var hcol = b.getAttribute("data-h") || "";
+        closeWordMenu();
+        applyStyleKind("h", hcol, hcol ? "文字高亮已改变" : "已取消高亮");
+        return;
+      }
       if (b.hasAttribute("data-c")) {
         var col = b.getAttribute("data-c") || "";
         closeWordMenu();
@@ -822,13 +866,13 @@
   }
 
   document.addEventListener("click", function (e) {
-    if (!colorPalEl || colorPalEl.hidden) return;
-    if (e.target.closest && e.target.closest("#colorPal")) return;
-    closeColorPal();
+    if (colorPalEl && !colorPalEl.hidden && !(e.target.closest && e.target.closest("#colorPal"))) closeColorPal();
+    if (hlPalEl && !hlPalEl.hidden && !(e.target.closest && e.target.closest("#hlPal"))) closeHlPal();
   });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     closeColorPal();
+    closeHlPal();
     closeWordMenu();
   });
 
@@ -839,6 +883,7 @@
     on("#btnStyleUnderline", function () { applyStyleKind("u", 1, "已加下划线"); });
     on("#btnStyleFont", function (e) { e.stopPropagation(); styleFontMenu(this); });
     on("#btnStyleColor", function (e) { e.stopPropagation(); styleColorMenu(this); });
+    on("#btnStyleHighlight", function (e) { e.stopPropagation(); openHlPal(this); });
     on("#btnStyleClear", clearStyleSelection);
     var ind = $("#btnStyleIndent");
     function syncIndent() {

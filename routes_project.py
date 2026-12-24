@@ -254,7 +254,7 @@ class ProjectRoutes:
                     if not isinstance(it, dict):
                         continue
                     k = str(it.get("k") or "")
-                    if k not in ("b", "i", "u", "c", "f"):
+                    if k not in ("b", "i", "u", "c", "f", "h"):
                         continue
                     try:
                         f = int(it.get("f"))
@@ -263,7 +263,7 @@ class ProjectRoutes:
                         continue
                     if f < 0 or t <= f:
                         continue
-                    v = str(it.get("v") or "")[:60] if k in ("c", "f") else 1
+                    v = str(it.get("v") or "")[:60] if k in ("c", "f", "h") else 1
                     clean.append({"f": f, "t": t, "k": k, "v": v})
                 chaps[i]["styles"] = clean
             if _stats_include_serial():

@@ -265,7 +265,14 @@
      4) 可选每段首行缩进两个全角空格（设置 → 写作「排版时首行缩进两格」）
      全部按行生成 CM6 changes 一次 dispatch —— 一次 Ctrl+Z 即可整体撤销。 */
   function fixChinesePunctInLine(s) {
-    var out = s.replace(/([\u4e00-\u9fa5])([,\.!?:;])/g, function (m, ch, p) {
+    /* 省略号 / 破折号 / 重复标点 / 全角字母数字（借 Novel Studio 的排版规则） */
+    var out = String(s).replace(/\.{3,}|\u3002{3,}/g, "\u2026\u2026");
+    out = out.replace(/-{2,}/g, "\u2014\u2014");
+    out = out.replace(/([\uff01\uff1f])\1+/g, "$1");
+    out = out.replace(/[\uff21-\uff3a\uff41-\uff5a\uff10-\uff19]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+    });
+    out = out.replace(/([\u4e00-\u9fa5])([,\.!?:;])/g, function (m, ch, p) {
       return ch + (EN_TO_ZH_PUNCT[p] || p);
     });
     out = out.replace(/([\u4e00-\u9fa5])[ \t]+(?=[\u4e00-\u9fa5])/g, "$1");   /* 中文 中文 → 中文中文 */

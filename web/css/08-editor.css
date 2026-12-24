@@ -160,6 +160,8 @@ body.no-anim .paper-title { transition: none; }
   display: flex;
   flex-direction: column;
   color: var(--paper-ink);
+  /* 连载纸页正文默认宋体（设置里选了「写作字体」时仍以设置为准；不设则一律宋体） */
+  font-family: var(--write-font, "SimSun", "Songti SC", "STSong", "NSimSun", serif);
 }
 /* 纸页高度链：.editor → .cm-editor → .cm-scroller → .cm-content 全部拉满，
    笔记本横线（画在 .cm-content 上的 repeating-linear-gradient）才会一直铺到纸的末端 */

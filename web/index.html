@@ -64,6 +64,7 @@
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 10.5a6 6 0 0 1-12 0C6 9.5 12 3 12 3z"/></symbol>
   <symbol id="i-indent" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M11 12h9"/><path d="M4 18h16"/><path d="M4 9l3 3-3 3"/></symbol>
   <symbol id="i-clearfmt" viewBox="0 0 24 24"><path d="M7 21l-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="M5 11l9 9"/></symbol>
+  <symbol id="i-highlight" viewBox="0 0 24 24"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -961,6 +962,9 @@
         </button>
         <button class="bt-btn" id="btnStyleIndent" title="首行缩进两格" aria-label="缩进" aria-pressed="false">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-indent"/></svg>
+        </button>
+        <button class="bt-btn" id="btnStyleHighlight" title="文字高亮" aria-label="高亮">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-highlight"/></svg>
         </button>
         <button class="bt-btn" id="btnStyleClear" title="清除选中文字的样式" aria-label="清样式">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-clearfmt"/></svg>
