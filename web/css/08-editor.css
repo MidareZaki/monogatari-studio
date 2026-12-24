@@ -248,3 +248,33 @@ body.notebook-lines .paper-page .editor .cm-line.ws-note-line {
 }
 .paper-page .cm-line.ws-divider-line { color: var(--paper-ink-sub); }
 body.notebook-lines .cm-line.ws-divider-line { background-image: none; }
+
+/* ============================================================================
+   行内批注标签（【批注：…】）：小 chip；文字多了自动收成小标签，悬停丝滑展开
+   ============================================================================ */
+.cm-line .ws-anno {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: .82em;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+  transition: max-width .28s cubic-bezier(.16, 1, .3, 1),
+              background-color .16s ease, box-shadow .16s ease;
+}
+.cm-line .ws-anno.ws-anno-long { max-width: 7em; }
+.cm-line .ws-anno.ws-anno-long:hover {
+  max-width: 46em;
+  background: var(--face-3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}
+body.no-anim .cm-line .ws-anno { transition: none; }

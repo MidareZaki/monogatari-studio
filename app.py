@@ -1117,17 +1117,48 @@ class Api:
             return {"ok": False, "error": str(exc)}
 
     def window_set_rect(self, x, y, width, height):
-        """一次设置位置与尺寸：拖边缘只调这一个，避免 resize+move 的中间态抖动。"""
+        """一次设置位置与尺寸：拖边缘只调这一个，避免 resize+move 的中间态抖动。
+
+        优先走 Win32 SetWindowPos（一次原子调用，物理像素，不等 pywebview 的两次
+        resize()+move()），失败再退回 pywebview。"""
         w = self._win()
         if not w:
             return {"ok": False, "error": "窗口不可用"}
         try:
-            width = max(900, int(width))
-            height = max(600, int(height))
+            width = max(1180, int(width))
+            height = max(700, int(height))
             x = int(x)
             y = int(y)
-            w.resize(width, height)
-            w.move(x, y)
+            done = False
+            try:
+                user32 = ctypes.windll.user32
+                from ctypes import wintypes
+                user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND,
+                                                ctypes.c_int, ctypes.c_int,
+                                                ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+                user32.SetWindowPos.restype = wintypes.BOOL
+                hwnd = int(w.native.Handle)
+                try:
+                    scale = float(w.native._scale) or 1.0
+                except Exception:
+                    try:
+                        scale = user32.GetDpiForWindow(hwnd) / 96.0
+                    except Exception:
+                        scale = 1.0
+                SWP_NOZORDER = 0x0004
+                SWP_NOACTIVATE = 0x0010
+                ok = user32.SetWindowPos(
+                    hwnd, 0,
+                    int(round(x * scale)), int(round(y * scale)),
+                    int(round(width * scale)), int(round(height * scale)),
+                    SWP_NOZORDER | SWP_NOACTIVATE)
+                done = bool(ok)
+            except Exception as exc:
+                _swallow("window_set_rect.win32", exc)
+                done = False
+            if not done:
+                w.resize(width, height)
+                w.move(x, y)
             return {"ok": True, "x": x, "y": y, "width": width, "height": height}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}

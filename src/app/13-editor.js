@@ -271,6 +271,7 @@
     var CM = window.CM6;
     if (!CM || !CM.StateField || !CM.StateEffect || !CM.EditorView || !CM.EditorView.decorations) return null;
     var refreshEffect = CM.StateEffect.define();
+    var ANNO_RE = /【批注：([^】\n]*)】/g;
     function build(state) {
       var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim();
       var wrapped = style ? ("————————" + style + "————————") : "";
@@ -283,6 +284,15 @@
           out.push(CM.Decoration.line({ class: "ws-divider-line" }).range(line.from));
         } else if (tx) {
           out.push(CM.Decoration.line({ class: "ws-note-line" }).range(line.from));
+        }
+        if (line.text.indexOf("【批注：") >= 0) {
+          ANNO_RE.lastIndex = 0;
+          var am;
+          while ((am = ANNO_RE.exec(line.text))) {
+            var cls = "ws-anno" + (am[1].length > 10 ? " ws-anno-long" : "");
+            out.push(CM.Decoration.mark({ class: cls })
+              .range(line.from + am.index, line.from + am.index + am[0].length));
+          }
         }
       }
       return out.length ? CM.Decoration.set(out, true) : CM.Decoration.none;
@@ -325,7 +335,11 @@
         CM.Prec.highest(CM.keymap.of([
           { key: "Mod-f", run: function () { openFind(); return true; } },
           { key: "F3", run: function () { stepFind(1); return true; } },
-          { key: "Shift-F3", run: function () { stepFind(-1); return true; } }
+          { key: "Shift-F3", run: function () { stepFind(-1); return true; } },
+          /* 分割线行：回车 / 退格 / Delete 都不逐字改它，整行一次删/另起一行 */
+          { key: "Backspace", run: function (view) { return dividerKeyDelete(view, "back"); } },
+          { key: "Delete", run: function (view) { return dividerKeyDelete(view, "fwd"); } },
+          { key: "Enter", run: function (view) { return dividerKeyEnter(view); } }
         ])),
         CM.EditorView.lineWrapping,
         CM.EditorView.updateListener.of(function (u) {
@@ -990,6 +1004,56 @@
     return "————————" + style + "————————";
   }
 
+  function isDividerLineText(t) {
+    var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim();
+    var tx = String(t || "").trim();
+    if (!style || !tx) return false;
+    return tx === style || tx === ("————————" + style + "————————");
+  }
+
+  /* 整行删掉一条分割线（连带它后面那一个换行；最后一行带上前面的换行） */
+  function removeDividerLineAt(view, line) {
+    var doc = view.state.doc;
+    var from = line.from, to = line.to;
+    if (to < doc.length) to += 1;
+    else if (from > 0) from -= 1;
+    var newLen = doc.length - (to - from);
+    view.dispatch({
+      changes: { from: from, to: to, insert: "" },
+      selection: { anchor: Math.min(from, newLen) }
+    });
+    return true;
+  }
+
+  function dividerKeyDelete(view, dir) {
+    var st = view.state, sel = st.selection.main;
+    if (!sel.empty) return false;
+    var line = st.doc.lineAt(sel.head);
+    if (isDividerLineText(line.text)) return removeDividerLineAt(view, line);
+    if (dir === "back" && sel.head === line.from && line.number > 1) {
+      var prev = st.doc.line(line.number - 1);
+      if (isDividerLineText(prev.text)) return removeDividerLineAt(view, prev);
+    }
+    if (dir === "fwd" && sel.head === line.to && line.number < st.doc.lines) {
+      var next = st.doc.line(line.number + 1);
+      if (isDividerLineText(next.text)) return removeDividerLineAt(view, next);
+    }
+    return false;
+  }
+
+  function dividerKeyEnter(view) {
+    var st = view.state, sel = st.selection.main;
+    if (!sel.empty) return false;
+    var line = st.doc.lineAt(sel.head);
+    if (!isDividerLineText(line.text)) return false;
+    /* 回车不拆分割线：在它后面另起一行 */
+    view.dispatch({
+      changes: { from: line.to, to: line.to, insert: "\n" },
+      selection: { anchor: line.to + 1 }
+    });
+    return true;
+  }
+
   function insertDividerLine() {
     var v = writingEditor();
     if (!v) return;
@@ -1046,20 +1110,33 @@
     flashStatus("已恢复正文", "ok");
   }
 
+  /* 选区所在的这一句在哪结束：往后找 。！？!?… 或换行，标点后面（含引号）就是“句子末尾” */
+  function sentenceEndAfter(doc, pos) {
+    var text = doc.toString();
+    var i = pos;
+    var stop = "。！？!?…\n";
+    while (i < text.length && stop.indexOf(text[i]) < 0) i++;
+    if (i < text.length && text[i] !== "\n") {
+      i++;
+      while (i < text.length && "”’」』）)]】".indexOf(text[i]) >= 0) i++;
+    }
+    return Math.max(pos, Math.min(i, text.length));
+  }
+
   function insertAnnotation() {
     var v = writingEditor();
     if (!v) return;
     var sel = v.state.selection.main;
-    askText("插入批注（写在正文里的旁注）", "", true).then(function (txt) {
-      if (txt === null) return;
-      var body = "【批注：" + String(txt || "").trim() + "】";
-      var cur = v.state.selection.main;
-      v.dispatch({ changes: { from: cur.to, to: cur.to, insert: body },
-                   selection: { anchor: cur.to + body.length } });
-      markDirty();
-      flashStatus("已插入批注", "ok");
-      v.focus();
+    var pos = sel.to;
+    if (!sel.empty) pos = sentenceEndAfter(v.state.doc, sel.to);
+    var body = "【批注：】";
+    v.dispatch({
+      changes: { from: pos, to: pos, insert: body },
+      selection: { anchor: pos + 4 }     /* 光标落在 ：和 】 之间，直接打字写批注 */
     });
+    markDirty();
+    flashStatus("已插入批注标签：直接打字写批注，字多了会自动收成小标签", "ok");
+    v.focus();
   }
 
   function openBlockMenu(anchor) {

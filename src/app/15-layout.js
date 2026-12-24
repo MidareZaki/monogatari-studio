@@ -258,8 +258,8 @@
     }
 
     var EDGE = 6;
-    var MIN_W = 900;
-    var MIN_H = 600;
+    var MIN_W = 1180;
+    var MIN_H = 700;
     var dragging = "";
     var start = null;
     var winRect = null;
@@ -342,19 +342,27 @@
 
     document.addEventListener("mousedown", function (e) {
       if (!ready() || e.button !== 0) return;
+      /* 右侧「进度」抽屉把手贴着窗口右缘，点它要能开合抽屉，不能被缩放热区截走 */
+      if (e.target && e.target.closest && e.target.closest(".gauge-handle")) return;
       var dir = edgeAt(e.clientX, e.clientY);
       if (!dir) return;
-      if (!winRect) { refreshRect(); return; }
-      dragging = dir;
-      start = {
-        sx: e.screenX,
-        sy: e.screenY,
-        rect: { x: winRect.x, y: winRect.y, width: winRect.width, height: winRect.height }
-      };
-      document.body.classList.add("win-resizing");
-      document.body.style.cursor = cursorFor(dir);
       e.preventDefault();
       e.stopPropagation();     /* 别让自绘标题栏的拖动逻辑抢走边缘 */
+      var sx = e.screenX, sy = e.screenY;
+      /* 每次都拿新的窗口矩形：拖过窗口 / 最大化后缓存会过期，旧坐标会让窗口一下跳回去 */
+      var a = api();
+      a.window_rect().then(function (r) {
+        if (!r || !r.ok) return;
+        winRect = r;
+        dragging = dir;
+        start = {
+          sx: sx,
+          sy: sy,
+          rect: { x: r.x, y: r.y, width: r.width, height: r.height }
+        };
+        document.body.classList.add("win-resizing");
+        document.body.style.cursor = cursorFor(dir);
+      }).catch(wsCatch("app"));
     }, true);
 
     document.addEventListener("mouseup", function () {

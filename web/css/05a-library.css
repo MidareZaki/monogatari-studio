@@ -59,6 +59,26 @@
   overflow: hidden;
 }
 .libhits[hidden] { display: none; }
+
+/* 阅读历史面板展开/收起：max-height + 透明度 + 外边距过渡，丝滑不硬切 */
+.libhits.readhist {
+  max-height: 0;
+  opacity: 0;
+  margin: 0;
+  border-color: transparent;
+  transition: max-height var(--t-slow) cubic-bezier(.16, 1, .3, 1),
+              opacity var(--t-mid) ease-out,
+              margin var(--t-slow) cubic-bezier(.16, 1, .3, 1),
+              border-color var(--t-mid) ease-out;
+}
+.libhits.readhist.open {
+  max-height: 42vh;
+  opacity: 1;
+  margin: 4px 0 14px;
+  border-color: var(--line);
+  overflow-y: auto;
+}
+body.no-anim .libhits.readhist { transition: none; }
 .lh-head {
   padding: 8px 12px;
   font-size: 11.5px;

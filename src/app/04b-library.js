@@ -525,8 +525,7 @@
       }).join("");
     $$(".rh-item", box).forEach(function (el) {
       el.addEventListener("click", function () {
-        readHistOpen = false;
-        box.hidden = true;
+        readHistHide(box);
         var id = el.dataset.id;
         if (!id) { flashStatus("这条记录没有书号，打不开了", "warn"); return; }
         var exists = books.some(function (b) { return String(b.id) === String(id); });
@@ -562,14 +561,33 @@
     }
   }
 
+  var readHistHideTimer = 0;
+  function readHistShow(box) {
+    if (!box) return;
+    readHistOpen = true;
+    clearTimeout(readHistHideTimer);
+    box.hidden = false;
+    box.classList.remove("open");
+    void box.offsetWidth;              /* 先让 max-height:0 生效，再打开才有过渡 */
+    box.classList.add("open");
+  }
+  function readHistHide(box) {
+    if (!box) return;
+    readHistOpen = false;
+    box.classList.remove("open");
+    clearTimeout(readHistHideTimer);
+    readHistHideTimer = setTimeout(function () {
+      if (!readHistOpen) box.hidden = true;
+    }, 320);
+  }
+
   (function bindReadHistory() {
     var btn = $("#btnReadHistory");
     var box = $("#readHist");
     if (!btn || !box) return;
     btn.addEventListener("click", function () {
-      if (readHistOpen) { readHistOpen = false; box.hidden = true; return; }
-      readHistOpen = true;
+      if (readHistOpen) { readHistHide(box); return; }
+      readHistShow(box);
       paintReadHist();
-      box.hidden = false;
     });
   })();
