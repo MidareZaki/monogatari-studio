@@ -173,6 +173,7 @@
             <div class="libtools">
               <input class="libsearch" id="libSearch" placeholder="搜索书名…" aria-label="搜索书名">
               <button class="btn ghost" id="btnLibFulltext" title="在全部书的正文里搜搜索框里的词">搜正文</button>
+              <button class="btn ghost" id="btnReadHistory" title="最近读过的 30 本书：点一条接着读">阅读历史</button>
               <select class="libsort" id="libSort" aria-label="书库排序" title="排序方式">
                 <option value="time-desc">最近修改</option>
                 <option value="time-asc">最早修改</option>
@@ -199,6 +200,7 @@
           </div>
 
           <div class="libhits" id="libHits" hidden></div>
+          <div class="libhits readhist" id="readHist" hidden></div>
           <div class="thumbgrid" id="thumbgrid"></div>
         </div>
 
@@ -927,7 +929,17 @@
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg>
         </button>
       </div>
-      <span class="bt-sep"></span>
+      <span class="bt-sep st-sep"></span>
+      <div class="bt-group" data-group="style" role="group" aria-label="文字样式">
+        <button class="bt-btn st-b" id="btnStyleBold" title="加粗选中文字" aria-label="加粗">B</button>
+        <button class="bt-btn st-i" id="btnStyleItalic" title="斜体" aria-label="斜体">I</button>
+        <button class="bt-btn st-u" id="btnStyleUnderline" title="下划线" aria-label="下划线">U</button>
+        <button class="bt-btn" id="btnStyleFont" title="更换选中文字的字体">字体</button>
+        <button class="bt-btn" id="btnStyleColor" title="给选中文字变色">颜色</button>
+        <button class="bt-btn" id="btnStyleIndent" title="首行缩进两格" aria-pressed="false">缩进</button>
+        <button class="bt-btn" id="btnStyleClear" title="清除选中文字的样式">清样式</button>
+      </div>
+      <span class="bt-sep st-sep"></span>
       <div class="bt-group" data-group="check" role="group" aria-label="检查">
         <button class="bt-btn" id="btnFind" title="查找（Ctrl+F）" aria-label="查找">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>

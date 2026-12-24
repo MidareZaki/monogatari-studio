@@ -292,6 +292,7 @@
     bookmarks.forEach(function (i) { marks.push(i); });
     var ratio = (currentBook.progress && currentBook.progress.ratio) || 0;
     window.WSAPI.progress(currentBook.path, chapIdx, ratio, marks).catch(wsCatch("app"));
+    if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
   }
 
   function cardHTML(b) {

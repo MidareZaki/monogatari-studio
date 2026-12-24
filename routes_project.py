@@ -195,6 +195,7 @@ class ProjectRoutes:
             "chapters": [c["name"] for c in chaps],
             "volumes": [c.get("volume") or "" for c in chaps],
             "files": [c.get("file") or "" for c in chaps],
+            "styles": (chaps[i].get("styles") or []) if chaps else [],
         })
 
     @write_locked
@@ -247,6 +248,24 @@ class ProjectRoutes:
             prev_chars = int(chaps[i].get("chars") or 0)
             atomic_write(fp, text, "utf-8-sig", "\r\n")
             chaps[i]["chars"] = count_chars(text)
+            if "styles" in payload and isinstance(payload.get("styles"), list):
+                clean = []
+                for it in payload.get("styles")[:4000]:
+                    if not isinstance(it, dict):
+                        continue
+                    k = str(it.get("k") or "")
+                    if k not in ("b", "i", "u", "c", "f"):
+                        continue
+                    try:
+                        f = int(it.get("f"))
+                        t = int(it.get("t"))
+                    except (TypeError, ValueError):
+                        continue
+                    if f < 0 or t <= f:
+                        continue
+                    v = str(it.get("v") or "")[:60] if k in ("c", "f") else 1
+                    clean.append({"f": f, "t": t, "k": k, "v": v})
+                chaps[i]["styles"] = clean
             if _stats_include_serial():
                 # 统计 key 用稳定的章节文件名（按下标，删章/调序后当日字数会错位）
                 stats_add(d + "#" + chaps[i]["file"], chaps[i]["chars"], prev_chars)

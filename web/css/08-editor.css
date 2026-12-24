@@ -128,6 +128,9 @@ body.notebook-lines .editor .cm-content {
 }
 .paper-head span:last-child { text-align: right; }
 
+/* 首行缩进两格（底部工具条「缩进」开关 → body.serial-indent） */
+body.serial-indent #serialEditorBody .cm-line { text-indent: 2em; }
+
 .paper-title {
   flex: none;
   margin: 0 0 20px;

@@ -182,6 +182,18 @@ body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 }
 .bt-sep { width: 1px; height: 20px; background: var(--line); margin: 0 12px; }
 
+/* 文字样式按钮（只属于连载写作）：B/I/U 方钮 + 文字按钮自适应宽 */
+body:not(.writing-serial) .bt-group[data-group="style"],
+body:not(.writing-serial) .bt-sep.st-sep { display: none; }
+.bt-btn.st-b { font-weight: 800; }
+.bt-btn.st-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; }
+.bt-btn.st-u { text-decoration: underline; text-underline-offset: 2px; }
+#btnStyleFont, #btnStyleColor, #btnStyleIndent, #btnStyleClear {
+  width: auto; padding: 0 9px; white-space: nowrap; flex: none;
+  font-size: 12.5px; letter-spacing: 0;
+}
+.bt-btn.on { color: var(--accent); background: var(--accent-soft); }
+
 /* 插入「」：只在对稿有用的连载写作界面出现，日常/阅读不显示 */
 #btnInsertQuote { display: none; font-size: 17px; line-height: 1; }
 body[data-mode="serial"] #btnInsertQuote { display: grid; }

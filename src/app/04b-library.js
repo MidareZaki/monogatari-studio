@@ -452,4 +452,107 @@
     });
   }
 
+  /* ---------- 阅读历史：最近读过的 30 本书（存 localStorage，无后端改动） ---------- */
+  var READ_HIST_KEY = "ws.readHistory";
+  var READ_HIST_MAX = 30;
 
+  function readHistLoad() {
+    try {
+      var raw = localStorage.getItem(READ_HIST_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(function (x) { return x && (x.id || x.path); }) : [];
+    } catch (e) { return []; }
+  }
+
+  function readHistSave(list) {
+    try { localStorage.setItem(READ_HIST_KEY, JSON.stringify(list.slice(0, READ_HIST_MAX))); }
+    catch (e) { wsLog("app", e); }
+  }
+
+  function noteReadHistory() {
+    if (!currentBook) return;
+    var id = String(currentBook.id || "");
+    var path = String(currentBook.path || "");
+    if (!id && !path) return;
+    var list = readHistLoad().filter(function (x) {
+      return !(String(x.id || "") === id && String(x.path || "") === path);
+    });
+    var ratio = (currentBook.progress && typeof currentBook.progress.ratio === "number")
+      ? currentBook.progress.ratio : 0;
+    list.unshift({
+      id: id, path: path, title: currentBook.title || "",
+      chap: chapIdx || 0, chapName: chapters[chapIdx] || "",
+      chaps: currentBook.ch || chapters.length || 0,
+      ratio: Math.max(0, Math.min(1, ratio)),
+      time: Date.now()
+    });
+    readHistSave(list);
+    if (readHistOpen) paintReadHist();
+  }
+  window.__wsNoteReadHistory = noteReadHistory;
+
+  function readHistWhen(ts) {
+    var t = Number(ts) || 0;
+    var d = Date.now() - t;
+    if (!t) return "";
+    if (d < 60000) return "刚刚";
+    if (d < 3600000) return Math.floor(d / 60000) + " 分钟前";
+    if (d < 86400000) return Math.floor(d / 3600000) + " 小时前";
+    if (d < 172800000) return "昨天";
+    var dt = new Date(t);
+    function p2(n) { return (n < 10 ? "0" : "") + n; }
+    return (dt.getMonth() + 1) + "-" + dt.getDate() + " " + p2(dt.getHours()) + ":" + p2(dt.getMinutes());
+  }
+
+  var readHistOpen = false;
+  function paintReadHist() {
+    var box = $("#readHist");
+    if (!box) return;
+    var list = readHistLoad();
+    if (!list.length) {
+      box.innerHTML = '<div class="lh-head">还没有阅读记录：打开一本书就开始记了（最多记最近 30 本）</div>';
+      return;
+    }
+    box.innerHTML = '<div class="lh-head"><span>最近读过的 ' + list.length + ' 本书</span>' +
+      '<button class="rh-clear" id="readHistClear" type="button">清空历史</button></div>' +
+      list.map(function (x) {
+        var pct = Math.round((Number(x.ratio) || 0) * 100);
+        var idx = Number(x.chap) || 0;
+        return '<button class="libhit rh-item" data-id="' + esc(String(x.id || "")) +
+          '" data-chap="' + idx + '" data-path="' + esc(String(x.path || "")) + '">' +
+          '<span class="lh-top"><b>' + esc(x.title || "未命名") + '</b><span>' +
+            esc(x.chapName || ("第 " + (idx + 1) + " 章")) + '</span></span>' +
+          '<span class="lh-ctx">第 ' + (idx + 1) + ' 章 · 已读 ' + pct + '%' +
+            (x.time ? " · " + esc(readHistWhen(x.time)) : "") + '</span></button>';
+      }).join("");
+    $$(".rh-item", box).forEach(function (el) {
+      el.addEventListener("click", function () {
+        readHistOpen = false;
+        box.hidden = true;
+        var id = el.dataset.id;
+        if (!id) { flashStatus("这条记录没有书号，打不开了", "warn"); return; }
+        var exists = books.some(function (b) { return String(b.id) === String(id); });
+        if (!exists) { flashStatus("这本书已经不在书库里了", "warn"); return; }
+        openBook(id, Number(el.dataset.chap) || 0);
+      });
+    });
+    var clr = $("#readHistClear", box);
+    if (clr) clr.addEventListener("click", function (e) {
+      e.stopPropagation();
+      readHistSave([]);
+      paintReadHist();
+      flashStatus("阅读历史已清空", "ok");
+    });
+  }
+
+  (function bindReadHistory() {
+    var btn = $("#btnReadHistory");
+    var box = $("#readHist");
+    if (!btn || !box) return;
+    btn.addEventListener("click", function () {
+      if (readHistOpen) { readHistOpen = false; box.hidden = true; return; }
+      readHistOpen = true;
+      paintReadHist();
+      box.hidden = false;
+    });
+  })();

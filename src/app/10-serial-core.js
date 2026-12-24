@@ -314,6 +314,7 @@
       serialChapterChars = (r.text || "").replace(/\s/g, "").length;
       renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
+      if (typeof applySerialStyleData === "function") applySerialStyleData(r.styles || []);
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);

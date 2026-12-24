@@ -42,6 +42,7 @@
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
     renderChapterEnd();
     renderBookmarks();
+    if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {

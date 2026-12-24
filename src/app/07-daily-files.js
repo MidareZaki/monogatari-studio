@@ -97,7 +97,8 @@
         cmSerial && window.WSAPI && window.WSAPI.available) {
       var stext = cmSerial.state.doc.toString();
       var sProj = serialProject, sCh = serialChapter;
-      return window.WSAPI.saveChapter(sProj.dir, sCh, stext).then(function (r) {
+      var sStyles = (typeof serialStyleData === "function") ? serialStyleData() : [];
+      return window.WSAPI.saveChapter(sProj.dir, sCh, stext, sStyles).then(function (r) {
         if (!r || !r.ok) { onSaveFailed((r && r.error) || "未知错误"); return; }
         if (serialProject !== sProj || serialChapter !== sCh) return;   /* 已经切到别的章 / 项目：旧回包不动当前界面 */
         if (editRev !== rev) { setSaveState("未保存"); return; }        /* 保存期间又有新改动：留给下一轮保存 */

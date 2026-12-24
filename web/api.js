@@ -202,11 +202,13 @@
       return req(url);
     },
 
-    saveChapter: function (dir, index, text) {
+    saveChapter: function (dir, index, text, styles) {
+      var body = { dir: dir, index: index, text: text };
+      if (Array.isArray(styles)) body.styles = styles;
       return req("/api/project/chapter", {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ dir: dir, index: index, text: text })
+        body: JSON.stringify(body)
       });
     },
 

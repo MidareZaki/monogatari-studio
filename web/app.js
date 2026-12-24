@@ -361,6 +361,7 @@
     $("#wintitle").textContent = "阅读 · " + $("#rbName").textContent + " · " + name;
     renderChapterEnd();
     renderBookmarks();
+    if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
@@ -1116,6 +1117,7 @@
     bookmarks.forEach(function (i) { marks.push(i); });
     var ratio = (currentBook.progress && currentBook.progress.ratio) || 0;
     window.WSAPI.progress(currentBook.path, chapIdx, ratio, marks).catch(wsCatch("app"));
+    if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
   }
 
   function cardHTML(b) {
@@ -1811,6 +1813,111 @@
       }, 40 * i);
     });
   }
+
+  /* ---------- 阅读历史：最近读过的 30 本书（存 localStorage，无后端改动） ---------- */
+  var READ_HIST_KEY = "ws.readHistory";
+  var READ_HIST_MAX = 30;
+
+  function readHistLoad() {
+    try {
+      var raw = localStorage.getItem(READ_HIST_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter(function (x) { return x && (x.id || x.path); }) : [];
+    } catch (e) { return []; }
+  }
+
+  function readHistSave(list) {
+    try { localStorage.setItem(READ_HIST_KEY, JSON.stringify(list.slice(0, READ_HIST_MAX))); }
+    catch (e) { wsLog("app", e); }
+  }
+
+  function noteReadHistory() {
+    if (!currentBook) return;
+    var id = String(currentBook.id || "");
+    var path = String(currentBook.path || "");
+    if (!id && !path) return;
+    var list = readHistLoad().filter(function (x) {
+      return !(String(x.id || "") === id && String(x.path || "") === path);
+    });
+    var ratio = (currentBook.progress && typeof currentBook.progress.ratio === "number")
+      ? currentBook.progress.ratio : 0;
+    list.unshift({
+      id: id, path: path, title: currentBook.title || "",
+      chap: chapIdx || 0, chapName: chapters[chapIdx] || "",
+      chaps: currentBook.ch || chapters.length || 0,
+      ratio: Math.max(0, Math.min(1, ratio)),
+      time: Date.now()
+    });
+    readHistSave(list);
+    if (readHistOpen) paintReadHist();
+  }
+  window.__wsNoteReadHistory = noteReadHistory;
+
+  function readHistWhen(ts) {
+    var t = Number(ts) || 0;
+    var d = Date.now() - t;
+    if (!t) return "";
+    if (d < 60000) return "刚刚";
+    if (d < 3600000) return Math.floor(d / 60000) + " 分钟前";
+    if (d < 86400000) return Math.floor(d / 3600000) + " 小时前";
+    if (d < 172800000) return "昨天";
+    var dt = new Date(t);
+    function p2(n) { return (n < 10 ? "0" : "") + n; }
+    return (dt.getMonth() + 1) + "-" + dt.getDate() + " " + p2(dt.getHours()) + ":" + p2(dt.getMinutes());
+  }
+
+  var readHistOpen = false;
+  function paintReadHist() {
+    var box = $("#readHist");
+    if (!box) return;
+    var list = readHistLoad();
+    if (!list.length) {
+      box.innerHTML = '<div class="lh-head">还没有阅读记录：打开一本书就开始记了（最多记最近 30 本）</div>';
+      return;
+    }
+    box.innerHTML = '<div class="lh-head"><span>最近读过的 ' + list.length + ' 本书</span>' +
+      '<button class="rh-clear" id="readHistClear" type="button">清空历史</button></div>' +
+      list.map(function (x) {
+        var pct = Math.round((Number(x.ratio) || 0) * 100);
+        var idx = Number(x.chap) || 0;
+        return '<button class="libhit rh-item" data-id="' + esc(String(x.id || "")) +
+          '" data-chap="' + idx + '" data-path="' + esc(String(x.path || "")) + '">' +
+          '<span class="lh-top"><b>' + esc(x.title || "未命名") + '</b><span>' +
+            esc(x.chapName || ("第 " + (idx + 1) + " 章")) + '</span></span>' +
+          '<span class="lh-ctx">第 ' + (idx + 1) + ' 章 · 已读 ' + pct + '%' +
+            (x.time ? " · " + esc(readHistWhen(x.time)) : "") + '</span></button>';
+      }).join("");
+    $$(".rh-item", box).forEach(function (el) {
+      el.addEventListener("click", function () {
+        readHistOpen = false;
+        box.hidden = true;
+        var id = el.dataset.id;
+        if (!id) { flashStatus("这条记录没有书号，打不开了", "warn"); return; }
+        var exists = books.some(function (b) { return String(b.id) === String(id); });
+        if (!exists) { flashStatus("这本书已经不在书库里了", "warn"); return; }
+        openBook(id, Number(el.dataset.chap) || 0);
+      });
+    });
+    var clr = $("#readHistClear", box);
+    if (clr) clr.addEventListener("click", function (e) {
+      e.stopPropagation();
+      readHistSave([]);
+      paintReadHist();
+      flashStatus("阅读历史已清空", "ok");
+    });
+  }
+
+  (function bindReadHistory() {
+    var btn = $("#btnReadHistory");
+    var box = $("#readHist");
+    if (!btn || !box) return;
+    btn.addEventListener("click", function () {
+      if (readHistOpen) { readHistOpen = false; box.hidden = true; return; }
+      readHistOpen = true;
+      paintReadHist();
+      box.hidden = false;
+    });
+  })();
 
 /* ===== src/app/05-find.js ===== */
   /* ---------- 查找 / 替换 ----------
@@ -3419,7 +3526,8 @@
         cmSerial && window.WSAPI && window.WSAPI.available) {
       var stext = cmSerial.state.doc.toString();
       var sProj = serialProject, sCh = serialChapter;
-      return window.WSAPI.saveChapter(sProj.dir, sCh, stext).then(function (r) {
+      var sStyles = (typeof serialStyleData === "function") ? serialStyleData() : [];
+      return window.WSAPI.saveChapter(sProj.dir, sCh, stext, sStyles).then(function (r) {
         if (!r || !r.ok) { onSaveFailed((r && r.error) || "未知错误"); return; }
         if (serialProject !== sProj || serialChapter !== sCh) return;   /* 已经切到别的章 / 项目：旧回包不动当前界面 */
         if (editRev !== rev) { setSaveState("未保存"); return; }        /* 保存期间又有新改动：留给下一轮保存 */
@@ -4950,6 +5058,7 @@
       serialChapterChars = (r.text || "").replace(/\s/g, "").length;
       renderSerialLoreLinks();
       setDocText(cmSerial, r.text);
+      if (typeof applySerialStyleData === "function") applySerialStyleData(r.styles || []);
       dirty = false;
       clearAutosave();
       setSaveState("已打开 " + r.title);
@@ -6726,6 +6835,171 @@
     if (st && v) st.textContent = wordCountOf(v).toLocaleString("zh-CN") + " 字";
   }
 
+  /* ================================================================
+     文字样式（连载写作）：加粗 / 斜体 / 下划线 / 字体 / 颜色
+     走 CM6 Decoration —— 正文仍是纯文本（txt），样式另存 project.json 的
+     chapters[i].styles，不影响导出与外部打开。
+     ================================================================ */
+  var STYLE_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+  var STYLE_COLORS = [
+    ["红", "#ff6b6b"], ["橙", "#ffa94d"], ["黄", "#ffd43b"], ["绿", "#51cf66"],
+    ["青", "#22b8cf"], ["蓝", "#4dabf7"], ["紫", "#b197fc"], ["灰", "#adb5bd"]
+  ];
+  var textStyle = (function () {
+    var CM = window.CM6;
+    if (!CM || !CM.StateField || !CM.StateEffect || !CM.Decoration) return null;
+    var KINDS = ["b", "i", "u", "c", "f"];
+    var FONTS = {
+      song: '"SimSun", "Songti SC", "STSong", serif',
+      hei: '"SimHei", "Heiti SC", "Microsoft YaHei", sans-serif',
+      kai: '"KaiTi", "STKaiti", "Kaiti SC", serif',
+      fang: '"FangSong", "STFangsong", serif',
+      yahei: '"Microsoft YaHei", "PingFang SC", sans-serif'
+    };
+    var setEffect = CM.StateEffect.define();
+
+    function blank() { return { b: [], i: [], u: [], c: [], f: [] }; }
+
+    function mapVal(val, changes) {
+      var out = blank();
+      KINDS.forEach(function (k) {
+        (val[k] || []).forEach(function (r) {
+          var f = changes.mapPos(r[0], 1);
+          var t = changes.mapPos(r[1], -1);
+          if (t > f) out[k].push(r.length > 2 ? [f, t, r[2]] : [f, t]);
+        });
+      });
+      return out;
+    }
+
+    var field = CM.StateField.define({
+      create: function () { return blank(); },
+      update: function (val, tr) {
+        if (tr.docChanged) val = mapVal(val, tr.changes);
+        for (var i = 0; i < tr.effects.length; i++) {
+          if (tr.effects[i].is(setEffect)) val = tr.effects[i].value;
+        }
+        return val;
+      }
+    });
+
+    var deco = CM.EditorView.decorations.compute([field], function (state) {
+      var val = state.field(field);
+      var len = state.doc.length;
+      var ranges = [];
+      function add(k, cssOf) {
+        (val[k] || []).forEach(function (r) {
+          var f = Math.max(0, Math.min(r[0], len));
+          var t = Math.max(0, Math.min(r[1], len));
+          if (t > f) ranges.push(CM.Decoration.mark({ attributes: { style: cssOf(r) } }).range(f, t));
+        });
+      }
+      add("b", function () { return "font-weight:700"; });
+      add("i", function () { return "font-style:italic"; });
+      add("u", function () { return "text-decoration:underline"; });
+      add("c", function (r) { return "color:" + (STYLE_COLOR_RE.test(String(r[2] || "")) ? r[2] : "#ff6b6b"); });
+      add("f", function (r) { return "font-family:" + (FONTS[r[2]] || FONTS.song); });
+      if (!ranges.length) return CM.Decoration.none;
+      return CM.Decoration.set(ranges, true);
+    });
+
+    function cut(list, from, to) {
+      var out = [];
+      list.forEach(function (r) {
+        var f = r[0], t = r[1];
+        if (t <= from || f >= to) { out.push(r); return; }
+        if (f < from) out.push(r.length > 2 ? [f, from, r[2]] : [f, from]);
+        if (t > to) out.push(r.length > 2 ? [to, t, r[2]] : [to, t]);
+      });
+      return out;
+    }
+
+    function covered(list, from, to, want) {
+      var segs = list.filter(function (r) { return r[1] > from && r[0] < to; })
+        .slice().sort(function (a, b) { return a[0] - b[0]; });
+      var pos = from;
+      for (var i = 0; i < segs.length; i++) {
+        var r = segs[i];
+        if (r[0] > pos) return false;
+        if (want !== undefined && (r.length < 3 || r[2] !== want)) return false;
+        if (r[1] > pos) pos = r[1];
+        if (pos >= to) return true;
+      }
+      return pos >= to;
+    }
+
+    function merge(list) {
+      list.sort(function (a, b) { return a[0] - b[0]; });
+      var out = [];
+      list.forEach(function (r) {
+        var last = out[out.length - 1];
+        var rv = r.length > 2 ? r[2] : "";
+        var lv = last && last.length > 2 ? last[2] : "";
+        if (last && last[1] === r[0] && rv === lv) last[1] = r[1];
+        else out.push(r.slice());
+      });
+      return out;
+    }
+
+    function apply(view, kind, value, from, to) {
+      var cur = view.state.field(field);
+      var list = cur[kind] || [];
+      var has = value !== "" && covered(list, from, to, (kind === "c" || kind === "f") ? value : undefined);
+      var rest = cut(list, from, to);
+      var next = { b: cur.b, i: cur.i, u: cur.u, c: cur.c, f: cur.f };
+      if (value === "" || has) {
+        next[kind] = merge(rest);
+      } else {
+        rest.push((kind === "c" || kind === "f") ? [from, to, value] : [from, to]);
+        next[kind] = merge(rest);
+      }
+      view.dispatch({ effects: setEffect.of(next) });
+      return !has && value !== "";
+    }
+
+    function clearRange(view, from, to) {
+      var cur = view.state.field(field);
+      var next = {};
+      KINDS.forEach(function (k) { next[k] = merge(cut(cur[k] || [], from, to)); });
+      view.dispatch({ effects: setEffect.of(next) });
+    }
+
+    function serialize(view) {
+      if (!view) return [];
+      var val;
+      try { val = view.state.field(field); } catch (e) { return []; }
+      var out = [];
+      KINDS.forEach(function (k) {
+        (val[k] || []).forEach(function (r) {
+          out.push({ f: r[0], t: r[1], k: k, v: r.length > 2 ? r[2] : 1 });
+        });
+      });
+      return out;
+    }
+
+    function setAll(view, arr) {
+      if (!view) return;
+      var val = blank();
+      (arr || []).forEach(function (x) {
+        if (!x || typeof x !== "object") return;
+        var k = String(x.k || "");
+        if (KINDS.indexOf(k) < 0) return;
+        var f = x.f | 0, t = x.t | 0;
+        if (f < 0 || t <= f) return;
+        if (k === "c" || k === "f") val[k].push([f, t, String(x.v || "")]);
+        else val[k].push([f, t]);
+      });
+      view.dispatch({ effects: setEffect.of(val) });
+    }
+
+    return { field: field, deco: deco, apply: apply, clearRange: clearRange,
+             serialize: serialize, setAll: setAll };
+  })();
+
+  function textStyleExt() { return textStyle ? [textStyle.field, textStyle.deco] : []; }
+  function serialStyleData() { return textStyle && cmSerial ? textStyle.serialize(cmSerial) : []; }
+  function applySerialStyleData(arr) { if (textStyle && cmSerial) textStyle.setAll(cmSerial, arr || []); }
+
   function makeEditor(hostId, text) {
     var host = $("#" + hostId);
     if (!host || !window.CM6) return null;
@@ -6751,7 +7025,7 @@
             markDirty();
           }
         })
-      ],
+      ].concat(textStyleExt()),
       parent: host
     });
   }
@@ -7124,7 +7398,7 @@
       var s = v.state.selection.main;
       editSel = { from: s.from, to: s.to, text: v.state.sliceDoc(s.from, s.to) };
       var has = !!editSel.text;
-      openMenu([
+      var items = [
         { label: "剪切", hint: "Ctrl+X", disabled: !has,
           act: function () { editAction("cut"); } },
         { label: "复制", hint: "Ctrl+C", disabled: !has,
@@ -7132,7 +7406,27 @@
         { label: "粘贴", hint: "Ctrl+V", act: function () { editAction("paste"); } },
         { sep: true },
         { label: "全选", hint: "Ctrl+A", act: function () { editAction("selectall"); } }
-      ], { x: e.clientX, y: e.clientY });
+      ];
+      /* 连载写作：选中文字右键直接改样式（加粗 / 斜体 / 下划线 / 变色 / 清除） */
+      if (document.body.classList.contains("writing-serial") && v === cmSerial) {
+        items.push({ sep: true });
+        items.push({ label: "加粗", disabled: !has,
+          act: function () { applyStyleKind("b", 1, "已加粗选中文字"); } });
+        items.push({ label: "斜体", disabled: !has,
+          act: function () { applyStyleKind("i", 1, "已设为斜体"); } });
+        items.push({ label: "下划线", disabled: !has,
+          act: function () { applyStyleKind("u", 1, "已加下划线"); } });
+        items.push({ sep: true });
+        STYLE_COLORS.forEach(function (c) {
+          items.push({ label: "文字" + c[0], disabled: !has,
+            act: function () { applyStyleKind("c", c[1], "文字颜色：" + c[0]); } });
+        });
+        items.push({ label: "恢复默认颜色", disabled: !has,
+          act: function () { applyStyleKind("c", "", "已恢复默认颜色"); } });
+        items.push({ sep: true });
+        items.push({ label: "清除文字样式", disabled: !has, act: clearStyleSelection });
+      }
+      openMenu(items, { x: e.clientX, y: e.clientY });
     });
   });
 
@@ -7160,6 +7454,84 @@
         } }
     ], { x: e.clientX, y: e.clientY });
   });
+
+  /* ================================================================
+     文字样式：底部工具条按钮 + 「首行缩进」开关（只属于连载写作）
+     ================================================================ */
+  function styleSelection() {
+    var v = cmSerial;
+    if (!v) return null;
+    var s = v.state.selection.main;
+    if (s.empty) { flashStatus("先在正文里选中一段文字", "warn"); return null; }
+    return { view: v, from: s.from, to: s.to };
+  }
+
+  function applyStyleKind(kind, value, okMsg) {
+    if (!textStyle) return;
+    var sel = styleSelection();
+    if (!sel) return;
+    var on = textStyle.apply(sel.view, kind, value, sel.from, sel.to);
+    markDirty();
+    flashStatus(on ? okMsg : "已取消该样式", "ok");
+  }
+
+  function clearStyleSelection() {
+    if (!textStyle) return;
+    var sel = styleSelection();
+    if (!sel) return;
+    textStyle.clearRange(sel.view, sel.from, sel.to);
+    markDirty();
+    flashStatus("已清除选中文字的样式", "ok");
+  }
+
+  function styleColorMenu(anchor) {
+    var items = STYLE_COLORS.map(function (c) {
+      return { label: "文字" + c[0], act: function () { applyStyleKind("c", c[1], "文字颜色：" + c[0]); } };
+    });
+    items.push({ sep: true });
+    items.push({ label: "恢复默认颜色", act: function () { applyStyleKind("c", "", "已恢复默认颜色"); } });
+    openMenu(items, { anchor: anchor, placement: "up" });
+  }
+
+  function styleFontMenu(anchor) {
+    openMenu([
+      { label: "宋体", act: function () { applyStyleKind("f", "song", "字体：宋体"); } },
+      { label: "黑体", act: function () { applyStyleKind("f", "hei", "字体：黑体"); } },
+      { label: "楷体", act: function () { applyStyleKind("f", "kai", "字体：楷体"); } },
+      { label: "仿宋", act: function () { applyStyleKind("f", "fang", "字体：仿宋"); } },
+      { label: "微软雅黑", act: function () { applyStyleKind("f", "yahei", "字体：微软雅黑"); } },
+      { sep: true },
+      { label: "恢复默认字体", act: function () { applyStyleKind("f", "", "已恢复默认字体"); } }
+    ], { anchor: anchor, placement: "up" });
+  }
+
+  (function bindTextStyleUI() {
+    function on(sel, fn) { var el = $(sel); if (el) el.addEventListener("click", fn); }
+    on("#btnStyleBold", function () { applyStyleKind("b", 1, "已加粗选中文字"); });
+    on("#btnStyleItalic", function () { applyStyleKind("i", 1, "已设为斜体"); });
+    on("#btnStyleUnderline", function () { applyStyleKind("u", 1, "已加下划线"); });
+    on("#btnStyleFont", function (e) { e.stopPropagation(); styleFontMenu(this); });
+    on("#btnStyleColor", function (e) { e.stopPropagation(); styleColorMenu(this); });
+    on("#btnStyleClear", clearStyleSelection);
+    var ind = $("#btnStyleIndent");
+    function syncIndent() {
+      if (!ind) return;
+      var onNow = document.body.classList.contains("serial-indent");
+      ind.classList.toggle("on", onNow);
+      ind.title = onNow ? "关闭首行缩进两格" : "首行缩进两格（每段开头空两格）";
+      ind.setAttribute("aria-pressed", onNow ? "true" : "false");
+    }
+    try {
+      if (localStorage.getItem("ws.serialIndent") === "1") document.body.classList.add("serial-indent");
+    } catch (e) { /* 忽略 */ }
+    syncIndent();
+    if (ind) ind.addEventListener("click", function () {
+      var onNow = document.body.classList.toggle("serial-indent");
+      try { localStorage.setItem("ws.serialIndent", onNow ? "1" : "0"); } catch (e) { /* 忽略 */ }
+      syncIndent();
+      flashStatus(onNow ? "已开启首行缩进两格" : "已关闭首行缩进", "ok");
+    });
+  })();
 
 /* ===== src/app/14-interlink.js ===== */
   /* 功能联动：全局搜索 / 跨模块跳转 / Ctrl+点击角色卡 */
