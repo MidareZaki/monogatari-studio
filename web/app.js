@@ -5055,14 +5055,20 @@
     var btn = $("#btnSerialLore");
     if (!btn) return;
     function apply(hit) {
-      var label = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
-      btn.title = label + "（点击更换绑定）";
-      btn.setAttribute("aria-label", label);
-      btn.classList.toggle("on", !!hit);
+      /* 这个按钮不是开关：不常亮（进界面时不应带 .on）；绑定状态只写在 title / aria-label 里 */
+      btn.classList.remove("on");
+      if (hit) {
+        btn.title = "设定：" + (hit.name || "未命名") + "（点击打开设定集 · 右键更换绑定）";
+        btn.setAttribute("aria-label", "设定：" + (hit.name || "未命名"));
+      } else {
+        btn.title = "设定：未绑定（点击提示 · 右键绑定设定作品）";
+        btn.setAttribute("aria-label", "设定：未绑定");
+      }
     }
     if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { apply(null); return; }
     window.WSAPI.lore().then(function (r) {
       var doc = r && r.lore, ws = (doc && doc.works) || [], hit = null;
+      if (!Array.isArray(ws) && ws && typeof ws === "object") ws = Object.keys(ws).map(function (k) { return ws[k]; });
       ws.forEach(function (w) { if (serialProject && w.id === serialProject.loreWorkId) hit = w; });
       apply(hit);
     }).catch(function () { apply(null); });
@@ -5778,27 +5784,37 @@
     else { $("#serialEditor").hidden = true; $("#serialLibrary").hidden = false; reveal(); }
   }
 
-  if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
-    e.stopPropagation();
-    /* 事件回调返回后 e.currentTarget 会变成 null，必须在这里先接住按钮引用；
-       否则等 WSAPI.lore() 回来再 openMenu 时锚点丢了，菜单会掉到左上角 (0,0) */
-    var anchor = e.currentTarget;
-    if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
-    if (!window.WSAPI || !window.WSAPI.lore) return;
-    window.WSAPI.lore().then(function (r) {
+  /* 连载底部「设定」按钮：
+     左键 = 已绑定就直接跳到设定集对应作品 / 未绑定就弹提示去绑定；
+     右键 = 弹出菜单更换绑定（含「前往设定集」「取消绑定」）。 */
+  function serialLoreWorks() {
+    if (!window.WSAPI || !window.WSAPI.lore) return Promise.resolve([]);
+    return window.WSAPI.lore().then(function (r) {
       var ws = (r && r.lore && r.lore.works) || [];
+      return Array.isArray(ws) ? ws : Object.keys(ws).map(function (k) { return ws[k]; });
+    }).catch(function () { return []; });
+  }
+
+  function bindSerialLore(w) {
+    if (!serialProject || !serialProject.dir || !w || !w.id) return;
+    window.WSAPI.projectBind(serialProject.dir, w.id).then(function (rr) {
+      if (!rr || !rr.ok) throw new Error((rr && rr.error) || "绑定失败");
+      serialProject.loreWorkId = w.id; paintSerialLore(); renderSerialLoreLinks();
+      flashStatus("已绑定设定作品：" + (w.name || "未命名作品") + "（点击「设定」可直达）", "ok");
+    }).catch(function (err) { flashStatus("绑定失败：" + err.message, "err"); });
+  }
+
+  function openSerialLoreBindMenu(anchor) {
+    if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
+    serialLoreWorks().then(function (ws) {
+      var cur = serialProject ? (serialProject.loreWorkId || "") : "";
       var items = ws.map(function (w) {
-        return { label: (w.id === serialProject.loreWorkId ? "✓ " : "") + (w.name || "未命名作品"), act: function () {
-          window.WSAPI.projectBind(serialProject.dir, w.id).then(function (rr) {
-            if (!rr || !rr.ok) throw new Error((rr && rr.error) || "绑定失败");
-            serialProject.loreWorkId = w.id; paintSerialLore(); renderSerialLoreLinks();
-            flashStatus("已绑定设定作品：" + (w.name || "未命名作品"), "ok");
-          }).catch(function (err) { flashStatus("绑定失败：" + err.message, "err"); });
-        } };
+        return { label: (w.id === cur ? "✓ " : "") + (w.name || "未命名作品"), act: function () { bindSerialLore(w); } };
       });
-      if (serialProject.loreWorkId) {
+      if (!items.length) items.push({ label: "还没有设定作品：先到设定模式新建一部", disabled: true });
+      if (cur) {
         items.push({ sep: true });
-        items.push({ label: "前往设定集", act: function () { if (window.WSJump) window.WSJump.openLore(serialProject.loreWorkId, "characters", ""); } });
+        items.push({ label: "前往设定集", act: function () { if (window.WSJump) window.WSJump.openLore(cur, "characters", ""); } });
         items.push({ label: "取消绑定", act: function () {
           window.WSAPI.projectBind(serialProject.dir, "").then(function () {
             serialProject.loreWorkId = ""; paintSerialLore(); renderSerialLoreLinks(); flashStatus("已取消设定作品绑定", "ok");
@@ -5807,7 +5823,41 @@
       }
       openMenu(items, { anchor: anchor, placement: "up" });
     }).catch(wsCatch("app"));
-  });
+  }
+
+  if ($("#btnSerialLore")) {
+    $("#btnSerialLore").addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
+      if (!window.WSAPI || !window.WSAPI.lore) return;
+      var dir = serialProject.dir;
+      var wid = serialProject.loreWorkId || "";
+      if (!wid) {
+        /* 还没绑定：提示去绑定（右键按钮选作品） */
+        flashStatus("还没绑定设定作品——右键「设定」按钮选一部作品绑定", "warn");
+        if (window.osd) window.osd("还没绑定设定作品 · 右键「设定」按钮选一部绑定");
+        return;
+      }
+      serialLoreWorks().then(function (ws) {
+        if (!serialProject || serialProject.dir !== dir) return;
+        var hit = null;
+        ws.forEach(function (w) { if (w.id === wid) hit = w; });
+        if (!hit) {
+          serialProject.loreWorkId = ""; paintSerialLore(); renderSerialLoreLinks();
+          flashStatus("之前绑定的设定作品不在了——右键「设定」按钮重新绑定", "warn");
+          return;
+        }
+        if (window.WSJump) window.WSJump.openLore(wid, "characters", "");
+      });
+    });
+    $("#btnSerialLore").addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      /* 事件回调返回后 e.currentTarget 会变成 null：异步 openMenu 之前先接住按钮引用 */
+      var anchor = e.currentTarget;
+      openSerialLoreBindMenu(anchor);
+    });
+  }
 
   $("#btnSerialBack").addEventListener("click", backToSerialLibrary);
 

@@ -243,14 +243,20 @@
     var btn = $("#btnSerialLore");
     if (!btn) return;
     function apply(hit) {
-      var label = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
-      btn.title = label + "（点击更换绑定）";
-      btn.setAttribute("aria-label", label);
-      btn.classList.toggle("on", !!hit);
+      /* 这个按钮不是开关：不常亮（进界面时不应带 .on）；绑定状态只写在 title / aria-label 里 */
+      btn.classList.remove("on");
+      if (hit) {
+        btn.title = "设定：" + (hit.name || "未命名") + "（点击打开设定集 · 右键更换绑定）";
+        btn.setAttribute("aria-label", "设定：" + (hit.name || "未命名"));
+      } else {
+        btn.title = "设定：未绑定（点击提示 · 右键绑定设定作品）";
+        btn.setAttribute("aria-label", "设定：未绑定");
+      }
     }
     if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { apply(null); return; }
     window.WSAPI.lore().then(function (r) {
       var doc = r && r.lore, ws = (doc && doc.works) || [], hit = null;
+      if (!Array.isArray(ws) && ws && typeof ws === "object") ws = Object.keys(ws).map(function (k) { return ws[k]; });
       ws.forEach(function (w) { if (serialProject && w.id === serialProject.loreWorkId) hit = w; });
       apply(hit);
     }).catch(function () { apply(null); });
