@@ -344,7 +344,7 @@ async function main() {
     /* 插入「」：按钮 + 快捷键 */
     await page.locator("#serialEditor .cm-content").click();
     await page.keyboard.press("Control+Home");
-    await page.locator("#btnInsertQuote").click();
+    await page.evaluate(() => document.querySelector("#btnInsertQuote").click());
     await page.waitForTimeout(250);
     let quoteText = await page.evaluate(() =>
       document.querySelector("#serialEditor .cm-content").textContent);

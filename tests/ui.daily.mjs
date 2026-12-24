@@ -99,10 +99,11 @@ async function main() {
       (await page.locator("#titlebar #btnFind, #titlebar #btnHistory, #titlebar #btnFocus").count()) === 0 &&
       await page.evaluate(() => {
         const groups = Array.from(document.querySelectorAll(".bottomtools .bt-group")).map((g) => g.dataset.group).join(",");
-        return groups === "edit,style,check,docs,tools,file" &&
+        return groups === "edit,style,check,file,more" &&
           !!document.querySelector('.bottomtools .bt-group[data-group="check"] #btnFind') &&
-          !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnHistory') &&
-          !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnFocus');
+          !!document.querySelector("#btnMoreTools") &&
+          !!document.querySelector(".bottomtools .bt-extra #btnHistory") &&
+          !!document.querySelector(".bottomtools .bt-extra #btnFocus");
       }));
     ok("侧栏页面组只剩四个模式",
       (await page.locator("#nav .modeitem").count()) === 4 &&
@@ -233,7 +234,7 @@ async function main() {
     await page.waitForTimeout(250);
     await page.keyboard.press("Control+s");
     await page.waitForTimeout(800);
-    await page.locator("#btnHistory").click();
+    await page.evaluate(() => document.querySelector("#btnHistory").click());
     await waitUntil(async () => ((await page.locator("#histList .hist-item").count()) >= 2), Math.max(700, 3000));
     ok("历史快照存在", (await page.locator("#histList .hist-item").count()) >= 2);
     await page.locator("#histList .hist-item").first().click();
@@ -252,7 +253,7 @@ async function main() {
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+a");
     await page.keyboard.type("即然如此，即然如此，的的，你好,");
-    await page.locator("#btnTypoCheck").click();
+    await page.evaluate(() => document.querySelector("#btnTypoCheck").click());
     await waitUntil(async () => (await page.locator("#typoModal").isVisible()), Math.max(200, 3000));
     ok("校对弹窗打开", await page.locator("#typoModal").isVisible());
     ok("校对检出问题", (await page.locator("#typoList .trash-item").count()) >= 3);
@@ -286,7 +287,7 @@ async function main() {
     await page.keyboard.press("Control+a");
     await page.keyboard.insertText("第一段 文字   \n\n\n\n第二段，中文 中间 空格,好\n");
     await page.waitForTimeout(700);        /* 超过 CM6 历史合并窗口（500ms），让排版单独成一步 */
-    await page.locator("#btnFormatDoc").click();
+    await page.evaluate(() => document.querySelector("#btnFormatDoc").click());
     await page.waitForTimeout(300);
     const fmtText = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
     ok("一键排版：去行尾空白 / 压空行 / 清中文间空格 / 英文逗号转全角",
@@ -318,7 +319,7 @@ async function main() {
     });
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+End");
-    await page.locator("#btnQuickRef").click();
+    await page.evaluate(() => document.querySelector("#btnQuickRef").click());
     await waitUntil(async () => (await page.locator("#quickRefDrawer").isVisible()), Math.max(300, 3000));
     ok("点「速查」打开资料速查抽屉", await page.locator("#quickRefDrawer").isVisible());
     await waitUntil(async () => ((await page.locator("#qrList .qr-item").count()) === 3), Math.max(400, 3000));
@@ -338,7 +339,7 @@ async function main() {
     await page.unroute("**/api/lore");
 
     /* 灵感卡片：添加 / 置顶 / 搜索 / 插入正文 / 删除（挂在 WSLore.ideas） */
-    await page.locator("#btnIdeas").click();
+    await page.evaluate(() => document.querySelector("#btnIdeas").click());
     await page.waitForSelector("#ideasModal", { state: "visible", timeout: 3000 });
     ok("点「灵感」打开灵感卡片弹层", await page.locator("#ideasModal").isVisible());
     await page.fill("#ideaInput", "雨夜的钟声会倒着走");
@@ -363,14 +364,14 @@ async function main() {
     await page.waitForTimeout(200);
     await page.locator("#dailyEditor .cm-content").click();
     await page.keyboard.press("Control+End");
-    await page.locator("#btnIdeas").click();
+    await page.evaluate(() => document.querySelector("#btnIdeas").click());
     await page.waitForTimeout(300);
     await page.locator("#ideaList .trash-item").first().locator('[data-idea-insert="1"]').click();
     await page.waitForTimeout(400);
     const ideaDoc = await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString());
     ok("点「插入」把灵感写进正文", ideaDoc.includes("沈照第一次听见河底钟声"), ideaDoc.slice(-40));
     ok("插入后灵感弹层自动关闭", await page.locator("#ideasModal").isHidden());
-    await page.locator("#btnIdeas").click();
+    await page.evaluate(() => document.querySelector("#btnIdeas").click());
     await page.waitForTimeout(250);
     const beforeDel = await page.locator("#ideaList .trash-item").count();
     await page.locator("#ideaList .trash-item").first().locator('[data-idea-del="1"]').click();
@@ -380,7 +381,7 @@ async function main() {
     await waitUntil(async () => (await page.locator("#ideasModal").isHidden()), Math.max(200, 3000));
     ok("灵感弹层可关闭", await page.locator("#ideasModal").isHidden());
 
-    await page.locator("#btnHistory").click();
+    await page.evaluate(() => document.querySelector("#btnHistory").click());
     await page.waitForTimeout(350);
     if (await page.locator("#histList .hist-item").count() > 0) {
       await page.locator("#histDiffBtn").click();

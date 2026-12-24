@@ -130,6 +130,7 @@
       case "dividerStyle": {
         dividerStyle = SETTING_DEFAULTS.dividerStyle;
         if ($("#setDividerStyle")) $("#setDividerStyle").value = dividerStyle;
+        if (typeof refreshDividerStyles === "function") refreshDividerStyles();
         break;
       }
       case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
@@ -392,6 +393,7 @@
     var dvInp = $("#setDividerStyle");
     if (dvInp) dvInp.addEventListener("input", function () {
       dividerStyle = String(this.value || "").trim() || SETTING_DEFAULTS.dividerStyle;
+      if (typeof refreshDividerStyles === "function") refreshDividerStyles();
     });
     var fmtIndentCb = $("#setFormatIndent");
     if (fmtIndentCb) fmtIndentCb.addEventListener("change", function () {

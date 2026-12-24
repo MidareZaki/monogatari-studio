@@ -2931,6 +2931,7 @@
       case "dividerStyle": {
         dividerStyle = SETTING_DEFAULTS.dividerStyle;
         if ($("#setDividerStyle")) $("#setDividerStyle").value = dividerStyle;
+        if (typeof refreshDividerStyles === "function") refreshDividerStyles();
         break;
       }
       case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
@@ -3193,6 +3194,7 @@
     var dvInp = $("#setDividerStyle");
     if (dvInp) dvInp.addEventListener("input", function () {
       dividerStyle = String(this.value || "").trim() || SETTING_DEFAULTS.dividerStyle;
+      if (typeof refreshDividerStyles === "function") refreshDividerStyles();
     });
     var fmtIndentCb = $("#setFormatIndent");
     if (fmtIndentCb) fmtIndentCb.addEventListener("change", function () {
@@ -7085,6 +7087,50 @@
   })();
 
   function textStyleExt() { return textStyle ? [textStyle.field, textStyle.deco, textStyle.invert] : []; }
+
+  /* ================================================================
+     分割线：doc 里是一行 dividerStyle 文本（导出时后端转成 ————样式————），
+     编辑器/纸页里用 Decoration.line 把它画成一条横线（不显示文字、上下留白）
+     ================================================================ */
+  var dividerDeco = (function () {
+    var CM = window.CM6;
+    if (!CM || !CM.StateField || !CM.StateEffect || !CM.EditorView || !CM.EditorView.decorations) return null;
+    var refreshEffect = CM.StateEffect.define();
+    function build(state) {
+      var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim();
+      if (!style) return CM.Decoration.none;
+      var out = [];
+      var doc = state.doc;
+      for (var i = 1; i <= doc.lines; i++) {
+        var line = doc.line(i);
+        if (line.text.trim() === style) {
+          out.push(CM.Decoration.line({ class: "ws-divider-line" }).range(line.from));
+        }
+      }
+      return out.length ? CM.Decoration.set(out, true) : CM.Decoration.none;
+    }
+    var field = CM.StateField.define({
+      create: function (state) { return build(state); },
+      update: function (val, tr) {
+        if (tr.docChanged) return build(tr.state);
+        for (var i = 0; i < tr.effects.length; i++) {
+          if (tr.effects[i].is(refreshEffect)) return build(tr.state);
+        }
+        return val;
+      }
+    });
+    return { field: field, refreshEffect: refreshEffect,
+             ext: CM.EditorView.decorations.from(field) };
+  })();
+
+  function dividerDecoExt() { return dividerDeco ? [dividerDeco.field, dividerDeco.ext] : []; }
+  function refreshDividerStyles() {
+    if (!dividerDeco) return;
+    [cmDaily, cmSerial].forEach(function (v) {
+      if (!v) return;
+      try { v.dispatch({ effects: dividerDeco.refreshEffect.of(null) }); } catch (e) { /* 忽略 */ }
+    });
+  }
   function serialStyleData() { return textStyle && cmSerial ? textStyle.serialize(cmSerial) : []; }
   function applySerialStyleData(arr) { if (textStyle && cmSerial) textStyle.setAll(cmSerial, arr || []); }
 
@@ -7113,7 +7159,7 @@
             markDirty();
           }
         })
-      ].concat(textStyleExt()),
+      ].concat(textStyleExt(), dividerDecoExt()),
       parent: host
     });
   }
@@ -7894,6 +7940,48 @@
     document.addEventListener("mousedown", hideTip, true);
     document.addEventListener("scroll", hideTip, true);
     window.addEventListener("blur", hideTip);
+  })();
+
+  /* ================================================================
+     「更多」菜单（A 方案）：低频工具收进这里，点了就触发原来隐藏的按钮
+     ================================================================ */
+  (function initMoreTools() {
+    var btn = $("#btnMoreTools");
+    if (!btn) return;
+    function item(sel, label, hint) {
+      var el = $(sel);
+      if (!el) return null;
+      return { label: label, hint: hint || "", act: function () { el.click(); } };
+    }
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (window.menuIsOpen && window.menuIsOpen()) { window.closeMenu(); return; }
+      var serial = document.body.classList.contains("writing-serial");
+      var items = [];
+      if (serial) {
+        items.push(item("#btnStyleFont", "更换选中文字的字体"));
+        items.push(item("#btnStyleIndent",
+          ($("#btnStyleIndent") && $("#btnStyleIndent").classList.contains("on"))
+            ? "取消首行缩进两格" : "首行缩进两格"));
+        items.push(item("#btnStyleClear", "清除选中文字的样式"));
+        items.push({ sep: true });
+      }
+      items.push(item("#btnTypoCheck", "错别字与标点检查"));
+      items.push(item("#btnFormatDoc", "一键排版", "Ctrl+Shift+L"));
+      if (serial) items.push(item("#btnInsertQuote", "插入「」", "Ctrl+Shift+["));
+      items.push({ sep: true });
+      items.push(item("#btnQuickRef", "资料速查"));
+      items.push(item("#btnIdeas", "灵感卡片"));
+      items.push({ sep: true });
+      items.push(item("#btnFontCycle", "切换正文字号"));
+      if (!serial) {
+        items.push(item("#btnHistory", "历史版本"));
+        items.push(item("#btnFocus", "专注模式", "F9"));
+      }
+      items = items.filter(Boolean);
+      if (!items.length) return;
+      window.openMenu(items, { anchor: btn, placement: "up" });
+    });
   })();
 
 /* ===== src/app/14-interlink.js ===== */

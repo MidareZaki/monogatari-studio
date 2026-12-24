@@ -67,6 +67,7 @@
   <symbol id="i-highlight" viewBox="0 0 24 24"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
   <symbol id="i-divider" viewBox="0 0 24 24"><path d="M3 12h6"/><path d="M15 12h6"/><path d="M12 8.5l1.6 2.2L12 13l-1.6-2.3z"/></symbol>
   <symbol id="i-block" viewBox="0 0 24 24"><path d="M5 5h14"/><path d="M5 10h9"/><path d="M5 15h14"/><path d="M5 20h9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -943,6 +944,7 @@
     </div>
 
     <!-- 底部工具条：按「编辑 / 样式 / 检查 / 资料 / 工具 / 文件」分组（S2 · A 布局），全是图标按钮 -->
+    <!-- 底部工具条（A 方案）：主行常驻常用按钮 + 「更多」菜单收低频项（隐藏按钮仍在 DOM，供菜单调用） -->
     <div class="bottomtools">
       <div class="bt-group" data-group="edit" role="group" aria-label="编辑">
         <button class="bt-btn js-undo" title="撤销（Ctrl+Z）" aria-label="撤销">
@@ -963,20 +965,11 @@
         <button class="bt-btn" id="btnStyleUnderline" title="下划线" aria-label="下划线">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-underline"/></svg>
         </button>
-        <button class="bt-btn" id="btnStyleFont" title="更换选中文字的字体" aria-label="字体">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-type"/></svg>
-        </button>
         <button class="bt-btn" id="btnStyleColor" title="给选中文字变色" aria-label="颜色">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-palette"/></svg>
         </button>
-        <button class="bt-btn" id="btnStyleIndent" title="首行缩进两格" aria-label="缩进" aria-pressed="false">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-indent"/></svg>
-        </button>
         <button class="bt-btn" id="btnStyleHighlight" title="文字高亮" aria-label="高亮">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-highlight"/></svg>
-        </button>
-        <button class="bt-btn" id="btnStyleClear" title="清除选中文字的样式" aria-label="清样式">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-clearfmt"/></svg>
         </button>
         <button class="bt-btn" id="btnInsertDivider" title="插入分割线" aria-label="分割线">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-divider"/></svg>
@@ -990,6 +983,33 @@
         <button class="bt-btn" id="btnFind" title="查找（Ctrl+F）" aria-label="查找">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg>
         </button>
+      </div>
+      <span class="bt-sep"></span>
+      <div class="bt-group" data-group="file" role="group" aria-label="文件">
+        <button class="bt-btn js-save" title="保存 (Ctrl+S)" aria-label="保存">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
+        </button>
+        <button class="bt-btn js-filemenu" title="文件" aria-label="文件">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg>
+        </button>
+      </div>
+      <span class="bt-sep"></span>
+      <div class="bt-group" data-group="more" role="group" aria-label="更多">
+        <button class="bt-btn wide" id="btnMoreTools" title="更多工具" aria-label="更多工具">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-more"/></svg><span>更多</span>
+        </button>
+      </div>
+      <!-- 低频按钮：不在工具条上占位，统一从「更多」菜单里触发（id / 事件保持原样） -->
+      <div class="bt-extra" hidden>
+        <button class="bt-btn" id="btnStyleFont" title="更换选中文字的字体" aria-label="字体">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-type"/></svg>
+        </button>
+        <button class="bt-btn" id="btnStyleIndent" title="首行缩进两格" aria-label="缩进" aria-pressed="false">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-indent"/></svg>
+        </button>
+        <button class="bt-btn" id="btnStyleClear" title="清除选中文字的样式" aria-label="清样式">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-clearfmt"/></svg>
+        </button>
         <button class="bt-btn" id="btnTypoCheck" title="错别字与标点检查" aria-label="校对">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-spell"/></svg>
         </button>
@@ -999,18 +1019,12 @@
         <button class="bt-btn" id="btnInsertQuote" title="插入「」（Ctrl+Shift+[）" aria-label="插入引号">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-quote"/></svg>
         </button>
-      </div>
-      <span class="bt-sep"></span>
-      <div class="bt-group" data-group="docs" role="group" aria-label="资料">
         <button class="bt-btn" id="btnQuickRef" title="资料速查：边写边搜角色、词条和大纲，点一下插到光标处" aria-label="速查">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-quickref"/></svg>
         </button>
         <button class="bt-btn" id="btnIdeas" title="灵感卡片：抓到的好句子和画面先记这儿，能置顶也能插进正文" aria-label="灵感">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-idea"/></svg>
         </button>
-      </div>
-      <span class="bt-sep"></span>
-      <div class="bt-group" data-group="tools" role="group" aria-label="工具">
         <button class="bt-btn" id="btnFontCycle" title="正文字号" aria-label="字号">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-fontsize"/></svg>
         </button>
@@ -1019,15 +1033,6 @@
         </button>
         <button class="bt-btn" id="btnFocus" title="专注模式（F9）" aria-label="专注">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-focus"/></svg>
-        </button>
-      </div>
-      <span class="bt-sep"></span>
-      <div class="bt-group" data-group="file" role="group" aria-label="文件">
-        <button class="bt-btn js-save" title="保存 (Ctrl+S)" aria-label="保存">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-save"/></svg>
-        </button>
-        <button class="bt-btn js-filemenu" title="文件" aria-label="文件">
-          <svg class="ico" viewBox="0 0 24 24"><use href="#i-file"/></svg>
         </button>
       </div>
     </div>

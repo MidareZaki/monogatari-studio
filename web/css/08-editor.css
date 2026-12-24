@@ -196,3 +196,30 @@ body.notebook-lines .paper-page .editor .cm-content {
   transform: rotate(45deg);
   background: var(--paper-line);
 }
+
+/* ============================================================================
+   分割线：编辑器/纸页里渲染成一条横线（不显示文字），导出时才由后端转成文本
+   —— inline 文本仍是 dividerStyle 那一行，行上挂 Decoration.line(.ws-divider-line)
+   ============================================================================ */
+.cm-line.ws-divider-line {
+  position: relative;
+  height: 58px;
+  line-height: 58px;
+  padding: 0;
+  font-size: 0;
+  color: transparent;
+  letter-spacing: 0;
+  user-select: none;
+  caret-color: transparent;
+}
+.cm-line.ws-divider-line::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(42%, 280px);
+  transform: translate(-50%, -50%);
+  border-top: 1px solid var(--line-strong);
+  opacity: .85;
+}
+.paper-page .cm-line.ws-divider-line::before { border-top-color: var(--paper-line); }

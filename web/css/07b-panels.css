@@ -149,6 +149,9 @@ body[data-mode="lore"] .bottomtools { display: none; }
 body[data-mode="serial"]:not(.writing-serial) .bottomtools { display: none; }
 
 .bt-group { display: flex; align-items: center; gap: 4px; }
+.bt-extra { display: none; }
+#btnMoreTools { color: var(--sub); }
+#btnMoreTools:hover { color: var(--text); }
 .bt-btn {
   width: 36px; height: 36px;
   display: grid; place-items: center;
