@@ -533,6 +533,10 @@
 /* ===== src/lore/02-graph.js ===== */
 
   /* 专注编辑弹窗 */
+  /* P0：设定异步拉取序号 —— 晚到的旧响应一律丢弃（切换词条 / 再次查找时） */
+  var loreAsyncSeq = 0;    /* 每次 renderEditor 递增：关联项目 / 章节下拉的拉取 */
+  var loreAppearSeq = 0;   /* 「查找出场」请求序号 */
+  var loreLinkSeq = 0;     /* 关联章节下拉的请求序号 */
   function openFocusEditor(item, field, label, onSync) {
     var modal = $("#loreFocusModal");
     var ta = $("#loreFocusInput");
@@ -589,6 +593,7 @@
   }
 
   function renderEditor() {
+    var mySeq = ++loreAsyncSeq;
     var edCol = $("#loreEditorCol");
     var form = $("#loreEditorForm");
     if (!edCol || !form) return;
@@ -830,7 +835,9 @@
         if (!q.trim()) { if (listEl) listEl.innerHTML = '<span class="lore-status">先填写名字/标题</span>'; return; }
         if (!window.WSAPI || !window.WSAPI.loreAppearances) return;
         if (listEl) listEl.innerHTML = '<span class="lore-status">正在查找…</span>';
+        var askSeq = ++loreAppearSeq;
         window.WSAPI.loreAppearances(q).then(function (r) {
+          if (askSeq !== loreAppearSeq) return;          /* 过期响应：又点了一次查找 */
           if (!listEl) return;
           var rows = [];
           (r.library || []).forEach(function (h) { rows.push({ kind: "library", id: h.id, index: h.index, text: "书库 · " + h.title + " · " + h.chapter, sub: "…" + h.before + "【" + h.hit + "】" + h.after + "…" }); });
@@ -855,6 +862,7 @@
     if ($("#lfLinkProject")) {
       var selP = $("#lfLinkProject"), selC = $("#lfLinkChapter");
       if (window.WSAPI && window.WSAPI.projects) window.WSAPI.projects().then(function (r) {
+        if (mySeq !== loreAsyncSeq) return;            /* 已经切到别的词条：丢弃过期响应 */
         var items = (r && r.items) || [];
         selP.innerHTML = '<option value="">不关联</option>' + items.map(function (p) {
           return '<option value="' + esc(p.dir) + '">' + esc(p.title || p.dir) + '</option>';
@@ -862,7 +870,9 @@
         selP.value = item.projectDir || "";
         function loadChaps(dir, wantFile) {
           if (!dir) { selC.innerHTML = '<option value="">选择章节…</option>'; return; }
+          var lseq = ++loreLinkSeq;
           window.WSAPI.project(dir).then(function (pr) {
+            if (lseq !== loreLinkSeq) return;          /* 过期响应：又换了项目 */
             var files = pr.files || [], names = pr.chapters || [];
             selC.innerHTML = '<option value="">选择章节…</option>' + files.map(function (f, i) {
               return '<option value="' + esc(f) + '">' + esc(names[i] || f) + '</option>';
@@ -2354,6 +2364,7 @@
     renderLoreSnaps();
   }
 
+  var loreLoadSeq = 0;
   function loadLore() {
     try {
       var raw = localStorage.getItem(LORE_LS_KEY) || localStorage.getItem(LORE_LS_OLD);
@@ -2363,7 +2374,9 @@
     } catch (e) { wsLog("lore.ls", e); }
 
     if (window.WSAPI && window.WSAPI.available && window.WSAPI.lore) {
+      var loadSeq = ++loreLoadSeq;
       window.WSAPI.lore().then(function (r) {
+        if (loadSeq !== loreLoadSeq) return;          /* 过期响应：又触发过一次加载 */
         if (r && r.ok && r.lore) {
           if (adoptLoreDoc(r.lore)) {
             saveLocal();

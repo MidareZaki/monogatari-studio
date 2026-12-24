@@ -478,12 +478,14 @@
     }, 900);
   }
 
+  var openBookSeq = 0;   /* 打开书的请求序号：快速连点两本书 / 搜索结果时，晚到的旧响应一律丢弃 */
   function openBook(id, chap) {
     var b = null, i;
     for (i = 0; i < books.length; i++) {
       if (String(books[i].id) === String(id)) b = books[i];
     }
     if (!b) return;
+    var openSeq = ++openBookSeq;
 
     /* 真实书：先向后端要目录与这一章，再切界面 */
     if (b.real && window.WSAPI && window.WSAPI.available) {
@@ -497,6 +499,7 @@
         ? window.WSAPI.epub(b.path, start)
         : window.WSAPI.book(b.path, start);
       reqP.then(function (r) {
+        if (openSeq !== openBookSeq) return;     /* 过期响应：已经点了别的书 / 别的章 */
         if (!r || !r.ok) {
           flashStatus("没能打开：" + ((r && r.error) || "未知错误"), "err");
           return;

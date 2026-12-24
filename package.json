@@ -15,6 +15,7 @@
     "test:interlink": "node tests/interlink.mjs",
     "test:flow": "node tests/userflow.mjs",
     "test:fast": "npm run check && npm run test:backend",
+    "smoke": "node scripts/smoke.mjs",
     "test": "npm run test:fast && npm run test:ui && npm run test:music && npm run test:onboard && npm run test:save && npm run test:epub && npm run test:loregraph && npm run test:interlink && npm run test:flow",
     "build": "node scripts/build.mjs",
     "build:public": "node scripts/build.mjs --public",

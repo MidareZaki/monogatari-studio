@@ -544,6 +544,7 @@
     box.innerHTML = html;
   }
 
+  var trashLoadSeq = 0;   /* 回收站页加载序号：晚到的旧响应一律丢弃 */
   function loadTrashPage() {
     var box = $("#trashPageBody");
     if (!box) return;
@@ -552,21 +553,25 @@
       if ($("#trashPageInfo")) $("#trashPageInfo").textContent = "";
       return;
     }
+    var seq = ++trashLoadSeq;
     box.innerHTML = '<div class="trash-empty">正在读取回收站…</div>';
     window.WSAPI.projects().then(function (r) {
+      if (seq !== trashLoadSeq) return;
       var list = (r && r.items) || [];
       if (!list.length) { trashPageData = []; trashPageRender(); return; }
-      Promise.all(list.map(function (p) {
+      return Promise.all(list.map(function (p) {
         return window.WSAPI.projectTrash(p.dir).then(function (t) {
           return { dir: p.dir, title: p.title || "", items: (t && t.items) || [] };
         }).catch(function () {
           return { dir: p.dir, title: p.title || "", items: [] };
         });
       })).then(function (groups) {
+        if (seq !== trashLoadSeq) return;
         trashPageData = groups;
         trashPageRender();
       });
     }).catch(function (e) {
+      if (seq !== trashLoadSeq) return;
       box.innerHTML = '<div class="trash-empty">读取失败：' + esc((e && e.message) || "") + '</div>';
     });
   }

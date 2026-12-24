@@ -21,12 +21,15 @@
     document.body.classList.toggle("no-daily-doc", n === 0);
   }
 
+  var dailyOpenSeq = 0;   /* 日常「打开文件」请求序号：晚到的旧响应一律丢弃，免得把别的文件灌进编辑器 */
   function openDailyFile(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
       flashStatus("浏览器模式不能打开本地文件", "warn");
       return;
     }
+    var openSeq = ++dailyOpenSeq;
     window.WSAPI.doc(path).then(function (d) {
+      if (openSeq !== dailyOpenSeq) return;     /* 过期响应 */
       if (!d || !d.ok) throw new Error((d && d.error) || "打不开");
       if (!cmDaily) return;
       stashCurrentTab();            /* 先保存当前标签的正文，再换编辑器内容 */

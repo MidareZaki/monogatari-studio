@@ -367,9 +367,11 @@
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
       var want = chapIdx;
+      var wantPath = currentBook.path || "";
       if (currentBook.isEpub) {
         window.WSAPI.epub(currentBook.path, want).then(function (r) {
           if (!r || !r.ok || want !== chapIdx) return;
+          if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintEpubChapter(r);
           $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
             " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
@@ -377,6 +379,7 @@
       } else {
         window.WSAPI.book(currentBook.path, want).then(function (r) {
           if (!r || !r.ok || want !== chapIdx) return;
+          if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintText(r.text);
           $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
         }).catch(wsCatch("app"));
@@ -1304,12 +1307,14 @@
     }, 900);
   }
 
+  var openBookSeq = 0;   /* 打开书的请求序号：快速连点两本书 / 搜索结果时，晚到的旧响应一律丢弃 */
   function openBook(id, chap) {
     var b = null, i;
     for (i = 0; i < books.length; i++) {
       if (String(books[i].id) === String(id)) b = books[i];
     }
     if (!b) return;
+    var openSeq = ++openBookSeq;
 
     /* 真实书：先向后端要目录与这一章，再切界面 */
     if (b.real && window.WSAPI && window.WSAPI.available) {
@@ -1323,6 +1328,7 @@
         ? window.WSAPI.epub(b.path, start)
         : window.WSAPI.book(b.path, start);
       reqP.then(function (r) {
+        if (openSeq !== openBookSeq) return;     /* 过期响应：已经点了别的书 / 别的章 */
         if (!r || !r.ok) {
           flashStatus("没能打开：" + ((r && r.error) || "未知错误"), "err");
           return;
@@ -3363,6 +3369,7 @@
     box.innerHTML = html;
   }
 
+  var trashLoadSeq = 0;   /* 回收站页加载序号：晚到的旧响应一律丢弃 */
   function loadTrashPage() {
     var box = $("#trashPageBody");
     if (!box) return;
@@ -3371,21 +3378,25 @@
       if ($("#trashPageInfo")) $("#trashPageInfo").textContent = "";
       return;
     }
+    var seq = ++trashLoadSeq;
     box.innerHTML = '<div class="trash-empty">正在读取回收站…</div>';
     window.WSAPI.projects().then(function (r) {
+      if (seq !== trashLoadSeq) return;
       var list = (r && r.items) || [];
       if (!list.length) { trashPageData = []; trashPageRender(); return; }
-      Promise.all(list.map(function (p) {
+      return Promise.all(list.map(function (p) {
         return window.WSAPI.projectTrash(p.dir).then(function (t) {
           return { dir: p.dir, title: p.title || "", items: (t && t.items) || [] };
         }).catch(function () {
           return { dir: p.dir, title: p.title || "", items: [] };
         });
       })).then(function (groups) {
+        if (seq !== trashLoadSeq) return;
         trashPageData = groups;
         trashPageRender();
       });
     }).catch(function (e) {
+      if (seq !== trashLoadSeq) return;
       box.innerHTML = '<div class="trash-empty">读取失败：' + esc((e && e.message) || "") + '</div>';
     });
   }
@@ -3925,12 +3936,15 @@
     document.body.classList.toggle("no-daily-doc", n === 0);
   }
 
+  var dailyOpenSeq = 0;   /* 日常「打开文件」请求序号：晚到的旧响应一律丢弃，免得把别的文件灌进编辑器 */
   function openDailyFile(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
       flashStatus("浏览器模式不能打开本地文件", "warn");
       return;
     }
+    var openSeq = ++dailyOpenSeq;
     window.WSAPI.doc(path).then(function (d) {
+      if (openSeq !== dailyOpenSeq) return;     /* 过期响应 */
       if (!d || !d.ok) throw new Error((d && d.error) || "打不开");
       if (!cmDaily) return;
       stashCurrentTab();            /* 先保存当前标签的正文，再换编辑器内容 */
@@ -4956,29 +4970,46 @@
           else doMoveChapter(idx, op.dataset.op === "up" ? -1 : 1);
           return;
         }
-        serialChapter = Number(el.dataset.i);
-        $$(".citem", box).forEach(function (x) { x.classList.toggle("on", x === el); });
-        loadSerialChapter();
+        var wantIdx = Number(el.dataset.i);
+        if (wantIdx === serialChapter) return;   /* 点的是当前章：不动，免得把没保存的改动刷掉 */
+        ensureSerialSaved().then(function (ok) {
+          if (!ok) { flashStatus("当前章保存失败，先留在这一章（5 秒后自动重试）", "warn"); return; }
+          serialChapter = wantIdx;
+          $$(".citem", box).forEach(function (x) { x.classList.toggle("on", x === el); });
+          loadSerialChapter();
+        });
       });
     });
     scrollSerialListToCurrent();
   }
 
-  /* 章节操作后统一重新拉一次目录（带卷信息） */
+  /* 章节操作后统一重新拉一次目录（带卷信息）。
+     P0：先确保当前章未保存的改动落盘（保存失败就先不动），再拉新目录，避免晚来的整章重载把刚打的字冲掉 */
   function reloadSerialChapters(index) {
     if (!serialProject || !serialProject.dir) return;
-    window.WSAPI.project(serialProject.dir, index || 0).then(function (r) {
-      if (!r || !r.ok) return;
-      renderSerialChapters(r.chapters, r.index, r.volumes || []);
-      loadSerialChapter();
+    var dir = serialProject.dir;
+    ensureSerialSaved().then(function (ok) {
+      if (!ok) { flashStatus("当前章保存失败，先没刷新目录", "warn"); return; }
+      if (!serialProject || serialProject.dir !== dir) return;
+      return window.WSAPI.project(dir, index || 0).then(function (r) {
+        if (!r || !r.ok) return;
+        if (!serialProject || serialProject.dir !== dir) return;
+        renderSerialChapters(r.chapters, r.index, r.volumes || []);
+        loadSerialChapter();
+      });
     }).catch(wsCatch("app"));
   }
 
   function doMoveChapter(index, delta) {
-    window.WSAPI.projectMove(serialProject.dir, index, delta).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
-      reloadSerialChapters(index + delta);
-      flashStatus(delta < 0 ? "已上移" : "已下移", "ok");
+    if (!serialProject || !serialProject.dir) return;
+    var dir = serialProject.dir;
+    ensureSerialSaved().then(function (ok) {
+      if (!ok) { flashStatus("当前章保存失败，先没移动", "warn"); return; }
+      return window.WSAPI.projectMove(dir, index, delta).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
+        reloadSerialChapters(index + delta);
+        flashStatus(delta < 0 ? "已上移" : "已下移", "ok");
+      });
     }).catch(function (e) {
       flashStatus("移动失败：" + e.message, "err");
     });
@@ -4988,23 +5019,33 @@
   function moveChapterTo(from, to) {
     if (!serialProject || !serialProject.dir) return;
     var prevTitle = currentChapterTitles()[serialChapter] || "";
-    window.WSAPI.projectMoveTo(serialProject.dir, from, to).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || "排序失败");
-      var list = r.chapters || [];
-      var cur = list.indexOf(prevTitle);
-      if (cur < 0) cur = 0;
-      serialChapter = cur;
-      renderSerialChapters(list, cur, r.volumes || []);
-      flashStatus("已移动到第 " + (r.index + 1) + " 章", "ok");
+    var dir = serialProject.dir;
+    ensureSerialSaved().then(function (ok) {
+      if (!ok) { flashStatus("当前章保存失败，先没排序", "warn"); return; }
+      return window.WSAPI.projectMoveTo(dir, from, to).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "排序失败");
+        var list = r.chapters || [];
+        var cur = list.indexOf(prevTitle);
+        if (cur < 0) cur = 0;
+        serialChapter = cur;
+        renderSerialChapters(list, cur, r.volumes || []);
+        flashStatus("已移动到第 " + (r.index + 1) + " 章", "ok");
+      });
     }).catch(function (e) {
       flashStatus("排序失败：" + e.message, "err");
     });
   }
 
-  function doDeleteChapter(index) {    window.WSAPI.projectDelete(serialProject.dir, index).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
-      reloadSerialChapters(Math.max(0, index - 1));
-      flashStatus("已放进项目里的「回收」目录", "ok");
+  function doDeleteChapter(index) {
+    if (!serialProject || !serialProject.dir) return;
+    var dir = serialProject.dir;
+    ensureSerialSaved().then(function (ok) {
+      if (!ok) { flashStatus("当前章保存失败，先没删除", "warn"); return; }
+      return window.WSAPI.projectDelete(dir, index).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+        reloadSerialChapters(Math.max(0, index - 1));
+        flashStatus("已放进项目里的「回收」目录", "ok");
+      });
     }).catch(function (e) {
       flashStatus("删除失败：" + e.message, "err");
     });
@@ -5105,7 +5146,17 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initPaperTitle);
   else initPaperTitle();
 
+  /* P0：切换章节 / 项目、重排、删除、新建之前，先把当前章还没存的改动落盘（走 saveNow 串行队列）。
+     保存失败（dirty 还在）时返回 false，调用方先别切，等 5 秒自动重试或手动 Ctrl+S */
+  function ensureSerialSaved() {
+    if (!dirty) return Promise.resolve(true);
+    if (!(document.body.dataset.mode === "serial" && serialProject && serialProject.dir &&
+          cmSerial && window.WSAPI && window.WSAPI.available)) return Promise.resolve(true);
+    return Promise.resolve(saveNow(true)).then(function () { return !dirty; }, function () { return !dirty; });
+  }
+
   var serialLoadSeq = 0;   /* 连载章节加载序号：晚到的旧响应一律丢弃，避免把别的章灌进当前正文 */
+  var serialOpenSeq = 0;   /* 打开项目的请求序号：快速连点两张卡时，晚到的旧响应一律丢弃 */
   function loadSerialChapter() {
     if (!serialProject || !serialProject.dir || !window.WSAPI || !window.WSAPI.available) return;
     var seq = ++serialLoadSeq;
@@ -5246,21 +5297,28 @@
       if (String(projects[i].id) === String(id)) p = projects[i];
     }
     if (!p) return;
+    var openSeq = ++serialOpenSeq;
 
     /* 真实项目：先拉 project.json 与最后一章正文（-1 = 最后一章） */
     if (p.real && p.dir && window.WSAPI && window.WSAPI.available) {
-      window.WSAPI.project(p.dir, startIndex).then(function (r) {
-        if (!r || !r.ok) {
-          flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
-          return;
-        }
-        serialProject = p;
-        serialProject.goal = (r.project && r.project.goal) || 3000;
-        serialProject.loreWorkId = (r.project && r.project.loreWorkId) || p.loreWorkId || "";
-        serialChapterFile = (r.files && r.files[r.index]) || "";
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        showSerialEditor(p);
+      var reqDir = p.dir;
+      ensureSerialSaved().then(function (ok) {
+        if (openSeq !== serialOpenSeq) return;
+        if (!ok) { flashStatus("当前章保存失败，先没切换项目", "warn"); return; }
+        return window.WSAPI.project(reqDir, startIndex).then(function (r) {
+          if (openSeq !== serialOpenSeq) return;                 /* 过期响应：又点开了别的项目 */
+          if (!r || !r.ok) {
+            flashStatus("打不开项目：" + ((r && r.error) || "未知错误"), "err");
+            return;
+          }
+          serialProject = p;
+          serialProject.goal = (r.project && r.project.goal) || 3000;
+          serialProject.loreWorkId = (r.project && r.project.loreWorkId) || p.loreWorkId || "";
+          serialChapterFile = (r.files && r.files[r.index]) || "";
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          showSerialEditor(p);
+        });
       }).catch(function (e) {
         flashStatus("打不开项目：" + e.message, "err");
       });
@@ -5873,11 +5931,15 @@
     if (!serialProject || !serialProject.dir) return;
     /* 新建章节：不再弹命名框，直接建一个「未命名章节」，标题到纸页第一行里改 */
     if (!asVolume) {
-      window.WSAPI.projectAppend(serialProject.dir, "未命名章节").then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus("已新建：未命名章节", "ok");
+      var appendDir = serialProject.dir;
+      ensureSerialSaved().then(function (ok) {
+        if (!ok) { flashStatus("当前章保存失败，先没新建", "warn"); return; }
+        return window.WSAPI.projectAppend(appendDir, "未命名章节").then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus("已新建：未命名章节", "ok");
+        });
       }).catch(function (e) {
         flashStatus("新建失败：" + e.message, "err");
       });
@@ -5890,11 +5952,14 @@
         return;
       }
       /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
-      return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus("已新建卷：" + name, "ok");
+      return ensureSerialSaved().then(function (ok) {
+        if (!ok) throw new Error("当前章保存失败，先没新建");
+        return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus("已新建卷：" + name, "ok");
+        });
       });
     }).catch(function (e) {
       flashStatus("新建失败：" + e.message, "err");
@@ -6245,11 +6310,16 @@
     var chapList = currentChapterTitles();
 
     if (act === "up" || act === "down") {
-      window.WSAPI.projectMove(serialProject.dir, ctxIndex, act === "up" ? -1 : 1).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus(act === "up" ? "已上移" : "已下移", "ok");
+      var mvDir = serialProject.dir;
+      var mvDelta = act === "up" ? -1 : 1;
+      ensureSerialSaved().then(function (ok) {
+        if (!ok) { flashStatus("当前章保存失败，先没移动", "warn"); return; }
+        return window.WSAPI.projectMove(mvDir, ctxIndex, mvDelta).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus(act === "up" ? "已上移" : "已下移", "ok");
+        });
       }).catch(function (err) {
         flashStatus("移动失败：" + err.message, "err");
       });
@@ -6275,11 +6345,14 @@
       askConfirm("删除这一章？", "会先放进项目里的「回收」目录，不会真的删掉")
         .then(function (yes) {
           if (!yes) return;
-          return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
-            if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
-            renderSerialChapters(r.chapters, r.index, r.volumes || []);
-            loadSerialChapter();
-            flashStatus("已放进项目里的「回收」目录", "ok");
+          return ensureSerialSaved().then(function (ok) {
+            if (!ok) throw new Error("当前章保存失败，先没删除");
+            return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
+              if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+              renderSerialChapters(r.chapters, r.index, r.volumes || []);
+              loadSerialChapter();
+              flashStatus("已放进项目里的「回收」目录", "ok");
+            });
           });
         }).catch(function (err) {
           flashStatus("删除失败：" + err.message, "err");

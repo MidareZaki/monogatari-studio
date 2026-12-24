@@ -47,9 +47,11 @@
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
       var want = chapIdx;
+      var wantPath = currentBook.path || "";
       if (currentBook.isEpub) {
         window.WSAPI.epub(currentBook.path, want).then(function (r) {
           if (!r || !r.ok || want !== chapIdx) return;
+          if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintEpubChapter(r);
           $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
             " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
@@ -57,6 +59,7 @@
       } else {
         window.WSAPI.book(currentBook.path, want).then(function (r) {
           if (!r || !r.ok || want !== chapIdx) return;
+          if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintText(r.text);
           $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
         }).catch(wsCatch("app"));

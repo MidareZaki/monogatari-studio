@@ -493,6 +493,7 @@
     renderLoreSnaps();
   }
 
+  var loreLoadSeq = 0;
   function loadLore() {
     try {
       var raw = localStorage.getItem(LORE_LS_KEY) || localStorage.getItem(LORE_LS_OLD);
@@ -502,7 +503,9 @@
     } catch (e) { wsLog("lore.ls", e); }
 
     if (window.WSAPI && window.WSAPI.available && window.WSAPI.lore) {
+      var loadSeq = ++loreLoadSeq;
       window.WSAPI.lore().then(function (r) {
+        if (loadSeq !== loreLoadSeq) return;          /* 过期响应：又触发过一次加载 */
         if (r && r.ok && r.lore) {
           if (adoptLoreDoc(r.lore)) {
             saveLocal();

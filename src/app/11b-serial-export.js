@@ -299,11 +299,16 @@
     var chapList = currentChapterTitles();
 
     if (act === "up" || act === "down") {
-      window.WSAPI.projectMove(serialProject.dir, ctxIndex, act === "up" ? -1 : 1).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus(act === "up" ? "已上移" : "已下移", "ok");
+      var mvDir = serialProject.dir;
+      var mvDelta = act === "up" ? -1 : 1;
+      ensureSerialSaved().then(function (ok) {
+        if (!ok) { flashStatus("当前章保存失败，先没移动", "warn"); return; }
+        return window.WSAPI.projectMove(mvDir, ctxIndex, mvDelta).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "移动失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus(act === "up" ? "已上移" : "已下移", "ok");
+        });
       }).catch(function (err) {
         flashStatus("移动失败：" + err.message, "err");
       });
@@ -329,11 +334,14 @@
       askConfirm("删除这一章？", "会先放进项目里的「回收」目录，不会真的删掉")
         .then(function (yes) {
           if (!yes) return;
-          return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
-            if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
-            renderSerialChapters(r.chapters, r.index, r.volumes || []);
-            loadSerialChapter();
-            flashStatus("已放进项目里的「回收」目录", "ok");
+          return ensureSerialSaved().then(function (ok) {
+            if (!ok) throw new Error("当前章保存失败，先没删除");
+            return window.WSAPI.projectDelete(serialProject.dir, ctxIndex).then(function (r) {
+              if (!r || !r.ok) throw new Error((r && r.error) || "删除失败");
+              renderSerialChapters(r.chapters, r.index, r.volumes || []);
+              loadSerialChapter();
+              flashStatus("已放进项目里的「回收」目录", "ok");
+            });
           });
         }).catch(function (err) {
           flashStatus("删除失败：" + err.message, "err");

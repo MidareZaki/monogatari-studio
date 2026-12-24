@@ -13,6 +13,8 @@ static class Installer
 {
     public const string ShortcutName = "物语工坊.lnk";
     public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MonogatariStudio";
+    public const string AppVersion = "1.1";
+    public static bool NoSys = false;   /* 测试用：/nosys 时不建快捷方式、不写注册表 */
 
     public static bool IsRunning()
     {
@@ -20,16 +22,24 @@ static class Installer
         catch { return false; }
     }
 
+    static bool IsDataRel(string rel)
+    {
+        /* payload 里万一混进 data 也绝不覆盖用户数据 */
+        return rel.Length == 4 && rel == "data" || rel.StartsWith("data\\");
+    }
+
     static void CopyDir(string from, string to)
     {
         foreach (string d in Directory.GetDirectories(from, "*", SearchOption.AllDirectories))
         {
             string rel = d.Substring(from.Length).TrimStart('\\');
+            if (IsDataRel(rel)) continue;
             Directory.CreateDirectory(Path.Combine(to, rel));
         }
         foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
         {
             string rel = f.Substring(from.Length).TrimStart('\\');
+            if (IsDataRel(rel)) continue;
             string dst = Path.Combine(to, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             File.Copy(f, dst, true);
@@ -74,7 +84,20 @@ static class Installer
         Directory.CreateDirectory(target);
         CopyDir(payload, target);
 
+        /* 旧版本 exe 名（现在叫 物语工坊.exe）：升级时顺手清掉，避免残留两份程序 */
+        try
+        {
+            string[] olds = new string[] { "WuyuStudio.exe", "WritingStudio.exe" };
+            foreach (string old in olds)
+            {
+                string p = Path.Combine(target, old);
+                if (File.Exists(p)) File.Delete(p);
+            }
+        }
+        catch { }
+
         string appExe = Path.Combine(target, "物语工坊.exe");
+        if (NoSys) return;
         if (desktopShortcut)
         {
             CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName),
@@ -86,7 +109,7 @@ static class Installer
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
             k.SetValue("DisplayName", "物语工坊");
-            k.SetValue("DisplayVersion", "1.0");
+            k.SetValue("DisplayVersion", AppVersion);
             k.SetValue("Publisher", "物语工坊");
             k.SetValue("InstallLocation", target);
             k.SetValue("DisplayIcon", appExe + ",0");
@@ -185,6 +208,14 @@ class SetupForm : Form
             MessageBox.Show(this, "请先填一个安装文件夹", "物语工坊 安装程序");
             return;
         }
+        if (File.Exists(Path.Combine(target, "物语工坊.exe")) || Directory.Exists(Path.Combine(target, "data")))
+        {
+            DialogResult dr = MessageBox.Show(this,
+                "这个文件夹里已经有物语工坊，或者有旧的 data（稿子、设定、书库、设置）。\r\n\r\n"
+                + "继续会覆盖程序文件（升级到新版本），你的 data 会原样保留，不会被覆盖。\r\n继续安装吗？",
+                "物语工坊 安装程序", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (dr != DialogResult.Yes) return;
+        }
         try
         {
             btnInstall.Enabled = false;
@@ -194,6 +225,7 @@ class SetupForm : Form
             lblState.Text = "安装完成：" + target;
             MessageBox.Show(this,
                 "装好了！\r\n开始菜单 / 桌面 里都有「物语工坊」，双击就能打开。\r\n"
+                + "你的稿子与设置（data）不会被覆盖。\r\n"
                 + "以后想卸载：设置 → 应用 → 安装的应用 → 物语工坊 → 卸载（或开始菜单里那个卸载）。",
                 "物语工坊 安装程序");
         }
@@ -216,6 +248,7 @@ static class SetupProgram
         foreach (string a in args)
         {
             if (string.Equals(a, "/silent", StringComparison.OrdinalIgnoreCase)) silent = true;
+            if (string.Equals(a, "/nosys", StringComparison.OrdinalIgnoreCase)) Installer.NoSys = true;
             if (a.StartsWith("/dir=", StringComparison.OrdinalIgnoreCase)) dirArg = a.Substring(5).Trim('"');
         }
         string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);

@@ -297,11 +297,15 @@
     if (!serialProject || !serialProject.dir) return;
     /* 新建章节：不再弹命名框，直接建一个「未命名章节」，标题到纸页第一行里改 */
     if (!asVolume) {
-      window.WSAPI.projectAppend(serialProject.dir, "未命名章节").then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus("已新建：未命名章节", "ok");
+      var appendDir = serialProject.dir;
+      ensureSerialSaved().then(function (ok) {
+        if (!ok) { flashStatus("当前章保存失败，先没新建", "warn"); return; }
+        return window.WSAPI.projectAppend(appendDir, "未命名章节").then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus("已新建：未命名章节", "ok");
+        });
       }).catch(function (e) {
         flashStatus("新建失败：" + e.message, "err");
       });
@@ -314,11 +318,14 @@
         return;
       }
       /* 新建卷：卷名写进 volume，章节名固定「卷首」 */
-      return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
-        renderSerialChapters(r.chapters, r.index, r.volumes || []);
-        loadSerialChapter();
-        flashStatus("已新建卷：" + name, "ok");
+      return ensureSerialSaved().then(function (ok) {
+        if (!ok) throw new Error("当前章保存失败，先没新建");
+        return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
+          renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          loadSerialChapter();
+          flashStatus("已新建卷：" + name, "ok");
+        });
       });
     }).catch(function (e) {
       flashStatus("新建失败：" + e.message, "err");

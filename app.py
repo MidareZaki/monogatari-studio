@@ -686,7 +686,7 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
                   routes_lore.LoreRoutes, routes_misc.MiscRoutes, routes_themes.ThemeRoutes, QuietHandler):
     """在静态服务旁边挂三个只服务本机的 API。"""
 
-    server_version = "WritingStudio/1.0"
+    server_version = "WritingStudio/1.1"
 
     # ---------- 工具 ----------
     def _json(self, obj, code=200):
