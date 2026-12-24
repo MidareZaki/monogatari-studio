@@ -428,6 +428,58 @@ class LibraryRoutes:
             "text": text[c["start"]:c["end"]],
         })
 
+
+    def _api_readhistory(self):
+        """阅读历史：最近读过的 30 本（存在 library.json 的 readHistory 里）。"""
+        lib = load_library()
+        items = []
+        for it in (lib.get("readHistory") or []):
+            if isinstance(it, dict) and it.get("path"):
+                items.append(it)
+        self._json({"ok": True, "items": items[:30]})
+
+    @write_locked
+    def _api_readhistory_post(self):
+        """记一笔阅读历史：同一本书只在最前面保留一条，最多 30 条。"""
+        payload, err = self._body()
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        if payload.get("clear"):
+            try:
+                lib = load_library()
+                lib["readHistory"] = []
+                save_library(lib)
+            except Exception as exc:
+                self._json({"ok": False, "error": str(exc)}, 500)
+                return
+            self._json({"ok": True})
+            return
+        path = str(payload.get("path") or "")
+        if not path:
+            self._json({"ok": False, "error": "缺少 path"}, 400)
+            return
+        try:
+            lib = load_library()
+            hist = [x for x in (lib.get("readHistory") or [])
+                    if isinstance(x, dict) and x.get("path") != path]
+            hist.insert(0, {
+                "path": path,
+                "id": str(payload.get("id") or ""),
+                "title": str(payload.get("title") or "")[:200],
+                "chap": max(0, int(payload.get("chap") or 0)),
+                "chapName": str(payload.get("chapName") or "")[:200],
+                "chaps": max(0, int(payload.get("chaps") or 0)),
+                "ratio": max(0.0, min(1.0, float(payload.get("ratio") or 0))),
+                "time": int(payload.get("time") or 0) or int(time.time() * 1000),
+            })
+            lib["readHistory"] = hist[:30]
+            save_library(lib)
+        except Exception as exc:
+            self._json({"ok": False, "error": str(exc)}, 500)
+            return
+        self._json({"ok": True})
+
     @write_locked
     def _api_progress(self):
         payload, err = self._body()

@@ -184,7 +184,7 @@ def migrate_library(data):
             _log("library.json 已升级到 v%d" % v)
         except Exception as exc:
             _log("library.json 升级写回失败: %s" % exc)
-    return {"v": v, "books": data["books"]}
+    return data
 
 
 def load_library():
@@ -193,7 +193,7 @@ def load_library():
         lambda d: isinstance(d, dict) and isinstance(d.get("books"), list))
     if isinstance(data, dict) and isinstance(data.get("books"), list):
         return migrate_library(data)
-    return {"v": LIB_VERSION, "books": []}
+    return {"v": LIB_VERSION, "books": [], "readHistory": []}
 
 
 def book_registered(path):

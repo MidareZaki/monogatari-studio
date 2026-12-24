@@ -474,19 +474,20 @@
     var id = String(currentBook.id || "");
     var path = String(currentBook.path || "");
     if (!id && !path) return;
-    var list = readHistLoad().filter(function (x) {
-      return !(String(x.id || "") === id && String(x.path || "") === path);
-    });
-    var ratio = (currentBook.progress && typeof currentBook.progress.ratio === "number")
-      ? currentBook.progress.ratio : 0;
-    list.unshift({
+    var entry = {
       id: id, path: path, title: currentBook.title || "",
       chap: chapIdx || 0, chapName: chapters[chapIdx] || "",
       chaps: currentBook.ch || chapters.length || 0,
-      ratio: Math.max(0, Math.min(1, ratio)),
+      ratio: Math.max(0, Math.min(1, (currentBook.progress && typeof currentBook.progress.ratio === "number")
+        ? currentBook.progress.ratio : 0)),
       time: Date.now()
-    });
+    };
+    var list = readHistLoad().filter(function (x) { return String(x.path || "") !== path; });
+    list.unshift(entry);
     readHistSave(list);
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.readHistoryAdd) {
+      window.WSAPI.readHistoryAdd(entry).catch(wsCatch("app"));
+    }
     if (readHistOpen) paintReadHist();
   }
   window.__wsNoteReadHistory = noteReadHistory;
@@ -505,10 +506,7 @@
   }
 
   var readHistOpen = false;
-  function paintReadHist() {
-    var box = $("#readHist");
-    if (!box) return;
-    var list = readHistLoad();
+  function readHistPaintList(box, list) {
     if (!list.length) {
       box.innerHTML = '<div class="lh-head">还没有阅读记录：打开一本书就开始记了（最多记最近 30 本）</div>';
       return;
@@ -540,9 +538,28 @@
     if (clr) clr.addEventListener("click", function (e) {
       e.stopPropagation();
       readHistSave([]);
+      if (window.WSAPI && window.WSAPI.available && window.WSAPI.readHistoryAdd) {
+        window.WSAPI.readHistoryAdd({ clear: true }).catch(wsCatch("app"));
+      }
       paintReadHist();
       flashStatus("阅读历史已清空", "ok");
     });
+  }
+
+  function paintReadHist() {
+    var box = $("#readHist");
+    if (!box) return;
+    readHistPaintList(box, readHistLoad());
+    if (window.WSAPI && window.WSAPI.available && window.WSAPI.readHistory) {
+      window.WSAPI.readHistory().then(function (r) {
+        if (!r || !r.ok) return;
+        var items = r.items || [];
+        if (items.length) {
+          readHistSave(items);
+          if (readHistOpen) readHistPaintList(box, items);
+        }
+      }).catch(wsCatch("app"));
+    }
   }
 
   (function bindReadHistory() {

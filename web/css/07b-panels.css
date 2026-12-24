@@ -198,6 +198,38 @@ body:not(.writing-serial) .bt-sep.st-sep { display: none; }
 #btnInsertQuote { display: none; font-size: 17px; line-height: 1; }
 body[data-mode="serial"] #btnInsertQuote { display: grid; }
 
+/* ---------- Word 风格右键菜单 + 横向色块调色盘（连载写作） ---------- */
+.wordmenu {
+  position: fixed; z-index: 62; min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column; gap: 1px;
+  border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--face-3); box-shadow: var(--shadow);
+}
+.wordmenu[hidden] { display: none; }
+.wm-tools { display: flex; align-items: center; gap: 4px; padding: 2px 2px 4px; }
+.wm-ic { width: 28px; height: 28px; border-radius: 6px; color: var(--text); font-size: 14px; }
+.wm-ic:hover { background: var(--hover); }
+.wm-b { font-weight: 800; }
+.wm-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; }
+.wm-u { text-decoration: underline; text-underline-offset: 2px; }
+.wm-colors { display: flex; align-items: center; gap: 4px; padding: 3px 2px 2px; }
+.cp-sw {
+  width: 16px; height: 16px; border-radius: 4px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .22); cursor: pointer;
+}
+.cp-sw:hover { transform: scale(1.15); }
+.cp-auto { background: linear-gradient(135deg, transparent 42%, var(--sub) 42%, var(--sub) 58%, transparent 58%); }
+.wm-div { height: 1px; margin: 4px 2px; background: var(--line); }
+.wm-item { display: flex; justify-content: space-between; gap: 18px; padding: 7px 10px; font-size: 12.5px; color: var(--text); border-radius: 6px; text-align: left; }
+.wm-item:hover { background: var(--hover); }
+.wm-item em { font-style: normal; color: var(--sub); font-size: 11px; }
+.colorpal {
+  position: fixed; z-index: 62; display: flex; align-items: center; gap: 4px;
+  padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--face-3); box-shadow: var(--shadow);
+}
+.colorpal[hidden] { display: none; }
+
 /* ============================ 桌面壳（pywebview）适配 ============================ */
 /* 打包/壳里运行时 body 会加 .app-mode：窗口已无系统边框，页面自己撑满圆角 */
 body.app-mode .shell { border-radius: 0; }

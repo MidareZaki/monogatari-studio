@@ -620,24 +620,10 @@
         { sep: true },
         { label: "全选", hint: "Ctrl+A", act: function () { editAction("selectall"); } }
       ];
-      /* 连载写作：选中文字右键直接改样式（加粗 / 斜体 / 下划线 / 变色 / 清除） */
+      /* 连载写作：Word 风格右键菜单（格式化工具条 + 菜单项） */
       if (document.body.classList.contains("writing-serial") && v === cmSerial) {
-        items.push({ sep: true });
-        items.push({ label: "加粗", disabled: !has,
-          act: function () { applyStyleKind("b", 1, "已加粗选中文字"); } });
-        items.push({ label: "斜体", disabled: !has,
-          act: function () { applyStyleKind("i", 1, "已设为斜体"); } });
-        items.push({ label: "下划线", disabled: !has,
-          act: function () { applyStyleKind("u", 1, "已加下划线"); } });
-        items.push({ sep: true });
-        STYLE_COLORS.forEach(function (c) {
-          items.push({ label: "文字" + c[0], disabled: !has,
-            act: function () { applyStyleKind("c", c[1], "文字颜色：" + c[0]); } });
-        });
-        items.push({ label: "恢复默认颜色", disabled: !has,
-          act: function () { applyStyleKind("c", "", "已恢复默认颜色"); } });
-        items.push({ sep: true });
-        items.push({ label: "清除文字样式", disabled: !has, act: clearStyleSelection });
+        openWordMenu(e.clientX, e.clientY);
+        return;
       }
       openMenu(items, { x: e.clientX, y: e.clientY });
     });
@@ -684,6 +670,7 @@
     var sel = styleSelection();
     if (!sel) return;
     var on = textStyle.apply(sel.view, kind, value, sel.from, sel.to);
+    try { sel.view.dispatch({ selection: { anchor: sel.from, head: sel.to } }); sel.view.focus(); } catch (e) { /* 忽略 */ }
     markDirty();
     flashStatus(on ? okMsg : "已取消该样式", "ok");
   }
@@ -693,17 +680,123 @@
     var sel = styleSelection();
     if (!sel) return;
     textStyle.clearRange(sel.view, sel.from, sel.to);
+    try { sel.view.dispatch({ selection: { anchor: sel.from, head: sel.to } }); sel.view.focus(); } catch (e) { /* 忽略 */ }
     markDirty();
     flashStatus("已清除选中文字的样式", "ok");
   }
 
-  function styleColorMenu(anchor) {
-    var items = STYLE_COLORS.map(function (c) {
-      return { label: "文字" + c[0], act: function () { applyStyleKind("c", c[1], "文字颜色：" + c[0]); } };
+  /* ---------- Word 风格横向色块调色盘（无文字，色块横排） ---------- */
+  function swatchHTML() {
+    return '<button class="cp-sw cp-auto" data-c="" title="默认颜色" aria-label="默认颜色"></button>' +
+      STYLE_COLORS.map(function (c) {
+        return '<button class="cp-sw" data-c="' + c[1] + '" style="background:' + c[1] +
+          '" title="' + c[0] + '" aria-label="' + c[0] + '"></button>';
+      }).join("");
+  }
+
+  function popPlace(el, x, y, anchor) {
+    /* 统一处理 body zoom 下的 fixed 定位（与 util.openMenu 同一套换算） */
+    var zoom = 1;
+    try { zoom = parseFloat(document.body.style.zoom) || 1; } catch (e) { zoom = 1; }
+    if (!(zoom > 0.1)) zoom = 1;
+    var vw = window.innerWidth / zoom;
+    var vh = window.innerHeight / zoom;
+    var edge = 8 / zoom;
+    var w = el.offsetWidth || 220;
+    var h = el.offsetHeight || 120;
+    var px, py;
+    if (anchor && anchor.getBoundingClientRect) {
+      var r = anchor.getBoundingClientRect();
+      px = r.left / zoom;
+      py = r.top / zoom - h - 6 / zoom;
+      if (py < edge) py = r.bottom / zoom + 6 / zoom;
+    } else {
+      px = x / zoom;
+      py = y / zoom;
+    }
+    el.style.left = Math.max(edge, Math.min(px, vw - w - edge)) + "px";
+    el.style.top = Math.max(edge, Math.min(py, vh - h - edge)) + "px";
+  }
+
+  var colorPalEl = null;
+  function closeColorPal() { if (colorPalEl) colorPalEl.hidden = true; }
+  function openColorPal(anchor, x, y) {
+    if (!colorPalEl) {
+      colorPalEl = document.createElement("div");
+      colorPalEl.className = "colorpal";
+      colorPalEl.id = "colorPal";
+      colorPalEl.hidden = true;
+      colorPalEl.innerHTML = swatchHTML();
+      document.body.appendChild(colorPalEl);
+      colorPalEl.addEventListener("click", function (e) {
+        var b = e.target.closest(".cp-sw");
+        if (!b) return;
+        e.stopPropagation();
+        closeColorPal();
+        var col = b.getAttribute("data-c") || "";
+        applyStyleKind("c", col, col ? "文字颜色已改变" : "已恢复默认颜色");
+      });
+    }
+    colorPalEl.hidden = false;
+    popPlace(colorPalEl, x || 0, y || 0, anchor || null);
+  }
+  function styleColorMenu(anchor, x, y) { openColorPal(anchor, x, y); }
+
+  /* ---------- Word 风格右键菜单：顶部格式化条 + 标准菜单项 ---------- */
+  var wordMenuEl = null;
+  function closeWordMenu() { if (wordMenuEl) wordMenuEl.hidden = true; }
+  function wordMenuNode() {
+    if (wordMenuEl) return wordMenuEl;
+    var el = document.createElement("div");
+    wordMenuEl = el;
+    el.className = "wordmenu";
+    el.id = "wordMenu";
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="wm-tools">' +
+        '<button class="wm-ic wm-b" data-wm="b" title="加粗">B</button>' +
+        '<button class="wm-ic wm-i" data-wm="i" title="斜体">I</button>' +
+        '<button class="wm-ic wm-u" data-wm="u" title="下划线">U</button>' +
+      '</div>' +
+      '<div class="wm-colors">' + swatchHTML() + '</div>' +
+      '<div class="wm-div"></div>' +
+      '<button class="wm-item" data-wm="cut"><span>剪切</span><em>Ctrl+X</em></button>' +
+      '<button class="wm-item" data-wm="copy"><span>复制</span><em>Ctrl+C</em></button>' +
+      '<button class="wm-item" data-wm="paste"><span>粘贴</span><em>Ctrl+V</em></button>' +
+      '<div class="wm-div"></div>' +
+      '<button class="wm-item" data-wm="selectall"><span>全选</span><em>Ctrl+A</em></button>' +
+      '<button class="wm-item" data-wm="clear"><span>清除文字样式</span></button>';
+    document.body.appendChild(el);
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-wm],[data-c]");
+      if (!b) return;
+      e.stopPropagation();
+      if (b.hasAttribute("data-c")) {
+        var col = b.getAttribute("data-c") || "";
+        closeWordMenu();
+        applyStyleKind("c", col, col ? "文字颜色已改变" : "已恢复默认颜色");
+        return;
+      }
+      var wm = b.getAttribute("data-wm");
+      closeWordMenu();
+      if (wm === "b") applyStyleKind("b", 1, "已加粗选中文字");
+      else if (wm === "i") applyStyleKind("i", 1, "已设为斜体");
+      else if (wm === "u") applyStyleKind("u", 1, "已加下划线");
+      else if (wm === "cut") editAction("cut");
+      else if (wm === "copy") editAction("copy");
+      else if (wm === "paste") editAction("paste");
+      else if (wm === "selectall") editAction("selectall");
+      else if (wm === "clear") clearStyleSelection();
     });
-    items.push({ sep: true });
-    items.push({ label: "恢复默认颜色", act: function () { applyStyleKind("c", "", "已恢复默认颜色"); } });
-    openMenu(items, { anchor: anchor, placement: "up" });
+    document.addEventListener("click", function (e) {
+      if (!el.hidden && !(e.target.closest && e.target.closest("#wordMenu"))) closeWordMenu();
+    });
+    return el;
+  }
+  function openWordMenu(x, y) {
+    var el = wordMenuNode();
+    el.hidden = false;
+    popPlace(el, x, y, null);
   }
 
   function styleFontMenu(anchor) {
@@ -717,6 +810,17 @@
       { label: "恢复默认字体", act: function () { applyStyleKind("f", "", "已恢复默认字体"); } }
     ], { anchor: anchor, placement: "up" });
   }
+
+  document.addEventListener("click", function (e) {
+    if (!colorPalEl || colorPalEl.hidden) return;
+    if (e.target.closest && e.target.closest("#colorPal")) return;
+    closeColorPal();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    closeColorPal();
+    closeWordMenu();
+  });
 
   (function bindTextStyleUI() {
     function on(sel, fn) { var el = $(sel); if (el) el.addEventListener("click", fn); }

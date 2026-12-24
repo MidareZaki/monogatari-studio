@@ -66,6 +66,18 @@
       return req("/api/library");
     },
 
+    readHistory: function () {
+      return req("/api/readhistory");
+    },
+
+    readHistoryAdd: function (entry) {
+      return req("/api/readhistory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify(entry || {})
+      });
+    },
+
     importTxt: function (path) {
       return req("/api/import", {
         method: "POST",
