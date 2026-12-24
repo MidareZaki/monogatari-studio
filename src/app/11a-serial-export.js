@@ -146,6 +146,9 @@
 
   if ($("#btnSerialLore")) $("#btnSerialLore").addEventListener("click", function (e) {
     e.stopPropagation();
+    /* 事件回调返回后 e.currentTarget 会变成 null，必须在这里先接住按钮引用；
+       否则等 WSAPI.lore() 回来再 openMenu 时锚点丢了，菜单会掉到左上角 (0,0) */
+    var anchor = e.currentTarget;
     if (!serialProject || !serialProject.dir) { flashStatus("先打开一个连载项目吧", "warn"); return; }
     if (!window.WSAPI || !window.WSAPI.lore) return;
     window.WSAPI.lore().then(function (r) {
@@ -168,7 +171,7 @@
           }).catch(wsCatch("app"));
         } });
       }
-      openMenu(items, { anchor: e.currentTarget });
+      openMenu(items, { anchor: anchor, placement: "up" });
     }).catch(wsCatch("app"));
   });
 
