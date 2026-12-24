@@ -83,9 +83,21 @@ body.notebook-lines .editor .cm-line.ws-note-line {
 /* ============================================================================
    连载纸页（.paper-page）——写作者面对的是一张纸，桌面仍用主题底色
    ============================================================================ */
+#view-serial .editcol {
+  container-type: inline-size;
+  container-name: serial-edit;
+}
 .editorwrap.paper-desk {
   align-items: flex-start;
   padding: 22px clamp(18px, 3.2vw, 40px) 30px;
+}
+@container serial-edit (max-width: 760px) {
+  .editorwrap.paper-desk { padding: 14px 10px 22px; }
+  .paper-page { padding: 24px 22px 0; }
+}
+@container serial-edit (max-width: 580px) {
+  .editorwrap.paper-desk { padding: 10px 6px 18px; }
+  .paper-page { padding: 20px 14px 0; }
 }
 .paper-page {
   position: relative;

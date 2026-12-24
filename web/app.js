@@ -3926,9 +3926,21 @@
     this.classList.toggle("on", !off);                    /* 按钮只在目录展开时亮起 */
     this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
   });
-  $("#btnSerialGauge").addEventListener("click", function () {
-    if (typeof assistToggle === "function") assistToggle("prog");
-  });
+  var gaugeBtn = $("#btnSerialGauge");
+  if (gaugeBtn) {
+    var gaugeDownAt = 0;
+    gaugeBtn.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      gaugeDownAt = Date.now();
+      if (typeof assistToggle === "function") assistToggle("prog");
+    });
+    gaugeBtn.addEventListener("click", function () {
+      if (Date.now() - gaugeDownAt < 350) return;
+      if (typeof assistToggle === "function") assistToggle("prog");
+    });
+  }
 
   /* ---------- 连载底部工具栏已并入页面底部工具条（见文件末尾的 #btnFontCycle） ---------- */
 
@@ -4910,14 +4922,13 @@
           '<span class="vcnt">' + (volCounts[v] || 0) + "</span></button>";
         lastVol = v;
       }
+      var cleanName = String(t || "").replace(/^\d{3}\s+/, "");
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
-        ' draggable="true"' +
+        ' draggable="true" data-tip="' + esc(cleanName) + '"' +
         (collapsedVols[v] ? " hidden" : "") + ">" +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
-        '<span class="cname" data-raw="' + esc(t) + '">' + esc(String(t || "").replace(/^\d{3}\s+/, "")) + '</span>' +
+        '<span class="cname" data-raw="' + esc(t) + '">' + esc(cleanName) + '</span>' +
         '<span class="cops">' +
-          '<button data-op="up" title="上移">↑</button>' +
-          '<button data-op="down" title="下移">↓</button>' +
           '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });
@@ -8496,7 +8507,7 @@
       t.style.top = y + "px";
     }
     document.addEventListener("mouseover", function (e) {
-      var el = e.target && e.target.closest && e.target.closest(".bt-btn, .wm-ic, .winbtn");
+      var el = e.target && e.target.closest && e.target.closest(".bt-btn, .wm-ic, .winbtn, .sf-ic, .citem");
       if (!el) { if (cur) hideTip(); return; }
       if (el === cur) return;
       showTip(el);
@@ -9872,7 +9883,7 @@
   function assistClamp(w) { return Math.max(240, Math.min(380, w)); }
   function assistApplyWidth(w) {
     var pane = assistPane();
-    var px = assistClamp(Math.round(Number(w) || 288));
+    var px = assistClamp(Math.round(Number(w) || 252));
     if (pane) pane.style.flexBasis = px + "px";
     return px;
   }
@@ -10072,14 +10083,53 @@
     });
   })();
 
-  /* 响应式：窗口 < 1200 时自动把侧栏收成图标轨道；宽回来且是自动收的才展开 */
+  /* 连载目录右侧拖动调宽（190–380px，记在 localStorage） */
+  (function bindSerialSideGrip() {
+    var grip = $("#serialSideGrip");
+    var side = document.querySelector("#view-serial .side");
+    var cols = document.querySelector("#view-serial .cols");
+    if (!grip || !side || !cols) return;
+    var KEY = "ws.serialSideWidth";
+    function clamp(w) { return Math.max(190, Math.min(380, Math.round(w))); }
+    function apply(w) {
+      if (!cols.classList.contains("collapsed")) side.style.flexBasis = clamp(w) + "px";
+    }
+    try {
+      var saved = parseInt(localStorage.getItem(KEY) || "", 10);
+      if (saved >= 190 && saved <= 380) side.style.flexBasis = saved + "px";
+    } catch (_e) { /* 忽略 */ }
+    grip.addEventListener("mousedown", function (e) {
+      if (e.button !== 0 || cols.classList.contains("collapsed")) return;
+      e.preventDefault();
+      var sx = e.clientX, sw = side.getBoundingClientRect().width;
+      side.style.transition = "none";
+      document.body.style.cursor = "col-resize";
+      function onMove(ev) {
+        var nw = clamp(sw + (ev.clientX - sx));
+        apply(nw);
+      }
+      function onUp(ev) {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        side.style.transition = "";
+        document.body.style.cursor = "";
+        var nw = clamp(sw + (ev.clientX - sx));
+        try { localStorage.setItem(KEY, String(nw)); } catch (_e2) { /* 忽略 */ }
+      }
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+  })();
+
+  /* 响应式：窗口 < 1200 或进入连载写作时，自动把侧栏收成 56px 图标轨道；离开且宽回来时，只展开自动收起的 */
   (function bindResponsiveShell() {
     var sh = $("#shell");
     if (!sh) return;
     function sync() {
       var w = window.innerWidth || 0;
       document.body.dataset.bp = w >= 1440 ? "xl" : (w >= 1200 ? "lg" : (w >= 960 ? "md" : (w >= 720 ? "sm" : "xs")));
-      var narrow = w < 1200;
+      var serialWrite = document.body.dataset.mode === "serial" && document.body.classList.contains("writing-serial");
+      var narrow = w < 1200 || serialWrite;
       var auto = sh.dataset.autoCompact === "1";
       if (narrow && !sh.classList.contains("compact")) {
         sh.classList.add("compact");
@@ -10092,6 +10142,9 @@
       }
     }
     window.addEventListener("resize", sync);
+    if (window.MutationObserver) {
+      new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class", "data-mode"] });
+    }
     sync();
   })();
 

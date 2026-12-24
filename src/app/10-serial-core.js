@@ -92,14 +92,13 @@
           '<span class="vcnt">' + (volCounts[v] || 0) + "</span></button>";
         lastVol = v;
       }
+      var cleanName = String(t || "").replace(/^\d{3}\s+/, "");
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
-        ' draggable="true"' +
+        ' draggable="true" data-tip="' + esc(cleanName) + '"' +
         (collapsedVols[v] ? " hidden" : "") + ">" +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
-        '<span class="cname" data-raw="' + esc(t) + '">' + esc(String(t || "").replace(/^\d{3}\s+/, "")) + '</span>' +
+        '<span class="cname" data-raw="' + esc(t) + '">' + esc(cleanName) + '</span>' +
         '<span class="cops">' +
-          '<button data-op="up" title="上移">↑</button>' +
-          '<button data-op="down" title="下移">↓</button>' +
           '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });

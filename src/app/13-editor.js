@@ -1382,7 +1382,7 @@
       t.style.top = y + "px";
     }
     document.addEventListener("mouseover", function (e) {
-      var el = e.target && e.target.closest && e.target.closest(".bt-btn, .wm-ic, .winbtn");
+      var el = e.target && e.target.closest && e.target.closest(".bt-btn, .wm-ic, .winbtn, .sf-ic, .citem");
       if (!el) { if (cur) hideTip(); return; }
       if (el === cur) return;
       showTip(el);

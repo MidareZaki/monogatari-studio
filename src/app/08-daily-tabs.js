@@ -5,9 +5,21 @@
     this.classList.toggle("on", !off);                    /* 按钮只在目录展开时亮起 */
     this.title = (off ? "展开目录" : "收起目录") + " (Ctrl+[)";
   });
-  $("#btnSerialGauge").addEventListener("click", function () {
-    if (typeof assistToggle === "function") assistToggle("prog");
-  });
+  var gaugeBtn = $("#btnSerialGauge");
+  if (gaugeBtn) {
+    var gaugeDownAt = 0;
+    gaugeBtn.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      gaugeDownAt = Date.now();
+      if (typeof assistToggle === "function") assistToggle("prog");
+    });
+    gaugeBtn.addEventListener("click", function () {
+      if (Date.now() - gaugeDownAt < 350) return;
+      if (typeof assistToggle === "function") assistToggle("prog");
+    });
+  }
 
   /* ---------- 连载底部工具栏已并入页面底部工具条（见文件末尾的 #btnFontCycle） ---------- */
 

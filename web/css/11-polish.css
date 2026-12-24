@@ -574,7 +574,7 @@ body.no-anim .quickref { transition: none; }
 .workrow > .views { flex: 1 1 auto; min-width: 0; }
 .assist {
   position: relative;
-  flex: 0 0 288px;           /* 与 .side 一样用 flex-basis 做开合（JS 里按拖动宽度写 flex-basis） */
+  flex: 0 0 252px;           /* 与 .side 一样用 flex-basis 做开合（JS 里按拖动宽度写 flex-basis） */
   width: auto;
   min-width: 0;
   max-width: 380px;

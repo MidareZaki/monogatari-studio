@@ -1546,8 +1546,8 @@ def main():
             st = {}
     except Exception:
         st = {}
-    default_w = min(2200, max(1120, int(sw * 0.96)))
-    default_h = min(1360, max(720, int(sh * 0.96)))
+    default_w = min(1676, sw)
+    default_h = min(943, sh)
     width = int(st.get("width") or default_w)
     height = int(st.get("height") or default_h)
     width = max(1, min(width, sw))
