@@ -106,7 +106,7 @@ async function main() {
     await waitUntil(async () => (await page.locator("#view-settings").isVisible()), Math.max(450, 3000));
     ok("设置页打开", await page.locator("#view-settings").isVisible());
     ok("主题色卡 19 个", await page.locator("#themeGrid .theme-chip").count() === 19);
-    ok("默认主题为夜阑诸色", await page.evaluate(() => document.body.dataset.theme === "prism" && document.querySelector('#themeGrid .theme-chip.on').dataset.theme === "prism"));
+    ok("默认主题为暖炭陶土", await page.evaluate(() => document.body.dataset.theme === "clay" && document.querySelector('#themeGrid .theme-chip.on').dataset.theme === "clay"));
     ok("设置分类导航 6 个", await page.locator("#setNav .set-nav-item").count() === 6);
 
     await page.locator('#themeGrid .theme-chip[data-theme="teal"]').click();
@@ -199,7 +199,7 @@ async function main() {
     await page.locator("#cfOk").click();
     await waitUntil(async () => (await page.locator("#themeGridCustom .theme-chip").count()) === 0, Math.max(800, 3000));
     ok("删除自定义主题后色卡消失", (await page.locator("#themeGridCustom .theme-chip").count()) === 0);
-    ok("删掉正在用的主题回到默认配色", await page.evaluate(() => document.body.dataset.theme === "prism"));
+    ok("删掉正在用的主题回到默认配色", await page.evaluate(() => document.body.dataset.theme === "clay"));
 
     // 自定义背景图（1×1 PNG → 前端压缩为 dataURL → 背景层开启；清除恢复）
     await page.locator("#setBgFile").setInputFiles({

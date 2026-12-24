@@ -149,7 +149,7 @@
 
   function collectSettings() {
     return {
-      theme: document.body.dataset.theme || "prism",
+      theme: document.body.dataset.theme || "clay",
       fontSize: Number(($("#setFontSize") || {}).value) || 18,
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
@@ -225,7 +225,7 @@
     }
     if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
-    if (s.theme) applyTheme(s.theme === "dark" ? "prism" : s.theme);
+    if (s.theme) applyTheme(s.theme === "dark" ? "clay" : s.theme);
 
     if (s.fontSize) {
       $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });

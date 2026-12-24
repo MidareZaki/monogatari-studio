@@ -30,7 +30,7 @@
   ];
   var TE_ALL_SEEDS = TE_SEEDS.concat(TE_ADV_SEEDS);
 
-  var teEdit = { id: "", base: "", seeds: {}, dark: true, vars: {}, prevTheme: "prism", open: false };
+  var teEdit = { id: "", base: "", seeds: {}, dark: true, vars: {}, prevTheme: "clay", open: false };
 
   /* ---------- 颜色小工具（#rrggbb / rgb() 解析、混合、相对亮度、对比度） ---------- */
   function teHex2Rgb(v) {
@@ -325,7 +325,7 @@
     var seeds = null, name = "", dark = document.body.classList.contains("dark");
     teEdit.id = "";
     teEdit.base = "";
-    teEdit.prevTheme = document.body.dataset.theme || "prism";
+    teEdit.prevTheme = document.body.dataset.theme || "clay";
 
     if (opts.id && CUSTOM_THEMES[opts.id]) {
       var ex = CUSTOM_THEMES[opts.id];
@@ -365,7 +365,7 @@
     if (!m || m.hidden) return;
     m.hidden = true;
     teEdit.open = false;
-    if (!keepPreview) applyTheme(teEdit.prevTheme || "prism");
+    if (!keepPreview) applyTheme(teEdit.prevTheme || "clay");
   }
 
   function teBuildTheme(themeId) {
@@ -428,13 +428,13 @@
     var id = teEdit.id;
     if (!id || !CUSTOM_THEMES[id]) return;
     var nm = CUSTOM_THEMES[id].name || "自定义主题";
-    askConfirm("删除自定义主题", "「" + nm + "」会被删掉，正在用它的话会回到「夜阑诸色」。", { danger: true, okLabel: "删除" }).then(function (yes) {
+    askConfirm("删除自定义主题", "「" + nm + "」会被删掉，正在用它的话会回到「暖炭陶土」。", { danger: true, okLabel: "删除" }).then(function (yes) {
       if (!yes) return;
       function done() {
         delete CUSTOM_THEMES[id];
         tePersistLocal();
         teCloseEditor(true);
-        if ((document.body.dataset.theme || "") === id) applyTheme("prism");
+        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");
@@ -512,12 +512,12 @@
     var t = CUSTOM_THEMES[id];
     if (!t) return;
     var nm = t.name || "自定义主题";
-    askConfirm("删除自定义主题", "「" + nm + "」会被删掉，正在用它的话会回到「夜阑诸色」。", { danger: true, okLabel: "删除" }).then(function (yes) {
+    askConfirm("删除自定义主题", "「" + nm + "」会被删掉，正在用它的话会回到「暖炭陶土」。", { danger: true, okLabel: "删除" }).then(function (yes) {
       if (!yes) return;
       function done() {
         delete CUSTOM_THEMES[id];
         tePersistLocal();
-        if ((document.body.dataset.theme || "") === id) applyTheme("prism");
+        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");
