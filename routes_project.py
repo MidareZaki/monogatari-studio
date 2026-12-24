@@ -188,7 +188,7 @@ class ProjectRoutes:
 
     def _api_project(self):
         qs = parse_qs(urlparse(self.path).query)
-        d = (qs.get("dir") or [""])[0]
+        d = self._validate_project_dir((qs.get("dir") or [""])[0])
         pj = os.path.join(d, "project.json") if d else ""
         if not d or not os.path.isfile(pj):
             self._json({"ok": False, "error": "不是项目目录"}, 404)
@@ -307,9 +307,21 @@ class ProjectRoutes:
             return
         self._json({"ok": True, "chars": chaps[i]["chars"], "time": time.strftime("%H:%M:%S")})
 
+    def _validate_project_dir(self, d):
+        """校验项目目录必须位于 PROJECTS_ROOT 之下，防止路径越界。"""
+        d = (d or "").strip()
+        if not d:
+            return None
+        root = os.path.normcase(os.path.abspath(PROJECTS_ROOT))
+        target = os.path.normcase(os.path.abspath(d))
+        if target == root or not target.startswith(root + os.sep):
+            return None
+        return os.path.abspath(d)
+
     def _project_meta(self, d):
-        pj = os.path.join(d, "project.json") if d else ""
-        if not d or not os.path.isfile(pj):
+        safe_d = self._validate_project_dir(d)
+        pj = os.path.join(safe_d, "project.json") if safe_d else ""
+        if not safe_d or not os.path.isfile(pj):
             return None, None
         with open(pj, "r", encoding="utf-8") as f:
             return json.load(f), pj

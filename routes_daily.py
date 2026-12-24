@@ -16,7 +16,7 @@ class DailyRoutes:
         qs = parse_qs(urlparse(self.path).query)
         path = (qs.get("path") or [MAIN_DOC])[0]
         if not path:
-            self._json({"ok": False, "error": "缺少 path"}, 400)
+            self._json({"ok": False, "error": "还没指定要打开的文件"}, 400)
             return
         # 先校验白名单再看文件在不在，避免通过 404/403 的差异探测任意路径是否存在
         if not path_allowed(path):
@@ -54,7 +54,7 @@ class DailyRoutes:
         path = payload.get("path") or MAIN_DOC
         text = payload.get("text")
         if text is None:
-            self._json({"ok": False, "error": "缺少 text"}, 400)
+            self._json({"ok": False, "error": "没有收到要保存的正文内容"}, 400)
             return
         if not path_allowed(path):
             self._json({"ok": False, "error": "路径不在允许范围内：%s" % path}, 403)
@@ -113,10 +113,10 @@ class DailyRoutes:
         raw = (payload.get("path") or "").strip().strip('"')
         text = payload.get("text")
         if not raw:
-            self._json({"ok": False, "error": "缺少保存路径"}, 400)
+            self._json({"ok": False, "error": "请先选一个保存路径"}, 400)
             return
         if text is None:
-            self._json({"ok": False, "error": "缺少 text"}, 400)
+            self._json({"ok": False, "error": "没有收到要保存的正文内容"}, 400)
             return
         path = os.path.abspath(os.path.expanduser(raw))
         if os.path.splitext(path)[1].lower() not in (".txt", ".md", ".markdown"):

@@ -586,6 +586,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
     low = needle.lower()
     qlen = len(needle)
     per = 12
+    deadline = time.monotonic() + 3.0
 
     def ctx(text, pos):
         before = re.sub(r"\s+", " ", text[max(0, pos - 28):pos]).strip()
@@ -595,7 +596,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
     # 1) 书库
     try:
         for b in load_library().get("books", []):
-            if len(out["library"]) >= 40:
+            if len(out["library"]) >= 40 or time.monotonic() > deadline:
                 break
             p = b.get("path") or ""
             if not p or not os.path.isfile(p):
@@ -613,9 +614,10 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                 continue
             got = 0
             for ci, (ctitle, ctext) in enumerate(chaps):
-                if got >= per:
+                if got >= per or time.monotonic() > deadline:
                     break
-                pos = ctext.lower().find(low)
+                clow = ctext.lower()
+                pos = clow.find(low)
                 while pos >= 0 and got < per and len(out["library"]) < 40:
                     before, hit, after = ctx(ctext, pos)
                     out["library"].append({
@@ -624,7 +626,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                         "before": before, "hit": hit, "after": after,
                     })
                     got += 1
-                    pos = ctext.lower().find(low, pos + max(1, qlen))
+                    pos = clow.find(low, pos + max(1, qlen))
     except Exception:
         pass
 
@@ -633,9 +635,11 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
         root = projects_root
         if os.path.isdir(root):
             for name in sorted(os.listdir(root)):
+                if len(out["projects"]) >= 40 or time.monotonic() > deadline:
+                    break
                 d = os.path.join(root, name)
                 pj = os.path.join(d, "project.json")
-                if not os.path.isfile(pj) or len(out["projects"]) >= 40:
+                if not os.path.isfile(pj):
                     continue
                 try:
                     with open(pj, "r", encoding="utf-8") as f:
@@ -645,7 +649,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                 ptitle = meta.get("title") or name
                 got = 0
                 for ci, c in enumerate(meta.get("chapters") or []):
-                    if got >= per:
+                    if got >= per or time.monotonic() > deadline:
                         break
                     fp = os.path.join(d, "章节", c.get("file") or "")
                     if not os.path.isfile(fp):
@@ -654,7 +658,8 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                         text, _, _ = read_text(fp)
                     except Exception:
                         continue
-                    pos = text.lower().find(low)
+                    tlow = text.lower()
+                    pos = tlow.find(low)
                     while pos >= 0 and got < per and len(out["projects"]) < 40:
                         before, hit, after = ctx(text, pos)
                         out["projects"].append({
@@ -664,7 +669,7 @@ def search_sources(q, with_lore=True, projects_root="", main_doc=""):
                             "before": before, "hit": hit, "after": after,
                         })
                         got += 1
-                        pos = text.lower().find(low, pos + max(1, qlen))
+                        pos = tlow.find(low, pos + max(1, qlen))
     except Exception:
         pass
 
@@ -809,6 +814,8 @@ def data_restore(zip_path, safety_dir):
             base = os.path.join(app_dir(), "data")
             os.makedirs(base, exist_ok=True)
             tmp = tempfile.mkdtemp(prefix="ws-restore-")
+            max_bytes = 512 * 1024 * 1024
+            actual_total = 0
             try:
                 root_abs = os.path.abspath(tmp) + os.sep
                 for inf, rel in plan:
@@ -821,6 +828,9 @@ def data_restore(zip_path, safety_dir):
                             buf = src.read(1024 * 256)
                             if not buf:
                                 break
+                            actual_total += len(buf)
+                            if actual_total > max_bytes:
+                                return False, "备份文件实际解压内容过大（超过 512 MB）"
                             dst.write(buf)
                 try:
                     safety, _, _ = data_backup(safety_dir)

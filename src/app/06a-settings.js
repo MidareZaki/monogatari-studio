@@ -200,14 +200,14 @@
   function loadHistory() {
     var box = $("#histList");
     if (!window.WSAPI || !window.WSAPI.available) {
-      if (box) box.innerHTML = '<div class="hist-empty">未连接本地服务，读不到历史版本。</div>';
+      if (box) box.innerHTML = '<div class="hist-empty">还没连上桌面服务，暂时读不到历史版本</div>';
       return;
     }
     if (box) box.innerHTML = '<div class="hist-empty">正在读取…</div>';
     window.WSAPI.history().then(function (r) {
       renderHistory(r && r.items);
     }).catch(function (e) {
-      if (box) box.innerHTML = '<div class="hist-empty">读取失败：' + e.message + "</div>";
+      if (box) box.innerHTML = '<div class="hist-empty">读取失败：' + esc((e && e.message) || "") + "</div>";
     });
   }
 
@@ -333,7 +333,7 @@
     $("#histDiffBtn").addEventListener("click", function () {
       if (!histSel) { flashStatus("先点选一份历史版本吧", "warn"); return; }
       if (!window.WSAPI || !window.WSAPI.available) {
-        flashStatus("还没连上本地服务，暂时没法对比", "err");
+        flashStatus("还没连上桌面服务，暂时没法对比", "err");
         return;
       }
       window.WSAPI.historyContent(histSel).then(function (r) {
@@ -371,7 +371,7 @@
       return;
     }
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("还没连上本地服务，暂时没法恢复", "err");
+      flashStatus("还没连上桌面服务，暂时没法恢复", "err");
       return;
     }
     window.WSAPI.historyContent(histSel).then(function (r) {

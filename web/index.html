@@ -189,7 +189,7 @@
             <div class="libtitle">书库 <span class="libcount" id="libCount">0 本</span></div>
             <div class="libtools">
               <input class="libsearch" id="libSearch" placeholder="搜索书名…" aria-label="搜索书名">
-              <button class="btn ghost" id="btnLibFulltext" title="在全部书的正文里搜搜索框里的词">搜正文</button>
+              <button class="btn ghost" id="btnLibFulltext" title="在书库所有书的正文里搜索">搜正文</button>
               <button class="btn ghost" id="btnReadHistory" title="最近读过的 30 本书：点一条接着读">阅读历史</button>
               <select class="libsort" id="libSort" aria-label="书库排序" title="排序方式">
                 <option value="time-desc">最近修改</option>
@@ -793,7 +793,7 @@
                   <div><kbd>Ctrl</kbd><kbd>B</kbd><span>收起侧栏</span></div>
                   <div><kbd>Ctrl</kbd><kbd>[</kbd><span>收起目录</span></div>
                   <div><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>[</kbd><span>插入「」</span></div>
-                  <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收起仪表</span></div>
+                  <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收放辅助区</span></div>
                   <div><kbd>F9</kbd><span>专注模式</span></div>
                   <div><kbd>←</kbd><kbd>→</kbd><span>阅读翻章</span></div>
                   <div><kbd>Esc</kbd><span>关闭弹层 / 返回</span></div>
@@ -1499,14 +1499,13 @@
       <div><kbd>Ctrl</kbd><kbd>B</kbd><span>收起侧栏</span></div>
       <div><kbd>Ctrl</kbd><kbd>[</kbd><span>收起目录</span></div>
       <div><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>[</kbd><span>插入「」</span></div>
-      <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收起仪表</span></div>
+      <div><kbd>Ctrl</kbd><kbd>]</kbd><span>收放辅助区</span></div>
       <div><kbd>F9</kbd><span>专注模式</span></div>
       <div><kbd>←</kbd><kbd>→</kbd><span>阅读翻章</span></div>
       <div><kbd>Esc</kbd><span>关闭弹层</span></div>
     </div>
     <p class="modalnote">
-      本地优先：你的稿子只存在自己电脑里，不联网。书库、设置和备份都在程序目录的 <code>data\</code>；
-      主稿与项目默认在 <code>data\workspace\</code>（可用环境变量 WS_WORKSPACE 调整）。
+      本地优先：稿子、书库、设定和备份都只保存在程序目录的 <code>data\</code> 里，不联网、不上传。
     </p>
     <div class="modalfoot">
       <button class="btn ghost" id="helpGuide">新手指引</button>
@@ -1519,7 +1518,7 @@
 <div class="modal" role="dialog" aria-modal="true" id="fileDialog" hidden>
   <div class="modalbox">
     <h3 id="fdTitle">打开文件</h3>
-    <p class="modalnote" id="fdNote">原型：模拟系统文件对话框，确认后只改界面。</p>
+    <p class="modalnote" id="fdNote">选一个路径或输入文件名即可。</p>
     <div class="fd-path">
       <span class="fd-dir">路径</span>
       <input id="fdName" value="未命名.txt" spellcheck="false">

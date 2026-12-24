@@ -24,12 +24,24 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_API_TOKEN = ""
 
 
-def call(url, data=None, method=None):
+def _fetch_token(base):
+    import re
+    with urllib.request.urlopen(base + "/index.html", timeout=10) as r:
+        html = r.read().decode("utf-8", "replace")
+    m = re.search(r'<meta\s+name="ws-token"\s+content="([^"]+)"', html)
+    return m.group(1) if m else ""
+
+
+def call(url, data=None, method=None, token=None):
     """发请求。data 为 dict 时按 JSON POST；返回 (状态码, JSON 或 bytes)。"""
     body = None
     headers = {}
+    tok = _API_TOKEN if token is None else token
+    if tok:
+        headers["X-WS-Token"] = tok
     if data is not None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json; charset=utf-8"
@@ -98,6 +110,8 @@ class SmokeTest(unittest.TestCase):
         if not cls.base:
             cls.proc.kill()
             raise RuntimeError("服务没能在 30 秒内启动")
+        global _API_TOKEN
+        _API_TOKEN = _fetch_token(cls.base)
 
     @classmethod
     def tearDownClass(cls):
@@ -1335,6 +1349,8 @@ class CleanEnvTest(unittest.TestCase):
         if not cls.base:
             cls.proc.kill()
             raise RuntimeError("干净环境服务没能启动")
+        global _API_TOKEN
+        _API_TOKEN = _fetch_token(cls.base)
 
     @classmethod
     def tearDownClass(cls):
@@ -1386,6 +1402,26 @@ class CleanEnvTest(unittest.TestCase):
             opf = z.read("OEBPS/content.opf").decode("utf-8")
         self.assertIn("测试笔名", opf)
         self.assertNotIn("乱" + "崎", opf)
+
+    def test_05_security_hardening(self):
+        # 1) POST 缺少或错误 X-WS-Token 应被拒绝（403）
+        code, j = call(self.base + "/api/settings", {"settings": {"penName": "hack"}}, token="")
+        self.assertEqual(code, 403, j)
+        code, j = call(self.base + "/api/settings", {"settings": {"penName": "hack"}}, token="wrong-token")
+        self.assertEqual(code, 403, j)
+        # 2) /index.html 响应带 CSP 与 nosniff
+        with urllib.request.urlopen(self.base + "/index.html", timeout=10) as r:
+            csp = r.headers.get("Content-Security-Policy") or ""
+            nosniff = r.headers.get("X-Content-Type-Options") or ""
+        self.assertIn("script-src 'self'", csp)
+        self.assertEqual(nosniff.lower(), "nosniff")
+        # 3) _validate_project_dir：项目目录在 PROJECTS_ROOT 之外即使有 project.json 也应拒绝（404）
+        outside = os.path.join(self.tmp, "outside_proj")
+        os.makedirs(outside, exist_ok=True)
+        with open(os.path.join(outside, "project.json"), "w", encoding="utf-8") as f:
+            json.dump({"title": "越界项目", "chapters": []}, f)
+        code, j = call(self.base + "/api/project?dir=" + urllib.parse.quote(outside))
+        self.assertEqual(code, 404, j)
 
 
 if __name__ == "__main__":

@@ -219,7 +219,7 @@
   $("#dockRemove").addEventListener("click", function () {
     if (!batchSel.size) return;
     var ids = Array.from(batchSel);
-    askConfirm("移出书库？", "把选中的 " + ids.length + " 这本书只是从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
+    askConfirm("移出书库？", "这 " + ids.length + " 本书只会从书架列表里移出，电脑里的原文件会原封不动留着，想看随时能再导回来")
       .then(function (yes) {
         if (!yes) return null;
         var jobs = [];

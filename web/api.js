@@ -6,8 +6,18 @@
 (function () {
   "use strict";
 
+  function getToken() {
+    var m = document.querySelector('meta[name="ws-token"]');
+    return m ? (m.getAttribute("content") || "") : "";
+  }
+
   function req(path, opt) {
-    return fetch(path, opt).then(function (r) {
+    var tok = getToken();
+    var opts = opt ? Object.assign({}, opt) : {};
+    if (tok) {
+      opts.headers = Object.assign({}, opts.headers || {}, { "X-WS-Token": tok });
+    }
+    return fetch(path, opts).then(function (r) {
       if (!r.ok) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           throw new Error((j && j.error) || ("HTTP " + r.status));

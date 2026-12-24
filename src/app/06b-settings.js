@@ -226,7 +226,7 @@
     var box = $("#selfcheckList");
     if (!box) return;
     if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.selfcheck) {
-      box.innerHTML = '<div class="sc-empty">浏览器模式：还没连上本地服务，无法自检。</div>';
+      box.innerHTML = '<div class="sc-empty">当前是浏览器预览模式，连上桌面端后就能自检了。</div>';
       return;
     }
     box.innerHTML = '<div class="sc-row" data-s="run"><span class="sc-dot"></span>' +
@@ -408,18 +408,18 @@
     if (od) od.addEventListener("click", function () {
       if (window.WSAPI && window.WSAPI.openFolder) {
         window.WSAPI.openFolder("data").catch(wsCatch("app"));
-      } else flashStatus("未连接本地服务", "warn");
+      } else flashStatus("还没连上桌面服务", "warn");
     });
     var ow = $("#btnOpenWorkspaceFolder");
     if (ow) ow.addEventListener("click", function () {
       if (window.WSAPI && window.WSAPI.openFolder) {
         window.WSAPI.openFolder("workspace").catch(wsCatch("app"));
-      } else flashStatus("未连接本地服务", "warn");
+      } else flashStatus("还没连上桌面服务", "warn");
     });
 
     var ba = $("#btnBackupAll");
     if (ba) ba.addEventListener("click", function () {
-      if (!window.WSAPI || !window.WSAPI.backupAll) { flashStatus("未连接本地服务", "warn"); return; }
+      if (!window.WSAPI || !window.WSAPI.backupAll) { flashStatus("还没连上桌面服务", "warn"); return; }
       flashStatus("正在备份全部数据…", "warn");
       window.WSAPI.backupAll().then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.error) || "备份失败");
@@ -431,7 +431,7 @@
 
     var br = $("#btnRestoreAll");
     if (br) br.addEventListener("click", function () {
-      if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("未连接本地服务", "warn"); return; }
+      if (!window.WSAPI || !window.WSAPI.backupRestore) { flashStatus("还没连上桌面服务", "warn"); return; }
       function go(path) {
         if (!path) return;
         askConfirm("从备份恢复？", "这会用备份覆盖现在的设置、书库、设定、稿子和音乐偏好；别担心，动手前会先帮你备份一份当前的", { danger: true, okLabel: "恢复" }).then(function (ok) {

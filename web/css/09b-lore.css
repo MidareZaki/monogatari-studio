@@ -216,16 +216,6 @@ body.lore-dragging .lore-card:hover:not(.lore-drag-ghost) { transform: none; box
 .lf-field select:focus,
 .lf-field textarea:focus { border-color: var(--accent); }
 .lf-field textarea { min-height: 110px; line-height: 1.85; resize: vertical; }
-body.notebook-lines .lf-field textarea {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(1.85em - 1px),
-    var(--line) calc(1.85em - 1px),
-    var(--line) 1.85em
-  );
-  background-attachment: local;
-}
 
 .lf-colors { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .lf-swatch {
@@ -290,16 +280,6 @@ body.notebook-lines .lf-field textarea {
   color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: 10px;
   padding: 16px 20px; outline: none;
-}
-body.notebook-lines .lf-focus-ta {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(1.9em - 1px),
-    var(--line) calc(1.9em - 1px),
-    var(--line) 1.9em
-  );
-  background-attachment: local;
 }
 .lf-focus-ta:focus { border-color: var(--accent); }
 

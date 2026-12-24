@@ -109,6 +109,7 @@ class _SafeZip:
         self.names = set()
         self.sizes = {}
         self.infos = {}
+        self.total_read = 0
         for info in infos:
             if info.flag_bits & 0x1:
                 self.close()
@@ -132,10 +133,21 @@ class _SafeZip:
         n = _norm_zip_name(name)
         if not n or n not in self.names:
             raise EpubError("EPUB 内缺少文件：%s" % name)
-        data = self.z.read(self.infos[n])       # 用扫描时的 ZipInfo 读，避免 ./ 或 \ 路径名不匹配
-        if len(data) > MAX_ENTRY_SIZE:
-            raise EpubError("EPUB 内文件过大：%s" % name)
-        return data
+        chunks = []
+        entry_len = 0
+        with self.z.open(self.infos[n]) as src:
+            while True:
+                buf = src.read(256 * 1024)
+                if not buf:
+                    break
+                entry_len += len(buf)
+                if entry_len > MAX_ENTRY_SIZE:
+                    raise EpubError("EPUB 内文件过大：%s" % name)
+                self.total_read += len(buf)
+                if self.total_read > MAX_TOTAL_UNCOMPRESSED:
+                    raise EpubError("EPUB 解压后过大，无法打开")
+                chunks.append(buf)
+        return b"".join(chunks)
 
     def read_text(self, name):
         return self.read(name).decode("utf-8", "replace")

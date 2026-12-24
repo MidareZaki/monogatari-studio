@@ -16,6 +16,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -681,6 +682,19 @@ class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):  # noqa: D401 - 故意静默
         pass
 
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; "
+            "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        )
+        super().end_headers()
+
+
+API_TOKEN = os.environ.get("WS_API_TOKEN") or secrets.token_hex(24)
+
 
 class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_project.ProjectRoutes,
                   routes_lore.LoreRoutes, routes_misc.MiscRoutes, routes_themes.ThemeRoutes, QuietHandler):
@@ -799,18 +813,40 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
     }
 
     def do_GET(self):
-        name = self.GET_ROUTES.get(urlparse(self.path).path)
+        path = urlparse(self.path).path
+        name = self.GET_ROUTES.get(path)
         if name:
             getattr(self, name)()
             return
+        if path in ("/", "/index.html"):
+            idx = os.path.join(self.directory, "index.html")
+            if os.path.isfile(idx):
+                with open(idx, "r", encoding="utf-8") as f:
+                    html = f.read()
+                meta = '<meta name="ws-token" content="%s">' % API_TOKEN
+                if "<head>" in html:
+                    html = html.replace("<head>", "<head>\n  " + meta, 1)
+                else:
+                    html = meta + "\n" + html
+                body = html.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
         super().do_GET()
 
     def do_POST(self):
+        if self.headers.get("X-WS-Token") != API_TOKEN:
+            self._json({"ok": False, "error": "本地访问令牌已失效，请刷新页面重试"}, 403)
+            return
         name = self.POST_ROUTES.get(urlparse(self.path).path)
         if name:
             getattr(self, name)()
             return
-        self._json({"ok": False, "error": "未知接口"}, 404)
+        self._json({"ok": False, "error": "未知的接口地址"}, 404)
 
     # ---------- 留在 AppHandler 的接口（会改模块级全局 / 基础工具） ----------
     def _api_openfile(self):
@@ -948,7 +984,7 @@ class AppHandler(routes_library.LibraryRoutes, routes_daily.DailyRoutes, routes_
             _mci_run(seek_job)
             self._json({"ok": True, "state": music_state()})
             return
-        self._json({"ok": False, "error": "未知操作"}, 400)
+        self._json({"ok": False, "error": "不太明白这个操作"}, 400)
 
 
 # --------------------------------------------------------------------------- #

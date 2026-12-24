@@ -63,11 +63,17 @@
     });
   }
 
+  var libFilterTimer = 0;
   $("#libSearch").addEventListener("input", function () {
     /* 输入只过滤书名；正文命中是上一次「搜正文」留下的旧结果，立刻收起 */
     libSearchSeq++;
     hideLibHits();
-    renderLibrary(this.value);
+    var val = this.value;
+    if (libFilterTimer) clearTimeout(libFilterTimer);
+    libFilterTimer = setTimeout(function () {
+      libFilterTimer = 0;
+      renderLibrary(val);
+    }, 100);
   });
 
   var btnLibFulltext = $("#btnLibFulltext");
@@ -180,7 +186,7 @@
     }
 
     if (act === "delete") {
-      askConfirm("移出书库？", "《" + book.title + "》只会从书库列表里收起来，电脑里的 TXT 不会删掉，想看随时能再导回来")
+      askConfirm("移出书库？", "《" + book.title + "》只会从书架列表里移出，电脑里的原文件会原封不动留着，想看随时能再导回来")
         .then(function (yes) {
           if (!yes) return;
           return window.WSAPI.libraryRemove(book.id, book.path).then(function (r) {
@@ -326,7 +332,7 @@
 
   function doImport(path) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("还没连上本地服务，暂时没法导入", "err");
+      flashStatus("还没连上桌面服务，暂时没法导入", "err");
       return;
     }
     flashStatus("正在识别章节…", "warn");
@@ -348,7 +354,7 @@
   /* 批量导入：串行调用，避免 library.json 并发写 */
   function importMany(paths) {
     if (!window.WSAPI || !window.WSAPI.available) {
-      flashStatus("还没连上本地服务，暂时没法导入", "err");
+      flashStatus("还没连上桌面服务，暂时没法导入", "err");
       return;
     }
     var total = paths.length, done = 0, ok = 0, fail = 0, firstErr = "";
