@@ -340,12 +340,17 @@
       if (!raf) raf = requestAnimationFrame(flush);
     });
 
+    /* 顶栏（可拖窗的把手区）里的上边命中让给「拖窗口移动」：
+       顶栏本身就贴着窗口最上沿，不能一边当缩放手柄一边不能拖窗 */
+    var HEADER_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
+
     document.addEventListener("mousedown", function (e) {
       if (!ready() || e.button !== 0) return;
       /* 右侧「进度」抽屉把手贴着窗口右缘，点它要能开合抽屉，不能被缩放热区截走 */
       if (e.target && e.target.closest && e.target.closest(".gauge-handle")) return;
       var dir = edgeAt(e.clientX, e.clientY);
       if (!dir) return;
+      if (dir === "n" && e.target && e.target.closest && e.target.closest(HEADER_ZONE)) return;
       e.preventDefault();
       e.stopPropagation();     /* 别让自绘标题栏的拖动逻辑抢走边缘 */
       var sx = e.screenX, sy = e.screenY;

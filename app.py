@@ -1137,7 +1137,11 @@ class Api:
                                                 ctypes.c_int, ctypes.c_int,
                                                 ctypes.c_int, ctypes.c_int, ctypes.c_uint]
                 user32.SetWindowPos.restype = wintypes.BOOL
-                hwnd = int(w.native.Handle)
+                hw = w.native.Handle          # pythonnet System.IntPtr，不能直接 int()
+                try:
+                    hwnd = int(hw.ToInt32())
+                except AttributeError:
+                    hwnd = int(hw)
                 try:
                     scale = float(w.native._scale) or 1.0
                 except Exception:

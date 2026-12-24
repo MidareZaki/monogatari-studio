@@ -337,8 +337,8 @@
           { key: "F3", run: function () { stepFind(1); return true; } },
           { key: "Shift-F3", run: function () { stepFind(-1); return true; } },
           /* 分割线行：回车 / 退格 / Delete 都不逐字改它，整行一次删/另起一行 */
-          { key: "Backspace", run: function (view) { return dividerKeyDelete(view, "back"); } },
-          { key: "Delete", run: function (view) { return dividerKeyDelete(view, "fwd"); } },
+          { key: "Backspace", run: function (view) { return annoKeyDelete(view, "back") || dividerKeyDelete(view, "back"); } },
+          { key: "Delete", run: function (view) { return annoKeyDelete(view, "fwd") || dividerKeyDelete(view, "fwd"); } },
           { key: "Enter", run: function (view) { return dividerKeyEnter(view); } }
         ])),
         CM.EditorView.lineWrapping,
@@ -1037,6 +1037,57 @@
     if (dir === "fwd" && sel.head === line.to && line.number < st.doc.lines) {
       var next = st.doc.line(line.number + 1);
       if (isDividerLineText(next.text)) return removeDividerLineAt(view, next);
+    }
+    return false;
+  }
+
+  /* 行内批注【批注：…】：编辑内容（退格/删除）时不许把前缀或收尾的 】 拆掉，
+     否则正则不再命中就会「退回成普通文本」。空批注按退格可整条删掉。 */
+  function annoKeyDelete(view, dir) {
+    var st = view.state, sel = st.selection.main;
+    if (!sel.empty) return false;
+    var line = st.doc.lineAt(sel.head);
+    var text = line.text;
+    if (text.indexOf("【批注：") < 0) return false;
+    var re = /【批注：([^】\n]*)】/g, m;
+    while ((m = re.exec(text))) {
+      var s0 = line.from + m.index;
+      var e0 = s0 + m[0].length;
+      var cStart = s0 + 4;            /* 【批注： 之后的正文起点 */
+      var cEnd = e0 - 1;              /* 】 的位置 */
+      var pos = sel.head;
+      if (pos < s0 || pos > e0) continue;
+      var empty = (m[1].length === 0);
+      if (dir === "back") {
+        if (pos > s0 && pos <= cStart) {
+          /* 光标在【批注：内部或紧跟冒号后：退格会删界符 */
+          if (empty && pos === cStart) {
+            view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
+          }
+          return true;
+        }
+        if (pos === e0) {
+          /* 光标紧跟在 】 后面：退格不该删 】 */
+          if (empty) {
+            view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
+          } else {
+            /* 删正文的最后一个字，再放回正文末尾 */
+            view.dispatch({ changes: { from: cEnd - 1, to: cEnd, insert: "" },
+                            selection: { anchor: cEnd - 1 } });
+          }
+          return true;
+        }
+        return false;
+      }
+      /* Delete（向后删） */
+      if (pos >= s0 && pos < cStart) return true;      /* 删正文前会删到前缀 */
+      if (pos === cEnd) {
+        if (empty) {
+          view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
+        }
+        return true;                                   /* 不让删 】 */
+      }
+      return false;
     }
     return false;
   }

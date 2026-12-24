@@ -265,8 +265,14 @@ body.batch-mode .cover-tags { right: 30px; }
   padding: 18px 20px 40px;
   align-content: start;
 }
-/* 连载项目库的卡默认大一号（书库 150，项目卡 200） */
-#serialGrid { --card-min: 200px; }
+/* 连载项目库的卡默认大一号（书库 150，项目卡 200）；
+   列宽用固定值（不用 1fr 拉伸）：拖动窗口 / 收起侧栏只改每行列数，卡片大小始终固定 */
+#serialGrid {
+  --card-min: 200px;
+  grid-template-columns: repeat(auto-fill, var(--card-min));
+  justify-content: start;
+  scrollbar-gutter: stable;
+}
 
 /* 书卡大小滑块 */
 .cardzoom {
