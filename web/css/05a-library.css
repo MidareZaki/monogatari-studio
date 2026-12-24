@@ -50,6 +50,8 @@
 
 /* 正文搜索结果：书卡上方一排命中条目，点一条直接进对应章节 */
 .libhits {
+  /* 书库是 flex 列（.library），书多时 .thumbgrid 会把默认 flex-shrink:1 的这块压成 0 高 —— 必须固定不参与收缩 */
+  flex: none;
   margin: 4px 0 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);

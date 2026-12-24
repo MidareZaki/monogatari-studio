@@ -205,11 +205,21 @@
       view.dispatch({ effects: setEffect.of(val) });
     }
 
-    return { field: field, deco: deco, apply: apply, clearRange: clearRange,
+    /* 让样式改动可撤销（CM6 history 通过 invertedEffects 收集要回滚的 state effects） */
+    var invert = CM.invertedEffects ? CM.invertedEffects.of(function (tr) {
+      for (var i = 0; i < tr.effects.length; i++) {
+        if (tr.effects[i].is(setEffect)) {
+          return [setEffect.of(tr.startState.field(field))];
+        }
+      }
+      return [];
+    }) : [];
+
+    return { field: field, deco: deco, invert: invert, apply: apply, clearRange: clearRange,
              serialize: serialize, setAll: setAll };
   })();
 
-  function textStyleExt() { return textStyle ? [textStyle.field, textStyle.deco] : []; }
+  function textStyleExt() { return textStyle ? [textStyle.field, textStyle.deco, textStyle.invert] : []; }
   function serialStyleData() { return textStyle && cmSerial ? textStyle.serialize(cmSerial) : []; }
   function applySerialStyleData(arr) { if (textStyle && cmSerial) textStyle.setAll(cmSerial, arr || []); }
 

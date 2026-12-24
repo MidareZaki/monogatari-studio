@@ -99,7 +99,7 @@ async function main() {
       (await page.locator("#titlebar #btnFind, #titlebar #btnHistory, #titlebar #btnFocus").count()) === 0 &&
       await page.evaluate(() => {
         const groups = Array.from(document.querySelectorAll(".bottomtools .bt-group")).map((g) => g.dataset.group).join(",");
-        return groups === "edit,check,docs,tools,file" &&
+        return groups === "edit,style,check,docs,tools,file" &&
           !!document.querySelector('.bottomtools .bt-group[data-group="check"] #btnFind') &&
           !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnHistory') &&
           !!document.querySelector('.bottomtools .bt-group[data-group="tools"] #btnFocus');

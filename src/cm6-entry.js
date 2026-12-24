@@ -2,7 +2,7 @@
 import { EditorView, basicSetup } from "codemirror";
 import { EditorState, Compartment, Prec, StateField, StateEffect } from "@codemirror/state";
 import { keymap, Decoration } from "@codemirror/view";
-import { undo, redo } from "@codemirror/commands";
+import { undo, redo, invertedEffects } from "@codemirror/commands";
 import {
   SearchQuery,
   setSearchQuery,
@@ -25,6 +25,7 @@ window.CM6 = {
   Decoration,
   undo,
   redo,
+  invertedEffects,
   /* 查找：search() 负责匹配高亮，setSearchQuery 设置关键词，
      findNext / findPrevious 负责跳转（界面上自己算“第几处”）。 */
   SearchQuery,
