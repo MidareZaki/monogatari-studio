@@ -307,6 +307,13 @@
 .citem.dropbefore { box-shadow: inset 0 2px 0 var(--accent); }
 .citem.dropafter { box-shadow: inset 0 -2px 0 var(--accent); }
 
+/* 章节列表：当前打开的章节高亮；鼠标划过别的章节时弱一级的高亮（丝滑过渡） */
+.citem { transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease; }
+.citem:hover { background: var(--face-2); border-color: var(--line-strong); color: var(--text); }
+.citem:not(.on):hover { background: var(--accent-soft); border-color: var(--line-strong); }
+.citem.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.citem.on .no, .citem.on .cw { color: var(--accent); }
+
 /* 连载：近 7 天字数小柱图（带日期与字数） */
 .spark-head {
   margin-top: auto;

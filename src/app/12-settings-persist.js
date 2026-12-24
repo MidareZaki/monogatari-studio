@@ -175,6 +175,7 @@
       dailyGoal: dailyGoal,
       statsIncludeSerial: statsIncludeSerial,
       formatIndent: !!formatIndent,
+      dividerStyle: dividerStyle,
       workshopName: workshopName,
       penName: penName,
       onboarded: onboardingDone,
@@ -310,6 +311,10 @@
     if ($("#setStatsSerial")) $("#setStatsSerial").checked = statsIncludeSerial;
     if (typeof s.formatIndent === "boolean") formatIndent = s.formatIndent;
     if ($("#setFormatIndent")) $("#setFormatIndent").checked = formatIndent;
+    if (typeof s.dividerStyle === "string" && s.dividerStyle.trim()) {
+      dividerStyle = s.dividerStyle.trim();
+      if ($("#setDividerStyle")) $("#setDividerStyle").value = dividerStyle;
+    }
     if (s.boot) {
       bootMode = s.boot;
       $$("#segBoot .seg-btn").forEach(function (b) {

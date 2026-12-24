@@ -65,6 +65,8 @@
   <symbol id="i-indent" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M11 12h9"/><path d="M4 18h16"/><path d="M4 9l3 3-3 3"/></symbol>
   <symbol id="i-clearfmt" viewBox="0 0 24 24"><path d="M7 21l-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="M5 11l9 9"/></symbol>
   <symbol id="i-highlight" viewBox="0 0 24 24"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
+  <symbol id="i-divider" viewBox="0 0 24 24"><path d="M3 12h6"/><path d="M15 12h6"/><path d="M12 8.5l1.6 2.2L12 13l-1.6-2.3z"/></symbol>
+  <symbol id="i-block" viewBox="0 0 24 24"><path d="M5 5h14"/><path d="M5 10h9"/><path d="M5 15h14"/><path d="M5 20h9"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -712,6 +714,13 @@
                     <button class="set-reset" data-reset-btn="formatIndent" title="恢复默认">默认</button>
                   </div>
                 </div>
+                <div class="set-row" data-reset="dividerStyle" data-keywords="分割线 分隔线 样式 符号 divider">
+                  <div class="set-label"><b>分割线样式</b><span>正文里点「分割线」插进去的样子；导出 TXT 等纯文本时会自动变成 ——————样式————————</span></div>
+                  <div class="set-ctrl">
+                    <input id="setDividerStyle" class="sd-text" maxlength="24" placeholder="★   ★   ★" spellcheck="false" style="max-width:160px">
+                    <button class="set-reset" data-reset-btn="dividerStyle" title="恢复默认">默认</button>
+                  </div>
+                </div>
                 <div class="set-row" data-reset="boot" data-keywords="启动 恢复 空白 行为">
                   <div class="set-label"><b>启动时</b><span>下次回来时，是接着上次写，还是给你一张白纸</span></div>
                   <div class="set-ctrl">
@@ -968,6 +977,12 @@
         </button>
         <button class="bt-btn" id="btnStyleClear" title="清除选中文字的样式" aria-label="清样式">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-clearfmt"/></svg>
+        </button>
+        <button class="bt-btn" id="btnInsertDivider" title="插入分割线" aria-label="分割线">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-divider"/></svg>
+        </button>
+        <button class="bt-btn" id="btnBlockMenu" title="文字块：引文 / 诗词 / 书信文书 / 恢复正文 / 插入批注" aria-label="文字块">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-block"/></svg>
         </button>
       </div>
       <span class="bt-sep st-sep"></span>

@@ -72,7 +72,7 @@
   var textStyle = (function () {
     var CM = window.CM6;
     if (!CM || !CM.StateField || !CM.StateEffect || !CM.Decoration) return null;
-    var KINDS = ["b", "i", "u", "c", "f", "h"];
+    var KINDS = ["b", "i", "u", "c", "f", "h", "q", "v", "l"];
     var FONTS = {
       song: '"SimSun", "Songti SC", "STSong", serif',
       hei: '"SimHei", "Heiti SC", "Microsoft YaHei", sans-serif',
@@ -82,7 +82,7 @@
     };
     var setEffect = CM.StateEffect.define();
 
-    function blank() { return { b: [], i: [], u: [], c: [], f: [], h: [] }; }
+    function blank() { return { b: [], i: [], u: [], c: [], f: [], h: [], q: [], v: [], l: [] }; }
 
     function mapVal(val, changes) {
       var out = blank();
@@ -124,6 +124,21 @@
       add("c", function (r) { return "color:" + (STYLE_COLOR_RE.test(String(r[2] || "")) ? r[2] : "#ff6b6b"); });
       add("f", function (r) { return "font-family:" + (FONTS[r[2]] || FONTS.song); });
       add("h", function (r) { return hlCss(r[2]); });
+      /* 文字块（引文 / 诗词 / 书信文书）：按行加 class（CM6 Decoration.line） */
+      [["q", "ws-blk-quote"], ["v", "ws-blk-verse"], ["l", "ws-blk-letter"]].forEach(function (pair) {
+        (val[pair[0]] || []).forEach(function (r) {
+          var f = Math.max(0, Math.min(r[0], len));
+          var t = Math.max(0, Math.min(r[1], len));
+          var line = state.doc.lineAt(f);
+          var guard = 0;
+          for (;;) {
+            ranges.push(CM.Decoration.line({ class: pair[1] }).range(line.from));
+            guard++;
+            if (line.to >= t || line.to >= len || guard > 4000) break;
+            line = state.doc.lineAt(line.to + 1);
+          }
+        });
+      });
       if (!ranges.length) return CM.Decoration.none;
       return CM.Decoration.set(ranges, true);
     });
@@ -171,7 +186,7 @@
       var list = cur[kind] || [];
       var has = value !== "" && covered(list, from, to, (kind === "c" || kind === "f" || kind === "h") ? value : undefined);
       var rest = cut(list, from, to);
-      var next = { b: cur.b, i: cur.i, u: cur.u, c: cur.c, f: cur.f, h: cur.h };
+      var next = { b: cur.b, i: cur.i, u: cur.u, c: cur.c, f: cur.f, h: cur.h, q: cur.q, v: cur.v, l: cur.l };
       if (value === "" || has) {
         next[kind] = merge(rest);
       } else {
@@ -186,6 +201,14 @@
       var cur = view.state.field(field);
       var next = {};
       KINDS.forEach(function (k) { next[k] = merge(cut(cur[k] || [], from, to)); });
+      view.dispatch({ effects: setEffect.of(next) });
+    }
+
+    function clearBlocks(view, from, to) {
+      var cur = view.state.field(field);
+      var next = blank();
+      KINDS.forEach(function (k) { next[k] = cur[k] || []; });
+      ["q", "v", "l"].forEach(function (k) { next[k] = merge(cut(next[k], from, to)); });
       view.dispatch({ effects: setEffect.of(next) });
     }
 
@@ -228,7 +251,7 @@
     }) : [];
 
     return { field: field, deco: deco, invert: invert, apply: apply, clearRange: clearRange,
-             serialize: serialize, setAll: setAll };
+             clearBlocks: clearBlocks, serialize: serialize, setAll: setAll };
   })();
 
   function textStyleExt() { return textStyle ? [textStyle.field, textStyle.deco, textStyle.invert] : []; }
@@ -903,4 +926,142 @@
       syncIndent();
       flashStatus(onNow ? "已开启首行缩进两格" : "已关闭首行缩进", "ok");
     });
+  })();
+
+
+  /* ================================================================
+     分割线快捷插入 / 文字块（引文 / 诗词 / 书信文书 / 恢复正文 / 插入批注）
+     ================================================================ */
+  function insertDividerLine() {
+    var v = writingEditor();
+    if (!v) return;
+    var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim() || "★   ★   ★";
+    var sel = v.state.selection.main;
+    var line = v.state.doc.lineAt(sel.from);
+    if (!line.text.trim()) {
+      v.dispatch({ changes: { from: line.from, to: line.to, insert: style },
+                   selection: { anchor: line.from + style.length } });
+    } else {
+      var ins = "\n" + style;
+      v.dispatch({ changes: { from: line.to, to: line.to, insert: ins },
+                   selection: { anchor: line.to + ins.length } });
+    }
+    markDirty();
+    flashStatus("已插入分割线：" + style, "ok");
+    v.focus();
+  }
+
+  function applyBlockKind(kind, okMsg) {
+    if (!textStyle) return;
+    var v = writingEditor();
+    if (!v) return;
+    var sel = v.state.selection.main;
+    var from = v.state.doc.lineAt(sel.from).from;
+    var to = v.state.doc.lineAt(sel.to).to;
+    var on = textStyle.apply(v, kind, 1, from, to);
+    markDirty();
+    flashStatus(on ? okMsg : "已恢复正文", "ok");
+  }
+
+  function clearBlockKinds() {
+    if (!textStyle) return;
+    var v = writingEditor();
+    if (!v) return;
+    var sel = v.state.selection.main;
+    var from = v.state.doc.lineAt(sel.from).from;
+    var to = v.state.doc.lineAt(sel.to).to;
+    textStyle.clearBlocks(v, from, to);
+    markDirty();
+    flashStatus("已恢复正文", "ok");
+  }
+
+  function insertAnnotation() {
+    var v = writingEditor();
+    if (!v) return;
+    var sel = v.state.selection.main;
+    askText("插入批注（写在正文里的旁注）", "", true).then(function (txt) {
+      if (txt === null) return;
+      var body = "【批注：" + String(txt || "").trim() + "】";
+      var cur = v.state.selection.main;
+      v.dispatch({ changes: { from: cur.to, to: cur.to, insert: body },
+                   selection: { anchor: cur.to + body.length } });
+      markDirty();
+      flashStatus("已插入批注", "ok");
+      v.focus();
+    });
+  }
+
+  function openBlockMenu(anchor) {
+    openMenu([
+      { label: "引文", act: function () { applyBlockKind("q", "已设为引文"); } },
+      { label: "诗词", act: function () { applyBlockKind("v", "已设为诗词"); } },
+      { label: "书信文书", act: function () { applyBlockKind("l", "已设为书信文书"); } },
+      { label: "恢复正文", act: clearBlockKinds },
+      { sep: true },
+      { label: "插入批注", act: insertAnnotation }
+    ], { anchor: anchor, placement: "up" });
+  }
+
+  (function bindDividerAndBlocks() {
+    var dv = $("#btnInsertDivider");
+    if (dv) dv.addEventListener("click", insertDividerLine);
+    var bm = $("#btnBlockMenu");
+    if (bm) bm.addEventListener("click", function (e) { e.stopPropagation(); openBlockMenu(this); });
+  })();
+
+  /* ================================================================
+     图标悬浮提示：自绘 tooltip，悬停立刻出现，带过渡（比系统 title 快）
+     ================================================================ */
+  (function initIconTips() {
+    var tip = null;
+    var cur = null;
+    function ensureTip() {
+      if (!tip) {
+        tip = document.createElement("div");
+        tip.className = "wstip";
+        document.body.appendChild(tip);
+      }
+      return tip;
+    }
+    function hideTip() {
+      if (tip) tip.classList.remove("on");
+      cur = null;
+    }
+    function showTip(el) {
+      var txt = el.getAttribute("data-tip") || el.getAttribute("title") || el.getAttribute("aria-label") || "";
+      if (!txt) return;
+      if (el.hasAttribute("title")) {
+        /* 换成 data-tip，避免系统原生 title 再弹一份 */
+        el.setAttribute("data-tip", txt);
+        el.removeAttribute("title");
+      }
+      cur = el;
+      var t = ensureTip();
+      t.textContent = txt;
+      t.classList.add("on");
+      var zoom = 1;
+      try { zoom = parseFloat(document.body.style.zoom) || 1; } catch (e) { zoom = 1; }
+      if (!(zoom > 0.1)) zoom = 1;
+      var r = el.getBoundingClientRect();
+      var vw = window.innerWidth / zoom;
+      var vh = window.innerHeight / zoom;
+      var w = t.offsetWidth;
+      var h = t.offsetHeight;
+      var x = r.left / zoom + r.width / (2 * zoom) - w / 2;
+      var y = r.top / zoom - h - 8 / zoom;
+      if (y < 4) y = r.bottom / zoom + 8 / zoom;
+      x = Math.max(4, Math.min(x, vw - w - 4));
+      if (y > vh - h - 4) y = vh - h - 4;
+      t.style.left = x + "px";
+      t.style.top = y + "px";
+    }
+    document.addEventListener("mouseover", function (e) {
+      var el = e.target && e.target.closest && e.target.closest(".bt-btn, .wm-ic, .winbtn");
+      if (!el) { if (cur) hideTip(); return; }
+      if (el === cur) return;
+      showTip(el);
+    });
+    document.addEventListener("mousedown", hideTip, true);
+    document.addEventListener("scroll", hideTip, true);
+    window.addEventListener("blur", hideTip);
   })();

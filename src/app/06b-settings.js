@@ -9,7 +9,7 @@
     uiZoom: 100, railWidth: 184, theme: "prism", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
     writeFont: "", readFont: "default",
-    formatIndent: false,
+    formatIndent: false, dividerStyle: "★   ★   ★",
     dailyGoal: 12000, boot: "restore", workshopName: "物语工坊", penName: "", autoSave: 1.5, statsIncludeSerial: true,
     bgImage: "", bgDim: 40, bgBlur: 0,
     defaultSaveDir: "", noDefaultDirTip: false,
@@ -125,6 +125,11 @@
         formatIndent = false;
         var fi = $("#setFormatIndent");
         if (fi) fi.checked = false;
+        break;
+      }
+      case "dividerStyle": {
+        dividerStyle = SETTING_DEFAULTS.dividerStyle;
+        if ($("#setDividerStyle")) $("#setDividerStyle").value = dividerStyle;
         break;
       }
       case "lineWidth": setRangeValue("#setLineWidth", SETTING_DEFAULTS.lineWidth); break;
@@ -384,6 +389,10 @@
       flashStatus(pubBallFloat ? "发布页悬浮球已打开（连载项目库右下角）" : "发布页悬浮球已收起（用项目库顶部「发布页」）", "ok");
     });
 
+    var dvInp = $("#setDividerStyle");
+    if (dvInp) dvInp.addEventListener("input", function () {
+      dividerStyle = String(this.value || "").trim() || SETTING_DEFAULTS.dividerStyle;
+    });
     var fmtIndentCb = $("#setFormatIndent");
     if (fmtIndentCb) fmtIndentCb.addEventListener("change", function () {
       formatIndent = !!this.checked;

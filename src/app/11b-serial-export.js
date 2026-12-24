@@ -146,6 +146,10 @@
       flashStatus("这一章还没写内容呢", "warn");
       return;
     }
+    var dv = String(typeof dividerStyle === "string" ? dividerStyle : "").trim() || "★   ★   ★";
+    text = text.split("\n").map(function (ln) {
+      return ln.trim() === dv ? "————————" + dv + "————————" : ln;
+    }).join("\n");
     var title = ($("#wbTitle").textContent || serialProject.title || "导出").trim();
     flashStatus("正在生成长图…", "warn");
     var pages;

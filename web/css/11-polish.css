@@ -776,3 +776,26 @@ body.focus .winbtns:hover, body.pure-read .winbtns:hover { opacity: 1; }
 .set-top .btn { white-space: nowrap; flex: 0 0 auto; }
 .writerbar { flex-wrap: wrap; row-gap: 6px; }
 .libhead { row-gap: 8px; }
+
+/* ============ 图标悬浮提示（自绘，比系统 title 快且带过渡） ============ */
+.wstip {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px) scale(.98);
+  transition: opacity .12s ease, transform .14s cubic-bezier(.22, 1, .36, 1);
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--face-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
+}
+.wstip.on { opacity: 1; transform: translateY(0) scale(1); }
+body.no-anim .wstip { transition: none; }

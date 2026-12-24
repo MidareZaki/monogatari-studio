@@ -6,7 +6,33 @@ app.py 在导入这些路由模块后会调用 _inject_route_globals() 把这些
 所以这里不需要（也不能）import app —— app.py 通常是作为 __main__ 运行的。
 """
 
-from store import WRITE_LOCK, safe_win_name, write_locked
+from store import WRITE_LOCK, load_json_fallback, safe_win_name, write_locked
+
+
+def _export_divider_style():
+    """读设置里的分割线样式（导出纯文本时把这一行变成 ——————样式————————）。"""
+    try:
+        p = os.path.join(app_dir(), "data", "settings.json")
+        data, _ = load_json_fallback(p, "settings.json", lambda d: isinstance(d, dict))
+        style = str((data or {}).get("dividerStyle") or "").strip()
+        return style or "★   ★   ★"
+    except Exception:
+        return "★   ★   ★"
+
+
+def _export_divider_text(text):
+    style = _export_divider_style()
+    if not style:
+        return text
+    changed = False
+    out = []
+    for line in text.split("\n"):
+        if line.strip() == style:
+            out.append("————————" + style + "————————")
+            changed = True
+        else:
+            out.append(line)
+    return "\n".join(out) if changed else text
 
 
 class ProjectRoutes:
@@ -254,7 +280,7 @@ class ProjectRoutes:
                     if not isinstance(it, dict):
                         continue
                     k = str(it.get("k") or "")
-                    if k not in ("b", "i", "u", "c", "f", "h"):
+                    if k not in ("b", "i", "u", "c", "f", "h", "q", "v", "l"):
                         continue
                     try:
                         f = int(it.get("f"))
@@ -699,6 +725,7 @@ class ProjectRoutes:
                 text = ""
                 if os.path.isfile(fp):
                     text, _, _ = read_text(fp)
+                text = _export_divider_text(text)
                 if text.strip():
                     chaps.append((c["name"], text))
             if not chaps:
@@ -782,6 +809,7 @@ class ProjectRoutes:
                 text = ""
                 if os.path.isfile(fp):
                     text, _, _ = read_text(fp)
+                text = _export_divider_text(text)
                 if text.strip():
                     chapters.append((c["name"], text))
             if not chapters:

@@ -44,6 +44,7 @@
   var bgBlur = 0;                  /* 背景图静态模糊 px */
   var statsIncludeSerial = true;      /* 连载章节计入每日字数 */
   var formatIndent = false;           /* 一键排版时每段首行缩进两格 */
+  var dividerStyle = "★   ★   ★";      /* 分割线样式（设置里可改；导出纯文本时两侧加破折号） */
   var defaultSaveDir = "";         /* 默认保存文件夹（设置里可改） */
   var noDefaultDirTip = false;     /* 勾选过「不再展示」后为 true */
   var publishSites = [];            /* 连载发布页快捷跳转：多站点 [{id,name,url}] */
