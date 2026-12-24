@@ -124,19 +124,26 @@
       add("c", function (r) { return "color:" + (STYLE_COLOR_RE.test(String(r[2] || "")) ? r[2] : "#ff6b6b"); });
       add("f", function (r) { return "font-family:" + (FONTS[r[2]] || FONTS.song); });
       add("h", function (r) { return hlCss(r[2]); });
-      /* 文字块（引文 / 诗词 / 书信文书）：按行加 class（CM6 Decoration.line） */
+      /* 文字块（引文 / 诗词 / 书信文书）：按行加 class（仿 NS cm-block-*，首尾行带 first/last 圆角） */
       [["q", "ws-blk-quote"], ["v", "ws-blk-verse"], ["l", "ws-blk-letter"]].forEach(function (pair) {
         (val[pair[0]] || []).forEach(function (r) {
           var f = Math.max(0, Math.min(r[0], len));
           var t = Math.max(0, Math.min(r[1], len));
           var line = state.doc.lineAt(f);
+          var lines = [];
           var guard = 0;
           for (;;) {
-            ranges.push(CM.Decoration.line({ class: pair[1] }).range(line.from));
+            lines.push(line);
             guard++;
             if (line.to >= t || line.to >= len || guard > 4000) break;
             line = state.doc.lineAt(line.to + 1);
           }
+          lines.forEach(function (ln, idx) {
+            var cls = pair[1]
+              + (idx === 0 ? " ws-blk-first" : "")
+              + (idx === lines.length - 1 ? " ws-blk-last" : "");
+            ranges.push(CM.Decoration.line({ class: cls }).range(ln.from));
+          });
         });
       });
       if (!ranges.length) return CM.Decoration.none;
@@ -266,13 +273,16 @@
     var refreshEffect = CM.StateEffect.define();
     function build(state) {
       var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim();
-      if (!style) return CM.Decoration.none;
+      var wrapped = style ? ("————————" + style + "————————") : "";
       var out = [];
       var doc = state.doc;
       for (var i = 1; i <= doc.lines; i++) {
         var line = doc.line(i);
-        if (line.text.trim() === style) {
+        var tx = line.text.trim();
+        if (style && (tx === style || tx === wrapped)) {
           out.push(CM.Decoration.line({ class: "ws-divider-line" }).range(line.from));
+        } else if (tx) {
+          out.push(CM.Decoration.line({ class: "ws-note-line" }).range(line.from));
         }
       }
       return out.length ? CM.Decoration.set(out, true) : CM.Decoration.none;
@@ -976,24 +986,31 @@
   /* ================================================================
      分割线快捷插入 / 文字块（引文 / 诗词 / 书信文书 / 恢复正文 / 插入批注）
      ================================================================ */
+  function dividerText(style) {
+    return "————————" + style + "————————";
+  }
+
   function insertDividerLine() {
     var v = writingEditor();
     if (!v) return;
     var style = String(typeof dividerStyle === "string" ? dividerStyle : "").trim() || "★   ★   ★";
+    var full = dividerText(style);
     var sel = v.state.selection.main;
     var line = v.state.doc.lineAt(sel.from);
     if (!line.text.trim()) {
-      v.dispatch({ changes: { from: line.from, to: line.to, insert: style },
-                   selection: { anchor: line.from + style.length } });
+      v.dispatch({ changes: { from: line.from, to: line.to, insert: full },
+                   selection: { anchor: line.from + full.length } });
     } else {
-      var ins = "\n" + style;
+      var ins = "\n" + full;
       v.dispatch({ changes: { from: line.to, to: line.to, insert: ins },
                    selection: { anchor: line.to + ins.length } });
     }
     markDirty();
-    flashStatus("已插入分割线：" + style, "ok");
+    flashStatus("已插入分割线：" + full, "ok");
     v.focus();
   }
+
+  var BLOCK_PLACEHOLDER = { q: "引用的内容", v: "一行一句", l: "首行填写称谓，末行填写落款" };
 
   function applyBlockKind(kind, okMsg) {
     if (!textStyle) return;
@@ -1002,9 +1019,19 @@
     var sel = v.state.selection.main;
     var from = v.state.doc.lineAt(sel.from).from;
     var to = v.state.doc.lineAt(sel.to).to;
+    /* 空行上点块：先塞一份占位文字（仿 NS placeholder），不然块样式套在 0 长范围上什么都不出现 */
+    if (!v.state.sliceDoc(from, to).trim()) {
+      var ph = BLOCK_PLACEHOLDER[kind] || "";
+      if (ph) {
+        v.dispatch({ changes: { from: from, to: to, insert: ph },
+                     selection: { anchor: from, head: from + ph.length } });
+        to = from + ph.length;
+      }
+    }
     var on = textStyle.apply(v, kind, 1, from, to);
     markDirty();
     flashStatus(on ? okMsg : "已恢复正文", "ok");
+    v.focus();
   }
 
   function clearBlockKinds() {

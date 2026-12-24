@@ -215,12 +215,18 @@
   function paintSerialLore() {
     var btn = $("#btnSerialLore");
     if (!btn) return;
-    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { btn.textContent = "设定：未连接"; return; }
+    function apply(hit) {
+      var label = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
+      btn.title = label + "（点击更换绑定）";
+      btn.setAttribute("aria-label", label);
+      btn.classList.toggle("on", !!hit);
+    }
+    if (!window.WSAPI || !window.WSAPI.available || !window.WSAPI.lore) { apply(null); return; }
     window.WSAPI.lore().then(function (r) {
       var doc = r && r.lore, ws = (doc && doc.works) || [], hit = null;
       ws.forEach(function (w) { if (serialProject && w.id === serialProject.loreWorkId) hit = w; });
-      btn.textContent = hit ? ("设定：" + (hit.name || "未命名")) : "设定：未绑定";
-    }).catch(function () { btn.textContent = "设定：未绑定"; });
+      apply(hit);
+    }).catch(function () { apply(null); });
   }
   function renderSerialLoreLinks() {
     var box = $("#serialLoreLinks");

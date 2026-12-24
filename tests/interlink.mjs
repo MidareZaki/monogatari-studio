@@ -62,9 +62,9 @@ async function main() {
     await page.locator("#pdLore").selectOption(loreOpt);
     await page.locator("#pdOk").click();
     await page.waitForSelector("#serialEditor", { state: "visible", timeout: 8000 });
-    await waitFor(() => page.locator("#btnSerialLore").textContent().then((t) => (t || "").includes("设定：") && !(t || "").includes("未绑定")), 4000);
-    const loreBtn = (await page.locator("#btnSerialLore").textContent()) || "";
-    ok("新建项目选了所属设定作品并显示在项目栏", !loreBtn.includes("未绑定") && loreBtn.includes("设定："), loreBtn);
+    await waitFor(() => page.locator("#btnSerialLore").getAttribute("title").then((t) => (t || "").includes("设定：") && !(t || "").includes("未绑定")), 4000);
+    const loreBtn = (await page.locator("#btnSerialLore").getAttribute("title")) || "";
+    ok("新建项目选了所属设定作品并显示在项目栏（图标按钮的 title）", !loreBtn.includes("未绑定") && loreBtn.includes("设定："), loreBtn);
     await page.locator("#serialEditorBody .cm-content").click();
     await page.keyboard.insertText("连载统计验证正文");
     await page.keyboard.press("Control+s");

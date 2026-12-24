@@ -28,7 +28,7 @@
   /* 撑满编辑区空白，点行下方也能落光标 */
   min-height: 58vh;
 }
-body.notebook-lines .editor .cm-content {
+body.notebook-lines .editor .cm-line.ws-note-line {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
@@ -129,9 +129,45 @@ body.notebook-lines .editor .cm-content {
 .paper-head span:last-child { text-align: right; }
 
 /* 文字块：引文 / 诗词 / 书信文书（CM6 Decoration.line 加在 .cm-line 上） */
-.cm-line.ws-blk-quote { padding-left: 14px; border-left: 3px solid var(--line-strong); color: var(--sub); }
-.cm-line.ws-blk-verse { text-align: center; letter-spacing: .04em; }
-.cm-line.ws-blk-letter { padding-left: 22px; padding-right: 22px; font-family: "KaiTi", "STKaiti", "Kaiti SC", serif; }
+/* 文字块（引文 / 诗词 / 书信文书）—— 仿 NS 的 cm-block-*：带边框底色的格子块，首/尾行圆角 */
+.cm-line.ws-blk-quote, .cm-line.ws-blk-verse, .cm-line.ws-blk-letter {
+  position: relative;
+  text-indent: 0;
+  padding-left: 18px;
+  padding-right: 18px;
+  border-left: 1px solid var(--line-strong);
+  border-right: 1px solid var(--line-strong);
+  background: rgba(127, 127, 127, .08);
+}
+.cm-line.ws-blk-quote.ws-blk-first, .cm-line.ws-blk-verse.ws-blk-first, .cm-line.ws-blk-letter.ws-blk-first {
+  border-top: 1px solid var(--line-strong);
+  border-radius: 10px 10px 0 0;
+  padding-top: 12px;
+  margin-top: 4px;
+}
+.cm-line.ws-blk-quote.ws-blk-last, .cm-line.ws-blk-verse.ws-blk-last, .cm-line.ws-blk-letter.ws-blk-last {
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0 0 10px 10px;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+}
+.cm-line.ws-blk-quote.ws-blk-first.ws-blk-last, .cm-line.ws-blk-verse.ws-blk-first.ws-blk-last, .cm-line.ws-blk-letter.ws-blk-first.ws-blk-last {
+  border-radius: 10px;
+}
+.cm-line.ws-blk-quote { color: var(--sub); font-size: .95em; }
+.cm-line.ws-blk-quote.ws-blk-first::before {
+  content: "“";
+  position: absolute;
+  left: 4px; top: -2px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.2em; line-height: 1;
+  color: var(--line-strong);
+  opacity: .55;
+  pointer-events: none;
+}
+.cm-line.ws-blk-verse { text-align: center; letter-spacing: .16em; }
+.cm-line.ws-blk-letter { font-family: "KaiTi", "STKaiti", "Kaiti SC", serif; letter-spacing: .05em; text-indent: 2em; }
+.cm-line.ws-blk-letter.ws-blk-first { text-indent: 0; }
 
 /* 首行缩进两格（底部工具条「缩进」开关 → body.serial-indent） */
 body.serial-indent #serialEditorBody .cm-line { text-indent: 2em; }
@@ -173,7 +209,7 @@ body.no-anim .paper-title { transition: none; }
 .paper-page .editor .cm-editor { flex: 1 1 auto; }
 .paper-page .editor .cm-scroller { flex: 1 1 auto; align-items: stretch !important; }
 .paper-page .editor .cm-content { flex: 1 1 auto; min-height: 0; color: var(--paper-ink); }
-body.notebook-lines .paper-page .editor .cm-content {
+body.notebook-lines .paper-page .editor .cm-line.ws-note-line {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
@@ -198,28 +234,17 @@ body.notebook-lines .paper-page .editor .cm-content {
 }
 
 /* ============================================================================
-   分割线：编辑器/纸页里渲染成一条横线（不显示文字），导出时才由后端转成文本
-   —— inline 文本仍是 dividerStyle 那一行，行上挂 Decoration.line(.ws-divider-line)
+   分割线：纸页里就是「——————样式文本——————」这一行，上下各留一段距离；
+   没有文字的间隔不出笔记横线（ws-note-line 只加在真有文字的行上）
    ============================================================================ */
 .cm-line.ws-divider-line {
-  position: relative;
-  height: 58px;
-  line-height: 58px;
-  padding: 0;
-  font-size: 0;
-  color: transparent;
-  letter-spacing: 0;
+  padding: 22px 0;
+  text-align: center;
+  text-indent: 0 !important;
+  color: var(--paper-ink-sub, var(--sub));
+  letter-spacing: .06em;
   user-select: none;
   caret-color: transparent;
 }
-.cm-line.ws-divider-line::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(42%, 280px);
-  transform: translate(-50%, -50%);
-  border-top: 1px solid var(--line-strong);
-  opacity: .85;
-}
-.paper-page .cm-line.ws-divider-line::before { border-top-color: var(--paper-line); }
+.paper-page .cm-line.ws-divider-line { color: var(--paper-ink-sub); }
+body.notebook-lines .cm-line.ws-divider-line { background-image: none; }

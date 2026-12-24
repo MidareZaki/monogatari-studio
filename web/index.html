@@ -375,16 +375,8 @@
             <button class="btn ghost iconbtn js-serial-side" id="btnSerialSide" title="收起目录（Ctrl+[）">
             <svg class="ico" viewBox="0 0 24 24"><use href="#i-panel"/></svg><span>目录</span>
           </button>
-          <button class="btn ghost iconbtn icononly js-toggle-gauge" id="btnSerialGauge" data-label="仪表" title="展开仪表（Ctrl+]）">
-            <svg class="ico" viewBox="0 0 24 24"><use href="#i-gauge"/></svg>
-          </button>
           <span class="wb-title" id="wbTitle">第三卷 · 第七章 启程</span>
           <span class="wb-meta" id="wbMeta">—</span>
-          <button class="btn ghost iconbtn" id="btnSerialLore" title="绑定设定作品">设定：未绑定</button>
-          <label class="rb-range wb-range" title="每行字数">
-            <span class="rb-lab">字数</span>
-            <input type="range" id="serialLineWidth" min="30" max="60" step="1" value="43" aria-label="每行字数">
-          </label>
         </div>
         <div class="serial-lore-links" id="serialLoreLinks" hidden></div>
         <div class="cols">
@@ -426,6 +418,9 @@
           </div>
 
         </div>
+        <button class="gauge-handle js-toggle-gauge" id="btnSerialGauge" type="button" data-label="仪表" title="展开仪表（Ctrl+]）" aria-label="展开仪表">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-gauge"/></svg><span>进度</span>
+        </button>
         </div>
         <button type="button" class="pub-ball" id="serialPubBall" title="发布页" aria-label="打开发布页" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
@@ -998,6 +993,16 @@
         <button class="bt-btn wide" id="btnMoreTools" title="更多工具" aria-label="更多工具">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-more"/></svg><span>更多</span>
         </button>
+      </div>
+      <!-- 连载写作专用：设定（图标）+ 每行字数滑块，挪到底部工具条 -->
+      <div class="bt-serial" role="group" aria-label="连载">
+        <button class="bt-btn" id="btnSerialLore" title="绑定设定作品" aria-label="设定">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg>
+        </button>
+        <label class="rb-range wb-range" title="每行字数">
+          <span class="rb-lab">字数</span>
+          <input type="range" id="serialLineWidth" min="30" max="60" step="1" value="43" aria-label="每行字数">
+        </label>
       </div>
       <!-- 低频按钮：不在工具条上占位，统一从「更多」菜单里触发（id / 事件保持原样） -->
       <div class="bt-extra" hidden>
