@@ -7428,43 +7428,10 @@
       }
     });
 
-    /* 没有标题栏：可拖窗口的把手 = 侧栏顶部品牌区 + 各视图顶栏的空白处
-       （顶栏里的按钮 / 输入框 / 滑块 / 标签页都不算把手，照常点） */
+    /* 窗口的移动/缩放统一在 15-layout.js 的 bindWindowResize 里走 window_rect + window_set_rect；
+       这里只留「双击顶栏空白 = 最大化 / 还原」 */
     var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
     var DRAG_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
-
-    var drag = null;
-    var pending = null;
-    var raf = 0;
-
-    document.addEventListener("mousedown", function (e) {
-      if (e.button !== 0) return;
-      if (!e.target.closest || e.target.closest(DRAG_SKIP)) return;
-      if (!e.target.closest(DRAG_ZONE)) return;
-      api().pos().then(function (p) {
-        drag = { px: e.screenX, py: e.screenY, wx: p.x, wy: p.y };
-        document.body.classList.add("dragging");
-      });
-      e.preventDefault();
-    });
-
-    window.addEventListener("mousemove", function (e) {
-      if (!drag) return;
-      pending = { x: drag.wx + (e.screenX - drag.px), y: drag.wy + (e.screenY - drag.py) };
-      if (!raf) {
-        raf = requestAnimationFrame(function () {
-          raf = 0;
-          if (pending) api().move(pending.x, pending.y);
-          pending = null;
-        });
-      }
-    });
-
-    window.addEventListener("mouseup", function () {
-      if (!drag) return;
-      drag = null;
-      document.body.classList.remove("dragging");
-    });
 
     /* 双击顶栏空白 = 最大化 / 还原 */
     document.addEventListener("dblclick", function (e) {
@@ -7577,6 +7544,12 @@
       var v = currentCM();
       if (!v) return;
       e.preventDefault();
+      /* 右键点在「插入的内容」上（批注 / 分割线 / 文字块）→ 弹专用菜单；其余走普通菜单 */
+      var hitPos = null;
+      try { hitPos = v.posAtCoords({ x: e.clientX, y: e.clientY }); } catch (err) { hitPos = null; }
+      var insHit = insertHitAt(v, hitPos);
+      closeInsertMenu();
+      if (insHit) { openInsertMenuFor(insHit, v, e.clientX, e.clientY); return; }
       var s = v.state.selection.main;
       editSel = { from: s.from, to: s.to, text: v.state.sliceDoc(s.from, s.to) };
       var has = !!editSel.text;
@@ -7800,6 +7773,128 @@
     popPlace(el, x, y, null);
   }
 
+  /* ================================================================
+     「插入内容」专用右键菜单（批注 / 分割线 / 文字块）
+     跟普通菜单、Word 菜单都分开：右键点在插入的内容上才弹，删除只能走这里。
+     ================================================================ */
+  var insMenuEl = null;
+  var insMenuActs = [];
+  function closeInsertMenu() { if (insMenuEl) insMenuEl.hidden = true; }
+  function insertMenuNode() {
+    if (insMenuEl) return insMenuEl;
+    var el = document.createElement("div");
+    insMenuEl = el;
+    el.className = "insmenu";
+    el.id = "insMenu";
+    el.hidden = true;
+    document.body.appendChild(el);
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ii]");
+      if (!b) return;
+      e.stopPropagation();
+      var fn = insMenuActs[Number(b.getAttribute("data-ii"))];
+      closeInsertMenu();
+      if (fn) fn();
+    });
+    document.addEventListener("click", function (e) {
+      if (!el.hidden && !(e.target.closest && e.target.closest("#insMenu"))) closeInsertMenu();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeInsertMenu();
+    });
+    return el;
+  }
+  function openInsertMenu(title, items, x, y) {
+    var el = insertMenuNode();
+    insMenuActs = [];
+    el.innerHTML = "";
+    var hd = document.createElement("div");
+    hd.className = "im-title";
+    hd.textContent = title || "插入内容";
+    el.appendChild(hd);
+    (items || []).forEach(function (it, i) {
+      var b = document.createElement("button");
+      b.setAttribute("data-ii", String(i));
+      if (it.danger) b.className = "danger";
+      b.textContent = it.label;
+      el.appendChild(b);
+      insMenuActs.push(it.act);
+    });
+    el.hidden = false;
+    el.classList.remove("open");
+    void el.offsetHeight;
+    el.classList.add("open");
+    popPlace(el, x, y, null);
+  }
+
+  /* 右键位置落在哪段「插入内容」上：批注 / 分割线 / 文字块（引文·诗词·书信文书） */
+  function insertHitAt(v, pos) {
+    if (pos == null) return null;
+    var line = v.state.doc.lineAt(pos);
+    var text = line.text;
+    var re = /【批注：([^】\n]*)】/g, m;
+    while ((m = re.exec(text))) {
+      var s0 = line.from + m.index;
+      var e0 = s0 + m[0].length;
+      if (pos >= s0 && pos <= e0) return { kind: "anno", from: s0, to: e0 };
+    }
+    if (isDividerLineText(text)) return { kind: "divider", lineFrom: line.from };
+    if (textStyle) {
+      var val;
+      try { val = v.state.field(textStyle.field); } catch (err) { val = null; }
+      if (val) {
+        var kinds = [["q", "引文"], ["v", "诗词"], ["l", "书信文书"]];
+        for (var i = 0; i < kinds.length; i++) {
+          var list = val[kinds[i][0]] || [];
+          for (var j = 0; j < list.length; j++) {
+            if (pos >= list[j][0] && pos <= list[j][1]) {
+              return { kind: "block", bk: kinds[i][0], label: kinds[i][1],
+                       from: list[j][0], to: list[j][1] };
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function openInsertMenuFor(hit, v, x, y) {
+    if (hit.kind === "anno") {
+      openInsertMenu("批注", [{
+        label: "删除批注", danger: true,
+        act: function () {
+          v.dispatch({ changes: { from: hit.from, to: hit.to, insert: "" } });
+          flashStatus("已删除批注", "ok");
+          v.focus();
+        }
+      }], x, y);
+      return;
+    }
+    if (hit.kind === "divider") {
+      openInsertMenu("分割线", [{
+        label: "删除分割线", danger: true,
+        act: function () {
+          var ln = v.state.doc.lineAt(hit.lineFrom);
+          if (isDividerLineText(ln.text)) removeDividerLineAt(v, ln);
+          flashStatus("已删除分割线", "ok");
+          v.focus();
+        }
+      }], x, y);
+      return;
+    }
+    if (hit.kind === "block") {
+      openInsertMenu(hit.label || "文字块", [{
+        label: "删除文字块（恢复正文）", danger: true,
+        act: function () {
+          textStyle.clearBlocks(v, hit.from, hit.to);
+          markDirty();
+          flashStatus("已恢复正文", "ok");
+          v.focus();
+        }
+      }], x, y);
+    }
+  }
+
   function styleFontMenu(anchor) {
     openMenu([
       { label: "宋体", act: function () { applyStyleKind("f", "song", "字体：宋体"); } },
@@ -7885,14 +7980,16 @@
     var st = view.state, sel = st.selection.main;
     if (!sel.empty) return false;
     var line = st.doc.lineAt(sel.head);
-    if (isDividerLineText(line.text)) return removeDividerLineAt(view, line);
+    /* 分割线是「插入的内容」：退格/Delete 都不动它（不拆成文本，也不整行删），
+       删除走右键专用菜单 */
+    if (isDividerLineText(line.text)) return true;
     if (dir === "back" && sel.head === line.from && line.number > 1) {
       var prev = st.doc.line(line.number - 1);
-      if (isDividerLineText(prev.text)) return removeDividerLineAt(view, prev);
+      if (isDividerLineText(prev.text)) return true;
     }
     if (dir === "fwd" && sel.head === line.to && line.number < st.doc.lines) {
       var next = st.doc.line(line.number + 1);
-      if (isDividerLineText(next.text)) return removeDividerLineAt(view, next);
+      if (isDividerLineText(next.text)) return true;
     }
     return false;
   }
@@ -7913,21 +8010,11 @@
       var cEnd = e0 - 1;              /* 】 的位置 */
       var pos = sel.head;
       if (pos < s0 || pos > e0) continue;
-      var empty = (m[1].length === 0);
       if (dir === "back") {
-        if (pos > s0 && pos <= cStart) {
-          /* 光标在【批注：内部或紧跟冒号后：退格会删界符 */
-          if (empty && pos === cStart) {
-            view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
-          }
-          return true;
-        }
+        if (pos > s0 && pos <= cStart) return true;   /* 别删到【批注： 前缀 */
         if (pos === e0) {
-          /* 光标紧跟在 】 后面：退格不该删 】 */
-          if (empty) {
-            view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
-          } else {
-            /* 删正文的最后一个字，再放回正文末尾 */
+          /* 光标紧跟 】 后：空批注什么都不做；非空则删正文最后一个字（不碰 】） */
+          if (m[1].length > 0) {
             view.dispatch({ changes: { from: cEnd - 1, to: cEnd, insert: "" },
                             selection: { anchor: cEnd - 1 } });
           }
@@ -7936,13 +8023,8 @@
         return false;
       }
       /* Delete（向后删） */
-      if (pos >= s0 && pos < cStart) return true;      /* 删正文前会删到前缀 */
-      if (pos === cEnd) {
-        if (empty) {
-          view.dispatch({ changes: { from: s0, to: e0, insert: "" }, selection: { anchor: s0 } });
-        }
-        return true;                                   /* 不让删 】 */
-      }
+      if (pos >= s0 && pos < cStart) return true;      /* 别删到前缀 */
+      if (pos === cEnd) return true;                   /* 别删 】 */
       return false;
     }
     return false;
@@ -9313,18 +9395,24 @@
       var r = start.rect;
       var x = r.x, y = r.y, w = r.width, h = r.height;
 
-      if (dragging.indexOf("e") >= 0) w = r.width + dx;
-      if (dragging.indexOf("s") >= 0) h = r.height + dy;
-      if (dragging.indexOf("w") >= 0) { w = r.width - dx; x = r.x + dx; }
-      if (dragging.indexOf("n") >= 0) { h = r.height - dy; y = r.y + dy; }
+      if (dragging === "move") {
+        /* 拖顶栏移动窗口：尺寸不变，只挪位置（和缩放同一套 window_rect/window_set_rect） */
+        x = r.x + dx;
+        y = r.y + dy;
+      } else {
+        if (dragging.indexOf("e") >= 0) w = r.width + dx;
+        if (dragging.indexOf("s") >= 0) h = r.height + dy;
+        if (dragging.indexOf("w") >= 0) { w = r.width - dx; x = r.x + dx; }
+        if (dragging.indexOf("n") >= 0) { h = r.height - dy; y = r.y + dy; }
 
-      if (w < MIN_W) {
-        if (dragging.indexOf("w") >= 0) x = r.x + (r.width - MIN_W);
-        w = MIN_W;
-      }
-      if (h < MIN_H) {
-        if (dragging.indexOf("n") >= 0) y = r.y + (r.height - MIN_H);
-        h = MIN_H;
+        if (w < MIN_W) {
+          if (dragging.indexOf("w") >= 0) x = r.x + (r.width - MIN_W);
+          w = MIN_W;
+        }
+        if (h < MIN_H) {
+          if (dragging.indexOf("n") >= 0) y = r.y + (r.height - MIN_H);
+          h = MIN_H;
+        }
       }
 
       pending = {
@@ -9334,33 +9422,39 @@
       if (!raf) raf = requestAnimationFrame(flush);
     });
 
-    /* 顶栏（可拖窗的把手区）里的上边命中让给「拖窗口移动」：
-       顶栏本身就贴着窗口最上沿，不能一边当缩放手柄一边不能拖窗 */
+    /* 窗口四边 6px = 缩放；顶栏空白 = 拖窗口移动。
+       两者都走 window_rect + window_set_rect（自己这套窗口逻辑，不用 pywebview 的 move）。 */
     var HEADER_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
+    var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
 
     document.addEventListener("mousedown", function (e) {
       if (!ready() || e.button !== 0) return;
       /* 右侧「进度」抽屉把手贴着窗口右缘，点它要能开合抽屉，不能被缩放热区截走 */
       if (e.target && e.target.closest && e.target.closest(".gauge-handle")) return;
-      var dir = edgeAt(e.clientX, e.clientY);
-      if (!dir) return;
-      if (dir === "n" && e.target && e.target.closest && e.target.closest(HEADER_ZONE)) return;
+      var mode = edgeAt(e.clientX, e.clientY);
+      if (!mode) {
+        /* 不在边缘：只有顶栏空白（不是按钮/输入框）才是拖窗口的把手 */
+        if (!e.target || !e.target.closest) return;
+        if (e.target.closest(DRAG_SKIP)) return;
+        if (!e.target.closest(HEADER_ZONE)) return;
+        mode = "move";
+      }
       e.preventDefault();
-      e.stopPropagation();     /* 别让自绘标题栏的拖动逻辑抢走边缘 */
+      e.stopPropagation();     /* 拖动/缩放归这里管，别的 mousedown 不用再来一遍 */
       var sx = e.screenX, sy = e.screenY;
       /* 每次都拿新的窗口矩形：拖过窗口 / 最大化后缓存会过期，旧坐标会让窗口一下跳回去 */
       var a = api();
       a.window_rect().then(function (r) {
         if (!r || !r.ok) return;
         winRect = r;
-        dragging = dir;
+        dragging = mode;
         start = {
           sx: sx,
           sy: sy,
           rect: { x: r.x, y: r.y, width: r.width, height: r.height }
         };
-        document.body.classList.add("win-resizing");
-        document.body.style.cursor = cursorFor(dir);
+        document.body.classList.add(mode === "move" ? "win-moving" : "win-resizing");
+        document.body.style.cursor = mode === "move" ? "move" : cursorFor(mode);
       }).catch(wsCatch("app"));
     }, true);
 
@@ -9371,6 +9465,7 @@
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       flush();
       document.body.classList.remove("win-resizing");
+      document.body.classList.remove("win-moving");
       document.body.style.cursor = "";
       setTimeout(refreshRect, 120);
     }, true);

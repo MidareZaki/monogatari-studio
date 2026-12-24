@@ -410,3 +410,6 @@ body.no-daily-doc #view-daily .editor { visibility: hidden; }
 /* 拖动窗口边缘缩放时关掉所有过渡：否则卡片/标签会跟着宽度变化做动画，看着像忽大忽小 */
 body.win-resizing,
 body.win-resizing * { transition: none !important; }
+body.win-moving,
+body.win-moving * { transition: none !important; }
+body.win-moving { cursor: move; user-select: none; }

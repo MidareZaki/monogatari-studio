@@ -319,18 +319,24 @@
       var r = start.rect;
       var x = r.x, y = r.y, w = r.width, h = r.height;
 
-      if (dragging.indexOf("e") >= 0) w = r.width + dx;
-      if (dragging.indexOf("s") >= 0) h = r.height + dy;
-      if (dragging.indexOf("w") >= 0) { w = r.width - dx; x = r.x + dx; }
-      if (dragging.indexOf("n") >= 0) { h = r.height - dy; y = r.y + dy; }
+      if (dragging === "move") {
+        /* 拖顶栏移动窗口：尺寸不变，只挪位置（和缩放同一套 window_rect/window_set_rect） */
+        x = r.x + dx;
+        y = r.y + dy;
+      } else {
+        if (dragging.indexOf("e") >= 0) w = r.width + dx;
+        if (dragging.indexOf("s") >= 0) h = r.height + dy;
+        if (dragging.indexOf("w") >= 0) { w = r.width - dx; x = r.x + dx; }
+        if (dragging.indexOf("n") >= 0) { h = r.height - dy; y = r.y + dy; }
 
-      if (w < MIN_W) {
-        if (dragging.indexOf("w") >= 0) x = r.x + (r.width - MIN_W);
-        w = MIN_W;
-      }
-      if (h < MIN_H) {
-        if (dragging.indexOf("n") >= 0) y = r.y + (r.height - MIN_H);
-        h = MIN_H;
+        if (w < MIN_W) {
+          if (dragging.indexOf("w") >= 0) x = r.x + (r.width - MIN_W);
+          w = MIN_W;
+        }
+        if (h < MIN_H) {
+          if (dragging.indexOf("n") >= 0) y = r.y + (r.height - MIN_H);
+          h = MIN_H;
+        }
       }
 
       pending = {
@@ -340,33 +346,39 @@
       if (!raf) raf = requestAnimationFrame(flush);
     });
 
-    /* 顶栏（可拖窗的把手区）里的上边命中让给「拖窗口移动」：
-       顶栏本身就贴着窗口最上沿，不能一边当缩放手柄一边不能拖窗 */
+    /* 窗口四边 6px = 缩放；顶栏空白 = 拖窗口移动。
+       两者都走 window_rect + window_set_rect（自己这套窗口逻辑，不用 pywebview 的 move）。 */
     var HEADER_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
+    var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
 
     document.addEventListener("mousedown", function (e) {
       if (!ready() || e.button !== 0) return;
       /* 右侧「进度」抽屉把手贴着窗口右缘，点它要能开合抽屉，不能被缩放热区截走 */
       if (e.target && e.target.closest && e.target.closest(".gauge-handle")) return;
-      var dir = edgeAt(e.clientX, e.clientY);
-      if (!dir) return;
-      if (dir === "n" && e.target && e.target.closest && e.target.closest(HEADER_ZONE)) return;
+      var mode = edgeAt(e.clientX, e.clientY);
+      if (!mode) {
+        /* 不在边缘：只有顶栏空白（不是按钮/输入框）才是拖窗口的把手 */
+        if (!e.target || !e.target.closest) return;
+        if (e.target.closest(DRAG_SKIP)) return;
+        if (!e.target.closest(HEADER_ZONE)) return;
+        mode = "move";
+      }
       e.preventDefault();
-      e.stopPropagation();     /* 别让自绘标题栏的拖动逻辑抢走边缘 */
+      e.stopPropagation();     /* 拖动/缩放归这里管，别的 mousedown 不用再来一遍 */
       var sx = e.screenX, sy = e.screenY;
       /* 每次都拿新的窗口矩形：拖过窗口 / 最大化后缓存会过期，旧坐标会让窗口一下跳回去 */
       var a = api();
       a.window_rect().then(function (r) {
         if (!r || !r.ok) return;
         winRect = r;
-        dragging = dir;
+        dragging = mode;
         start = {
           sx: sx,
           sy: sy,
           rect: { x: r.x, y: r.y, width: r.width, height: r.height }
         };
-        document.body.classList.add("win-resizing");
-        document.body.style.cursor = cursorFor(dir);
+        document.body.classList.add(mode === "move" ? "win-moving" : "win-resizing");
+        document.body.style.cursor = mode === "move" ? "move" : cursorFor(mode);
       }).catch(wsCatch("app"));
     }, true);
 
@@ -377,6 +389,7 @@
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       flush();
       document.body.classList.remove("win-resizing");
+      document.body.classList.remove("win-moving");
       document.body.style.cursor = "";
       setTimeout(refreshRect, 120);
     }, true);
