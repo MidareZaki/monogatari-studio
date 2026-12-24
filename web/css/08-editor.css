@@ -15,14 +15,27 @@
 .editor .cm-editor.cm-focused { outline: none; }
 
 .editor .cm-scroller {
+  /* 行距与背景横线共用的间距（长文本对齐修复）：
+     文字行高和笔记本横线必须用同一个数值，否则小数像素差会逐行累积 */
+  --notebook-pitch: 1.85em;
+  --notebook-layout-row: 1.85em;
   font-family: inherit;
-  line-height: 1.85;
+  line-height: var(--notebook-layout-row);
   overflow: visible;
   cursor: text;
+}
+/* 界面缩放走 body 的 CSS zoom：把行距对齐到缩放后的整像素，
+   布局行高再加一线（0.002px）让浏览器取整落到同一个 pitch 上 */
+@supports (line-height: round(nearest, 1.85em, 1px)) {
+  .editor .cm-scroller {
+    --notebook-pitch: calc(round(nearest, calc(1.85em * var(--ui-zoom, 1)), 1px) / var(--ui-zoom, 1));
+    --notebook-layout-row: calc(var(--notebook-pitch) + 0.002px);
+  }
 }
 .editor .cm-content {
   padding: 0;
   font-size: inherit;
+  line-height: var(--notebook-layout-row);
   caret-color: var(--accent);
   cursor: text;
   /* 撑满编辑区空白，点行下方也能落光标 */
@@ -32,9 +45,9 @@ body.notebook-lines .editor .cm-line.ws-note-line {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(1.85em - 1px),
-    var(--line-strong) calc(1.85em - 1px),
-    var(--line-strong) 1.85em
+    transparent calc(var(--notebook-pitch) - 1px),
+    var(--line-strong) calc(var(--notebook-pitch) - 1px),
+    var(--line-strong) var(--notebook-pitch)
   );
   background-attachment: local;
 }
@@ -213,9 +226,9 @@ body.notebook-lines .paper-page .editor .cm-line.ws-note-line {
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(1.85em - 1px),
-    var(--paper-line) calc(1.85em - 1px),
-    var(--paper-line) 1.85em
+    transparent calc(var(--notebook-pitch) - 1px),
+    var(--paper-line) calc(var(--notebook-pitch) - 1px),
+    var(--paper-line) var(--notebook-pitch)
   );
   background-attachment: local;
 }
