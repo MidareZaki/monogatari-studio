@@ -267,6 +267,7 @@
   background: transparent;
   color: var(--sub);
   font-size: 13px;
+  user-select: none;
 }
 .citem:hover {
   background: var(--face-2);

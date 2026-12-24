@@ -350,6 +350,7 @@
         return window.WSAPI.projectAppend(appendDir, "未命名章节").then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
           renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          window.__wsFocusPaperTitle = true;
           loadSerialChapter();
           flashStatus("已新建：未命名章节", "ok");
         });
@@ -370,6 +371,7 @@
         return window.WSAPI.projectAppend(serialProject.dir, "卷首", name).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || "新建失败");
           renderSerialChapters(r.chapters, r.index, r.volumes || []);
+          window.__wsFocusPaperTitle = true;
           loadSerialChapter();
           flashStatus("已新建卷：" + name, "ok");
         });

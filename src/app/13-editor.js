@@ -339,7 +339,24 @@
           /* 分割线行：回车 / 退格 / Delete 都不逐字改它，整行一次删/另起一行 */
           { key: "Backspace", run: function (view) { return annoKeyDelete(view, "back") || dividerKeyDelete(view, "back"); } },
           { key: "Delete", run: function (view) { return annoKeyDelete(view, "fwd") || dividerKeyDelete(view, "fwd"); } },
-          { key: "Enter", run: function (view) { return dividerKeyEnter(view); } }
+          { key: "Enter", run: function (view) { return dividerKeyEnter(view); } },
+          { key: "ArrowUp", run: function (view) {
+            if (view !== cmSerial || document.body.dataset.mode !== "serial") return false;
+            var sel = view.state.selection.main;
+            if (!sel.empty || sel.head !== 0) return false;
+            var pt = $("#paperTitle");
+            if (!pt) return false;
+            pt.focus();
+            try {
+              var rg = document.createRange();
+              rg.selectNodeContents(pt);
+              rg.collapse(false);
+              var s = window.getSelection();
+              s.removeAllRanges();
+              s.addRange(rg);
+            } catch (_err) { /* 忽略 */ }
+            return true;
+          } }
         ])),
         CM.EditorView.lineWrapping,
         CM.EditorView.updateListener.of(function (u) {
@@ -349,6 +366,9 @@
             if (u.view === cmDaily) scheduleDraftSave();
             paintWordCount();
             markDirty();
+          }
+          if (u.view === cmSerial && (u.selectionSet || u.docChanged) && typeof syncStyleToolbarActive === "function") {
+            syncStyleToolbarActive(u.state);
           }
         })
       ].concat(textStyleExt(), dividerDecoExt()),
@@ -1061,6 +1081,31 @@
     closeHlPal();
     closeWordMenu();
   });
+
+  function syncStyleToolbarActive(state) {
+    if (!textStyle || !state) return;
+    var val = null;
+    try { val = state.field(textStyle.field); } catch (_err) { val = null; }
+    var sel = state.selection.main;
+    function hasKind(k) {
+      if (!val || !val[k] || !val[k].length) return false;
+      return val[k].some(function (r) {
+        return sel.empty ? (r[0] <= sel.head && sel.head <= r[1]) : (sel.from < r[1] && sel.to > r[0]);
+      });
+    }
+    var map = [
+      ["#btnStyleBold", "b"],
+      ["#btnStyleItalic", "i"],
+      ["#btnStyleUnderline", "u"],
+      ["#btnStyleColor", "c"],
+      ["#btnStyleFont", "f"],
+      ["#btnStyleHighlight", "h"]
+    ];
+    map.forEach(function (pair) {
+      var btn = $(pair[0]);
+      if (btn) btn.classList.toggle("on", hasKind(pair[1]));
+    });
+  }
 
   (function bindTextStyleUI() {
     function on(sel, fn) { var el = $(sel); if (el) el.addEventListener("click", fn); }

@@ -411,7 +411,11 @@
                 </div>
                 <h1 class="paper-title" id="paperTitle" contenteditable="true" spellcheck="false" role="textbox" aria-label="章节标题" data-placeholder="未命名章节"></h1>
                 <div class="editor" id="serialEditorBody"></div>
-                <div class="paper-end" aria-hidden="true"><span></span><em></em><span></span></div>
+                <div class="paper-end" id="paperEnd">
+                  <button class="pe-btn" id="btnPrevChap" type="button" title="上一章（Alt+↑）">« 上一章</button>
+                  <span class="pe-sep" aria-hidden="true">◆</span>
+                  <button class="pe-btn" id="btnNextChap" type="button" title="下一章（Alt+↓）">下一章 »</button>
+                </div>
               </div>
             </div>
 

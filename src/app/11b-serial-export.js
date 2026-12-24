@@ -361,7 +361,6 @@
     if (!item || !serialProject) return;
     e.preventDefault();
     $$("#serialList .citem").forEach(function (x) { x.classList.remove("cur"); });
-    item.classList.add("cur");
     ctxIndex = Number(item.dataset.i || 0);
     openMenu([
       { id: "up", label: "上移", act: function () { chapterAction("up"); } },

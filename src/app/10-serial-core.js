@@ -57,11 +57,28 @@
     box.scrollTop = Math.max(0, Math.min(max, target));
   }
 
+  var serialChapTitles = [];
+  var serialChapVolumes = [];
+
   function renderSerialChapters(chapTitles, cur, volumes) {
     var box = $("#serialList");
     if (!box) return;
     serialChapter = cur || 0;
     volumes = volumes || [];
+    serialChapTitles = chapTitles.slice();
+    serialChapVolumes = volumes.slice();
+
+    /* 当前章所在的卷始终保持展开，避免新建/切章后被折叠隐藏 */
+    if (chapTitles.length) {
+      var curVol = volumes[serialChapter] || "";
+      collapsedVols[curVol] = false;
+    }
+
+    var volCounts = {};
+    chapTitles.forEach(function (_t, i) {
+      var v = volumes[i] || "";
+      volCounts[v] = (volCounts[v] || 0) + 1;
+    });
 
     var html = "";
     var lastVol = null;
@@ -71,7 +88,8 @@
         var folded = !!collapsedVols[v];
         html += '<button class="vol vtoggle" data-vol="' + esc(v) + '">' +
           '<span class="vcaret">' + (folded ? "▸" : "▾") + "</span>" +
-          (v ? esc(v) : "未分卷") + "</button>";
+          (v ? esc(v) : "未分卷") +
+          '<span class="vcnt">' + (volCounts[v] || 0) + "</span></button>";
         lastVol = v;
       }
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
@@ -86,6 +104,7 @@
         '</span></div>';
     });
     box.innerHTML = html;
+    syncPaperEndNav();
 
     /* 点卷标题折叠 / 展开这一卷 */
     $$(".vtoggle", box).forEach(function (el) {
@@ -163,13 +182,70 @@
         ensureSerialSaved().then(function (ok) {
           if (!ok) { flashStatus("当前章保存失败，先留在这一章（5 秒后自动重试）", "warn"); return; }
           serialChapter = wantIdx;
-          $$(".citem", box).forEach(function (x) { x.classList.toggle("on", x === el); });
+          $$(".citem", box).forEach(function (x) {
+            x.classList.remove("cur");
+            x.classList.toggle("on", x === el);
+          });
+          syncPaperEndNav();
           loadSerialChapter();
+        });
+      });
+      el.addEventListener("dblclick", function (e) {
+        if (e.target.closest && e.target.closest(".cops")) return;
+        if (!serialProject || !serialProject.dir) return;
+        var idx = Number(el.dataset.i);
+        var curName = serialChapTitles[idx] || "";
+        askText("重命名章节", curName).then(function (name) {
+          if (!name || name === curName) return;
+          window.WSAPI.projectRename(serialProject.dir, idx, name).then(function (r) {
+            if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+            renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
+            if (idx === serialChapter) setSerialPaperTitle(name);
+            flashStatus("已重命名为：" + name, "ok");
+          }).catch(function (err) {
+            flashStatus("重命名失败：" + err.message, "err");
+          });
         });
       });
     });
     scrollSerialListToCurrent();
   }
+
+  function syncPaperEndNav() {
+    var box = $("#paperEnd");
+    var prev = $("#btnPrevChap");
+    var next = $("#btnNextChap");
+    if (!box || !prev || !next) return;
+    var n = serialChapTitles.length;
+    box.hidden = n <= 1;
+    prev.disabled = serialChapter <= 0;
+    next.disabled = serialChapter >= n - 1;
+  }
+
+  function stepSerialChapter(delta) {
+    if (!serialProject || !serialProject.dir) return;
+    var want = serialChapter + delta;
+    if (want < 0 || want >= serialChapTitles.length) return;
+    var dir = serialProject.dir;
+    ensureSerialSaved().then(function (ok) {
+      if (!ok) { flashStatus("当前章保存失败，先没切过去", "warn"); return; }
+      if (!serialProject || serialProject.dir !== dir) return;
+      serialChapter = want;
+      renderSerialChapters(serialChapTitles, serialChapter, serialChapVolumes);
+      loadSerialChapter();
+    });
+  }
+
+  if ($("#btnPrevChap")) $("#btnPrevChap").addEventListener("click", function () { stepSerialChapter(-1); });
+  if ($("#btnNextChap")) $("#btnNextChap").addEventListener("click", function () { stepSerialChapter(1); });
+  document.addEventListener("keydown", function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (document.body.dataset.mode !== "serial") return;
+    var ed = $("#serialEditor");
+    if (!ed || ed.hidden) return;
+    if (e.key === "ArrowUp") { e.preventDefault(); stepSerialChapter(-1); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); stepSerialChapter(1); }
+  });
 
   /* 章节操作后统一重新拉一次目录（带卷信息）。
      P0：先确保当前章未保存的改动落盘（保存失败就先不动），再拉新目录，避免晚来的整章重载把刚打的字冲掉 */
@@ -305,7 +381,16 @@
     el.addEventListener("focus", function () { before = (el.textContent || "").trim(); });
     el.addEventListener("keydown", function (e) {
       if (e.isComposing) return;
-      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        el.blur();
+        if (cmSerial) {
+          try {
+            cmSerial.dispatch({ selection: { anchor: 0 } });
+            cmSerial.focus();
+          } catch (_err) { /* 忽略 */ }
+        }
+      }
       else if (e.key === "Escape") { e.preventDefault(); el.textContent = before; el.blur(); }
     });
     el.addEventListener("paste", function (e) {
@@ -370,6 +455,38 @@
       setSerialPaperTitle(r.title);
       paintSerialGauge((r.text || "").replace(/\s/g, "").length);
       paintWordCount();
+      syncPaperEndNav();
+      var desk = document.querySelector("#view-serial .paper-desk");
+      if (desk) desk.scrollTop = 0;
+      var paper = $("#serialPaper");
+      if (paper && !ANIM.reduced()) {
+        paper.style.opacity = "0.45";
+        paper.style.transform = "translateY(4px)";
+        requestAnimationFrame(function () {
+          paper.style.transition = "opacity 140ms cubic-bezier(.16,1,.3,1), transform 140ms cubic-bezier(.16,1,.3,1)";
+          paper.style.opacity = "1";
+          paper.style.transform = "none";
+          setTimeout(function () {
+            paper.style.transition = "";
+            paper.style.opacity = "";
+            paper.style.transform = "";
+          }, 160);
+        });
+      }
+      if (window.__wsFocusPaperTitle) {
+        window.__wsFocusPaperTitle = false;
+        var pt = $("#paperTitle");
+        if (pt) {
+          pt.focus();
+          try {
+            var rg = document.createRange();
+            rg.selectNodeContents(pt);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(rg);
+          } catch (_err) { /* 忽略 */ }
+        }
+      }
     }).catch(wsCatch("app"));
   }
 
