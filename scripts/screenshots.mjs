@@ -87,11 +87,11 @@ try {
   await page.waitForTimeout(350);
   await shot(page, "01-onboard-name.jpg");
   await page.click("#obOk");
-  await page.waitForSelector("#guideModal", { state: "visible", timeout: 4000 });
+  await page.waitForSelector("#wsSpotlight", { state: "visible", timeout: 4000 });
   await page.waitForTimeout(450);
   await shot(page, "02-guide-step.jpg");
   await page.locator("#guideSkip").click();
-  await waitUntil(async () => await page.locator("#guideModal").isHidden(), 3000);
+  await waitUntil(async () => await page.locator("#wsSpotlight").isHidden(), 3000);
 
   /* 日常编辑器（主稿已载入） */
   await page.waitForFunction(() => window.__WS_DEBUG__ && window.__WS_DEBUG__.daily &&
