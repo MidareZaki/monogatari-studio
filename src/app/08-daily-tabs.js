@@ -13,11 +13,11 @@
       e.preventDefault();
       e.stopPropagation();
       gaugeDownAt = Date.now();
-      if (typeof assistToggle === "function") assistToggle("prog");
+      if (typeof assistToggleHandle === "function") assistToggleHandle();
     });
     gaugeBtn.addEventListener("click", function () {
       if (Date.now() - gaugeDownAt < 350) return;
-      if (typeof assistToggle === "function") assistToggle("prog");
+      if (typeof assistToggleHandle === "function") assistToggleHandle();
     });
   }
 

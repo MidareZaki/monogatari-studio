@@ -87,12 +87,14 @@
     var top = Math.max(8, Math.min(bt, v.h - ph - 8));
     panel.style.left = left + "px";
     panel.style.top = top + "px";
+    panel.style.right = "auto";
     panel.style.bottom = "auto";
   }
 
   function clearPanelAnchor() {
     panel.style.left = "";
     panel.style.top = "";
+    panel.style.right = "";
     panel.style.bottom = "";
   }
 

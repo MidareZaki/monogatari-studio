@@ -23,6 +23,58 @@
     box.hidden = false;
   }
 
+  function updateReadProgressUI() {
+    var body = $("#readerBody");
+    var chapRatio = 0;
+    if (document.body.classList.contains("read-paged")) {
+      chapRatio = readPages > 1 ? (pageIdx / (readPages - 1)) : 1;
+    } else if (body) {
+      var maxScroll = body.scrollHeight - body.clientHeight;
+      chapRatio = maxScroll > 4 ? Math.max(0, Math.min(1, body.scrollTop / maxScroll)) : 1;
+    }
+    var totalChaps = Math.max(1, chapters.length);
+    var bookRatio = Math.max(0, Math.min(1, (chapIdx + chapRatio) / totalChaps));
+    var pct = Math.round(bookRatio * 100);
+
+    var progEl = $("#readProgress");
+    if (progEl) progEl.style.width = (bookRatio * 100).toFixed(1) + "%";
+
+    var ringFill = $("#readProgRingFill");
+    if (ringFill) {
+      var circ = 56.5487; /* 2 * PI * 9 */
+      ringFill.style.strokeDasharray = String(circ);
+      ringFill.style.strokeDashoffset = (circ * (1 - bookRatio)).toFixed(2);
+    }
+    var pctEl = $("#readProgPct");
+    if (pctEl) pctEl.textContent = pct + "%";
+
+    var etaEl = $("#readProgEta");
+    if (etaEl) {
+      var rtext = $("#rtext");
+      var totalChars = (rtext && rtext.textContent) ? rtext.textContent.replace(/\s+/g, "").length : 0;
+      var remChars = Math.max(0, Math.round(totalChars * (1 - chapRatio)));
+      if (totalChars <= 0) {
+        etaEl.textContent = "";
+      } else if (remChars < 60 || chapRatio >= 0.98) {
+        etaEl.textContent = "本章将完";
+      } else {
+        var mins = Math.max(1, Math.ceil(remChars / 450));
+        etaEl.textContent = "余约 " + mins + " 分钟";
+      }
+    }
+
+    chapEls.forEach(function (el, i) {
+      var isCur = i === chapIdx;
+      el.classList.toggle("cur", isCur);
+      if (isCur) {
+        el.style.setProperty("--chap-prog", (chapRatio * 100).toFixed(1) + "%");
+      } else {
+        el.style.removeProperty("--chap-prog");
+      }
+    });
+  }
+  window.__wsUpdateReadProgress = updateReadProgressUI;
+
   function renderChapter() {
     var name = chapters[chapIdx] || "";
     var total = (currentBook && currentBook.ch) || chapters.length;
@@ -33,6 +85,10 @@
       (((chapIdx + 1) / Math.max(1, chapters.length)) * 100).toFixed(1) + "%";
     chapEls.forEach(function (el, i) { el.classList.toggle("cur", i === chapIdx); });
     $("#readerBody").scrollTop = 0;
+    if (drawerOpen) {
+      var curChapEl = drawer && drawer.querySelector(".chap.cur");
+      if (curChapEl) curChapEl.scrollIntoView({ block: "nearest", behavior: (window.ANIM && ANIM.reduced && ANIM.reduced()) ? "auto" : "smooth" });
+    }
     if (pageDir !== 1) {
       /* 普通切章：从第一页开始。
          pageDir === 1 表示「从章首往前翻」，要停在上一章最后一页，不能清掉。 */
@@ -43,6 +99,7 @@
     renderChapterEnd();
     renderBookmarks();
     if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
+    requestAnimationFrame(updateReadProgressUI);
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
@@ -55,6 +112,7 @@
           paintEpubChapter(r);
           $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
             " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
+          requestAnimationFrame(updateReadProgressUI);
         }).catch(wsCatch("app"));
       } else {
         window.WSAPI.book(currentBook.path, want).then(function (r) {
@@ -62,6 +120,7 @@
           if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintText(r.text);
           $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
+          requestAnimationFrame(updateReadProgressUI);
         }).catch(wsCatch("app"));
       }
       if (currentBook.progress) {
@@ -302,6 +361,7 @@
     pageReset = false;
     text.style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
     restoreReadPos();
+    updateReadProgressUI();
   }
 
   function goPage(delta) {
@@ -316,6 +376,7 @@
     pageIdx = next;
     $("#rtext").style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
     rememberReadPos();
+    updateReadProgressUI();
   }
 
   function setReadPaged(v, silent) {
@@ -350,6 +411,7 @@
     readerBodyEl.addEventListener("scroll", function () {
       if (document.body.classList.contains("read-paged")) return;
       rememberReadPos();
+      updateReadProgressUI();
     });
     /* 滚动模式跨章连续阅读：到底部后再向下滚一次，自动衔接下一章 */
     readerBodyEl.addEventListener("wheel", function (e) {

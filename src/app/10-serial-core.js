@@ -30,7 +30,7 @@
       projects = (r.items || []).map(mapProject);
       renderSerialLibrary($("#serialSearch").value);
       if (!projects.length && serialGrid) {
-        serialGrid.innerHTML = '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
+        serialGrid.innerHTML = window.emptyHTML({ icon: "pen", title: "还没有连载项目", desc: "建一部作品，分卷管理章节、大纲、设定集与每日字数", btnText: "＋ 新建项目", btnTarget: "#btnNewProj" });
         var cnt0 = $("#serialCount");
         if (cnt0) cnt0.textContent = "0 个";
       }
@@ -60,7 +60,7 @@
   var serialChapTitles = [];
   var serialChapVolumes = [];
 
-  function renderSerialChapters(chapTitles, cur, volumes) {
+  function renderSerialChapters(chapTitles, cur, volumes, opts) {
     var box = $("#serialList");
     if (!box) return;
     serialChapter = cur || 0;
@@ -68,8 +68,8 @@
     serialChapTitles = chapTitles.slice();
     serialChapVolumes = volumes.slice();
 
-    /* 当前章所在的卷始终保持展开，避免新建/切章后被折叠隐藏 */
-    if (chapTitles.length) {
+    /* 仅在非手动折叠（切章/新建/重开）时确保当前章所在卷展开，避免手动点卷标题收起被瞬间顶回 */
+    if (chapTitles.length && !(opts && opts.keepFold)) {
       var curVol = volumes[serialChapter] || "";
       collapsedVols[curVol] = false;
     }
@@ -85,33 +85,45 @@
     chapTitles.forEach(function (t, i) {
       var v = volumes[i] || "";
       if (v !== lastVol) {
+        if (lastVol !== null) html += "</div></div></div>";
         var folded = !!collapsedVols[v];
-        html += '<button class="vol vtoggle" data-vol="' + esc(v) + '">' +
-          '<span class="vcaret">' + (folded ? "▸" : "▾") + "</span>" +
-          (v ? esc(v) : "未分卷") +
-          '<span class="vcnt">' + (volCounts[v] || 0) + "</span></button>";
+        html += '<div class="vol-group' + (folded ? "" : " open") + '" data-vol-group="' + esc(v) + '">' +
+          '<button class="vol vtoggle" type="button" data-vol="' + esc(v) + '" aria-expanded="' + (!folded) + '">' +
+          '<span class="vcaret" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4 2.5L8 6L4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+          '<span class="vtitle">' + (v ? esc(v) : "未分卷") + '</span>' +
+          '<span class="vcnt">' + (volCounts[v] || 0) + '</span></button>' +
+          '<div class="vol-branch"' + (folded ? " inert" : "") + '><div class="vol-branch-inner">';
         lastVol = v;
       }
       var cleanName = String(t || "").replace(/^\d{3}\s+/, "");
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
-        ' draggable="true" data-tip="' + esc(cleanName) + '"' +
-        (collapsedVols[v] ? " hidden" : "") + ">" +
+        ' draggable="true" data-tip="' + esc(cleanName) + '">' +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
         '<span class="cname" data-raw="' + esc(t) + '">' + esc(cleanName) + '</span>' +
         '<span class="cops">' +
           '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });
+    if (lastVol !== null) html += "</div></div></div>";
     box.innerHTML = html;
     syncPaperEndNav();
 
-    /* 点卷标题折叠 / 展开这一卷 */
+    /* 点卷标题平滑折叠 / 展开这一卷（原地切换 DOM，保留 CSS Grid 高度动画） */
     $$(".vtoggle", box).forEach(function (el) {
       el.addEventListener("click", function (e) {
         e.stopPropagation();
         var key = el.dataset.vol || "";
-        collapsedVols[key] = !collapsedVols[key];
-        renderSerialChapters(chapTitles, serialChapter, volumes);
+        var nextFolded = !collapsedVols[key];
+        collapsedVols[key] = nextFolded;
+        var grp = el.closest(".vol-group");
+        if (grp) {
+          grp.classList.toggle("open", !nextFolded);
+          el.setAttribute("aria-expanded", nextFolded ? "false" : "true");
+          var br = grp.querySelector(".vol-branch");
+          if (br) br.inert = nextFolded;
+        } else {
+          renderSerialChapters(chapTitles, serialChapter, volumes, { keepFold: true });
+        }
       });
     });
 
@@ -209,6 +221,57 @@
     });
     scrollSerialListToCurrent();
   }
+
+  /* 章节标题就地编辑（点击 #wbTitle 直接改当前章名，适配 Lucian #033） */
+  (function bindInlineChapTitle() {
+    var wb = $("#wbTitle");
+    if (!wb || wb.dataset.inlineBound) return;
+    wb.dataset.inlineBound = "1";
+    wb.title = "点击直接修改当前章节标题";
+    wb.classList.add("wb-title-editable");
+    wb.addEventListener("click", function () {
+      if (!serialProject || !serialProject.dir || wb.querySelector("input")) return;
+      var idx = serialChapter;
+      var curName = serialChapTitles[idx] || "";
+      if (!curName) return;
+      var origHtml = wb.textContent;
+      var inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "wb-inline-title";
+      inp.value = curName;
+      wb.textContent = "";
+      wb.appendChild(inp);
+      inp.focus();
+      inp.select();
+      var done = false;
+      function finish(commit) {
+        if (done) return;
+        done = true;
+        var next = (inp.value || "").trim();
+        if (!commit || !next || next === curName) {
+          wb.textContent = origHtml;
+          return;
+        }
+        window.WSAPI.projectRename(serialProject.dir, idx, next).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+          renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
+          setSerialPaperTitle(next);
+          wb.classList.remove("title-saved-flash");
+          void wb.offsetWidth;
+          wb.classList.add("title-saved-flash");
+          flashStatus("章节已重命名为：" + next, "ok");
+        }).catch(function (err) {
+          wb.textContent = origHtml;
+          flashStatus("重命名失败：" + err.message, "err");
+        });
+      }
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      });
+      inp.addEventListener("blur", function () { finish(true); });
+    });
+  })();
 
   function syncPaperEndNav() {
     var box = $("#paperEnd");
@@ -523,7 +586,7 @@
     });
     serialGrid.innerHTML = list.length
       ? list.map(projectCardHTML).join("")
-      : '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
+      : window.emptyHTML({ icon: "pen", title: "还没有连载项目", desc: "建一部作品，分卷管理章节、大纲、设定集与每日字数", btnText: "＋ 新建项目", btnTarget: "#btnNewProj" });
     var cnt = $("#serialCount");
     if (cnt) cnt.textContent = list.length + " 个";
     $$(".bookcard", serialGrid).forEach(function (el) {

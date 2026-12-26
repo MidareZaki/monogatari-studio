@@ -116,6 +116,9 @@
     showOnboardingModal();
   }
 
+  var PROLOGUE_NAMES = ["夜航书屋", "青瓷砚台", "白塔档案室", "松风手札", "纸墨余温", "星灯书斋", "山岚旧馆", "琥珀书坊"];
+  var prologueDiceIdx = 0;
+
   (function bindWorkshopUI() {
     var m = $("#onboardModal");
     if (m) {
@@ -123,6 +126,26 @@
         finishOnboarding($("#obWorkshop").value, $("#obPen").value);
       });
       $("#obSkip").addEventListener("click", function () { finishOnboarding("", ""); });
+      if ($("#obDice")) {
+        $("#obDice").addEventListener("click", function () {
+          var nm = PROLOGUE_NAMES[prologueDiceIdx % PROLOGUE_NAMES.length];
+          prologueDiceIdx += 1;
+          var ws = $("#obWorkshop");
+          if (ws) { ws.value = nm; ws.focus(); ws.select(); }
+        });
+      }
+      $$("[data-ob-theme]", m).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var t = btn.dataset.obTheme || "clay";
+          $$("[data-ob-theme]", m).forEach(function (x) { x.classList.toggle("on", x === btn); });
+          if (typeof setTheme === "function") {
+            setTheme(t);
+          } else {
+            document.body.dataset.theme = t;
+            document.body.classList.toggle("dark", t !== "parchment" && t !== "celadon" && t !== "paper");
+          }
+        });
+      });
       ["#obWorkshop", "#obPen"].forEach(function (sel) {
         var el = $(sel);
         if (!el) return;
@@ -399,54 +422,32 @@
   window.addEventListener("beforeunload", saveSettingsNow);
   window.addEventListener("pagehide", saveSettingsNow);
 
-  /* ---------- 新手指引（首次启动命名后出现；帮助里可重看） ---------- */
+  /* ---------- 5 步交互式聚光指引（点亮书桌：覆盖日常/阅读/连载/设定/速搜） ---------- */
   var GUIDE_STEPS = [
     {
-      title: "这里是你的写作书桌",
-      body: "<p>一间只属于你自己的本地写作工坊。</p>" +
-        "<p>软件不联网，也不上传任何东西。<br>你的草稿、设定集和参考书，都安安静静保存在自己的硬盘里。</p>" +
-        "<p>左侧切换四个地方：</p>" +
-        "<ul>" +
-        "<li><b>阅读</b>：导入 TXT、MD、EPUB 自动分章，支持翻页与滚动、全文搜索、书签和插图放大。</li>" +
-        "<li><b>日常</b>：多标签写短篇、随笔或片段，带错别字校对、一键排版与实时字数统计。</li>" +
-        "<li><b>连载</b>：按卷和章管理长篇，支持纸页写作、样式排版、拖拽排序、今日目标与近 7 天字数柱状图。</li>" +
-        "<li><b>设定</b>：整理角色卡、世界观、关系星图、大纲伏笔与剧情时间线，每部作品彼此独立。</li>" +
-        "</ul>"
+      target: "#view-daily .editorwrap",
+      title: "✎ 你的随手稿纸",
+      body: "灵感来了直接开写，不用建项目也能记；底部有 🍅 番茄钟、打字音效与雨声氛围音陪你码字。"
     },
     {
-      title: "写着写着就帮你存好了",
-      body: "<p>不用老惦记着按保存。<br>停手 1.5 秒，写下的字就会自动落盘。</p>" +
-        "<p><b>日常</b>和<b>连载</b>每次保存前都会留一份历史快照（每个文件最多留 20 份）。<br>写岔了想回头，点右侧「历史」对比一下就能还原。</p>" +
-        "<p><b>设定</b>里可以随时存一份「里程碑快照」。<br>误删的章节、角色、词条或连线，也都会先去回收站歇着，不会直接消失。</p>" +
-        "<p>自动保存间隔可在「设置 → 写作」里调；默认保存位置可在「设置 → 数据与备份」里指定。</p>"
+      target: '.navitem[data-mode="read"]',
+      title: "📖 书库与阅读器",
+      body: "拖入或导入 TXT / MD / EPUB 自动分章，支持滚动与左右分栏翻页、全书进度圆环与插图原位放大。"
     },
     {
-      title: "旧稿、设定与灵感随时接上",
-      body: "<p>手头已有的 <code>.txt</code> 或 <code>.md</code> 稿子，直接拖进窗口就能打开。<br>整本长篇 TXT 也可以在<b>连载</b>里导入，按「第 X 章」自动拆好。</p>" +
-        "<p>写到一半想查设定，展开右侧「资料」抽屉就能搜角色、词条或大纲，点一下直接插进光标处。</p>" +
-        "<p>按住 <kbd>Ctrl</kbd> 点正文里的角色名，能直接弹出角色卡。<br>突然冒出来的句子或画面，先丢进「灵感」卡片存着。</p>" +
-        "<p>新建、打开、保存和另存为，都在底部工具栏的「文件」菜单里。</p>"
+      target: '.navitem[data-mode="serial"]',
+      title: "⚡ 连载长篇写作",
+      body: "按卷和章管理长篇，纸页专注写作；右侧可随时呼出资料/灵感/进度/历史，写完一键导出 TXT / MD / EPUB / Word。"
     },
     {
-      title: "顺手的快捷键与导出",
-      body: "<p>不用死记硬背，平时最顺手的就这几组：</p>" +
-        "<ul>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>：搜遍整个工坊</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>F</kbd>：在当前页查找与替换</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>：一键整理排版</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>：插入「」</li>" +
-        "<li><kbd>F9</kbd> 专注模式 · <kbd>F11</kbd> 全屏阅读 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏</li>" +
-        "</ul>" +
-        "<p>连载写完一章或整本，点「导出」可以生成 TXT、MD、EPUB（可附带设定附录）、DOCX 或长图。</p>" +
-        "<p>连载项目库顶栏有「发布页」按钮，左键直达常去的发布站点，右键可以管理多个站点。</p>"
+      target: '.navitem[data-mode="lore"]',
+      title: "❖ 人物星图与世界观",
+      body: "角色关系、6 类专属设定与手绘世界地图都在这里；写连载时在正文里敲一个 @，就能把设定直接拉进正文。"
     },
     {
-      title: "把工坊调成顺眼的样子",
-      body: "<p>点左下角「设置」，19 套内置主题和自定义配色编辑器任你挑，界面缩放、笔记本横线、背景图都能调。<br>写作和阅读字体也可以直接选用你电脑里装好的字体。</p>" +
-        "<p>侧栏自带本地音乐播放器；想省点地方时可以收成悬浮球，双击再放回去。</p>" +
-        "<p>换电脑或重装系统前，在「设置 → 数据与备份」里一键打包成 ZIP 就能带走；遇到环境异常也可以在那里点「一键自检」。</p>" +
-        "<p>这份指引随时能在左下角「帮助」里重看。</p>" +
-        "<p><b>好了，现在可以开始写你的故事了。</b></p>"
+      target: "#btnGlobalSearch",
+      title: "⌘K 全库瞬间传送",
+      body: "以后稿子和词条多了，随时按 Ctrl+K 唤出控制台，像游戏瞬移一样直达任何章节或设定。"
     }
   ];
 
@@ -458,14 +459,56 @@
     }
   }
 
+  function positionSpotlight() {
+    var wrap = $("#wsSpotlight");
+    var ring = $("#wsSpotRing");
+    var card = $("#wsSpotCard");
+    if (!wrap || wrap.hidden || !ring || !card) return;
+    var st = GUIDE_STEPS[guideIdx];
+    var target = st && document.querySelector(st.target);
+    var z = 1;
+    try { z = parseFloat(document.body.style.zoom) || 1; } catch (e) { z = 1; }
+    if (!(z > 0.1)) z = 1;
+    var vw = window.innerWidth / z;
+    var vh = window.innerHeight / z;
+
+    if (!target || !target.offsetWidth) {
+      ring.style.opacity = "0";
+      card.style.left = Math.max(16, (vw - 340) / 2) + "px";
+      card.style.top = Math.max(60, (vh - 180) / 2) + "px";
+      return;
+    }
+    var r = target.getBoundingClientRect();
+    var pad = 6;
+    var rx = Math.max(4, r.left / z - pad);
+    var ry = Math.max(4, r.top / z - pad);
+    var rw = Math.min(vw - rx - 4, r.width / z + pad * 2);
+    var rh = Math.min(vh - ry - 4, r.height / z + pad * 2);
+    ring.style.opacity = "1";
+    ring.style.left = rx + "px";
+    ring.style.top = ry + "px";
+    ring.style.width = rw + "px";
+    ring.style.height = rh + "px";
+
+    var cw = 330;
+    var ch = card.offsetHeight || 170;
+    var cx = Math.min(vw - cw - 16, Math.max(16, rx + rw / 2 - cw / 2));
+    var cy = (ry + rh + 14 + ch < vh - 16) ? (ry + rh + 14) : Math.max(16, ry - ch - 14);
+    if (st.target === "#view-daily .editorwrap") {
+      cx = Math.min(vw - cw - 24, rx + 36);
+      cy = Math.min(vh - ch - 64, ry + 48);
+    }
+    card.style.left = cx + "px";
+    card.style.top = cy + "px";
+  }
+
   function renderGuideStep() {
     var box = $("#guideStep");
     if (!box) return;
     var st = GUIDE_STEPS[guideIdx];
-    box.innerHTML = "<h3>" + st.title + "</h3><div class=\"guide-body\">" + st.body + "</div>" +
-      (st.hint ? "<div class=\"guide-hint\">" + st.hint + "</div>" : "");
+    box.innerHTML = "<h3 style='margin:4px 0 6px;font-size:15px'>" + st.title + "</h3><div class='guide-body' style='font-size:12.5px;line-height:1.6;color:var(--sub)'>" + st.body + "</div>";
     var kicker = $("#guideKicker");
-    if (kicker) kicker.textContent = "新手指引 · " + (guideIdx + 1) + " / " + GUIDE_STEPS.length;
+    if (kicker) kicker.textContent = "点亮书桌 · " + (guideIdx + 1) + " / " + GUIDE_STEPS.length;
     var dots = $("#guideDots");
     if (dots) {
       var html = "";
@@ -477,54 +520,60 @@
     var prev = $("#guidePrev");
     if (prev) prev.disabled = guideIdx === 0;
     var next = $("#guideNext");
-    if (next) next.textContent = guideIdx === GUIDE_STEPS.length - 1 ? "开始写作" : "下一步";
-    box.classList.remove("in");
-    void box.offsetWidth;
-    box.classList.add("in");
+    if (next) next.textContent = guideIdx === GUIDE_STEPS.length - 1 ? "点亮书桌 ✓" : "下一步 →";
+    requestAnimationFrame(positionSpotlight);
   }
 
   function openGuide() {
-    var m = $("#guideModal");
+    var m = $("#wsSpotlight");
     if (!m) return;
+    if (typeof setMode === "function" && document.body.dataset.mode !== "daily") setMode("daily");
     guideIdx = 0;
-    renderGuideStep();
     m.hidden = false;
-    m.classList.remove("out");
+    renderGuideStep();
   }
 
-  function closeGuide() {
-    var m = $("#guideModal");
+  function closeGuide(completed) {
+    var m = $("#wsSpotlight");
     if (!m || m.hidden) return;
     guideDone = true;
     if (typeof saveSettings === "function") saveSettings();
-    if (typeof ANIM !== "undefined" && ANIM.reduced && ANIM.reduced()) {
-      m.hidden = true;
-      m.classList.remove("out");
-      return;
+    m.hidden = true;
+    if (completed && typeof flashStatus === "function") {
+      flashStatus("书桌已就绪，祝你在【" + workshopName + "】写得开心", "ok");
     }
-    m.classList.add("out");
-    setTimeout(function () { m.hidden = true; m.classList.remove("out"); }, 180);
   }
 
   (function bindGuideUI() {
-    var m = $("#guideModal");
+    var m = $("#wsSpotlight");
     if (!m) return;
     $("#guideNext").addEventListener("click", function () {
       if (guideIdx < GUIDE_STEPS.length - 1) { guideIdx += 1; renderGuideStep(); }
-      else closeGuide();
+      else closeGuide(true);
     });
     $("#guidePrev").addEventListener("click", function () {
       if (guideIdx > 0) { guideIdx -= 1; renderGuideStep(); }
     });
-    $("#guideSkip").addEventListener("click", closeGuide);
-    $("#guideClose").addEventListener("click", closeGuide);
-    m.addEventListener("click", function (e) { if (e.target === this) closeGuide(); });
-    if ($("#helpGuide")) $("#helpGuide").addEventListener("click", function () {
-      var hm = $("#helpModal");
-      if (hm) hm.hidden = true;
-      openGuide();
+    $("#guideSkip").addEventListener("click", function () { closeGuide(false); });
+    window.addEventListener("resize", positionSpotlight);
+    document.addEventListener("keydown", function (e) {
+      if (m.hidden) return;
+      if (e.key === "Escape") closeGuide(false);
     });
+    m.addEventListener("click", function (e) { if (e.target === m) closeGuide(false); });
   })();
+
+  if ($("#helpGuide")) $("#helpGuide").addEventListener("click", function () {
+    var hm = $("#helpModal");
+    if (hm) hm.hidden = true;
+    openGuide();
+  });
+  if ($("#helpPrologue")) {
+    $("#helpPrologue").addEventListener("click", function () {
+      if ($("#helpModal")) $("#helpModal").hidden = true;
+      showOnboardingModal();
+    });
+  }
 
   /* ---------- 帮助 / 快捷键 ---------- */
   $("#btnHelp").addEventListener("click", function () {

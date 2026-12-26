@@ -102,6 +102,53 @@
     if ($("#streakText")) {
       $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没动笔呢";
     }
+
+    var raw84 = s.last84 || [];
+    var grid = $("#heatGrid");
+    if (grid && raw84.length) {
+      var total84 = 0, active84 = 0, max84 = 0;
+      raw84.forEach(function (d) {
+        var v = Number(d && d.chars) || 0;
+        total84 += v;
+        if (v > 0) active84++;
+        if (v > max84) max84 = v;
+      });
+      var scaleRef = Math.max(goal, max84, 1000);
+      var weeks = ["日", "一", "二", "三", "四", "五", "六"];
+      grid.innerHTML = raw84.map(function (d, i) {
+        var v = Number(d && d.chars) || 0;
+        var date = String((d && d.date) || "");
+        var lv = v <= 0 ? 0 : (v >= scaleRef * 0.75 ? 4 : (v >= scaleRef * 0.4 ? 3 : (v >= scaleRef * 0.15 ? 2 : 1)));
+        var wd = "";
+        if (date.length === 10) {
+          var dt = new Date(date + "T00:00:00");
+          if (!isNaN(dt.getTime())) wd = "（周" + weeks[dt.getDay()] + "）";
+        }
+        var tip = date + wd + "：" + v.toLocaleString("zh-CN") + " 字";
+        return '<button type="button" class="hm-cell lv-' + lv + (i === raw84.length - 1 ? " today on" : "") + '" data-tip="' + esc(tip) + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '"></button>';
+      }).join("");
+      if ($("#heatSum")) {
+        var sumLbl = total84 >= 10000 ? ((total84 / 10000).toFixed(1).replace(/\.0$/, "") + " 万字") : (total84.toLocaleString("zh-CN") + " 字");
+        $("#heatSum").textContent = active84 + " 天 · " + sumLbl;
+      }
+      var lastTip = grid.lastElementChild ? grid.lastElementChild.getAttribute("data-tip") : "";
+      if ($("#heatDetail") && lastTip) $("#heatDetail").textContent = lastTip;
+      if (!grid.dataset.bound) {
+        grid.dataset.bound = "1";
+        grid.addEventListener("mouseover", function (e) {
+          var cell = e.target.closest(".hm-cell");
+          if (!cell) return;
+          if ($("#heatDetail")) $("#heatDetail").textContent = cell.getAttribute("data-tip") || "";
+        });
+        grid.addEventListener("click", function (e) {
+          var cell = e.target.closest(".hm-cell");
+          if (!cell) return;
+          $$(".hm-cell.on", grid).forEach(function (x) { x.classList.remove("on"); });
+          cell.classList.add("on");
+          if ($("#heatDetail")) $("#heatDetail").textContent = cell.getAttribute("data-tip") || "";
+        });
+      }
+    }
   }
 
   function loadStats() {

@@ -82,22 +82,41 @@
     reader.readAsText(file, "utf-8");
   }
 
+  var lastLoreSubTab = "";
+  function switchTab(tab) {
+    tab = tab || "characters";
+    var changed = (tab !== lastLoreSubTab);
+    lastLoreSubTab = tab;
+    timelineOpen = tab === "timeline";
+    mapOpen = tab === "map";
+    activeTab = (timelineOpen || mapOpen) ? "outlines" : tab;
+    if (timelineOpen || mapOpen) {
+      searchQuery = "";
+      if ($("#loreSearch")) $("#loreSearch").value = "";
+    }
+    activeFilter = (activeTab === "outlines" && !timelineOpen && !mapOpen) ? "__draft" : "all";
+    selectedId = "";
+    $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x.dataset.ltab === tab); });
+    $$(".lore-subitem", $("#loreRailSub")).forEach(function (x) { x.classList.toggle("on", x.dataset.lsub === tab); });
+    try { localStorage.setItem("ws.loreLastSub", tab); } catch (err) {}
+    renderList(true);
+    renderEditor();
+    if (changed && document.body.dataset.mode === "lore") {
+      var lb = $("#view-lore .lore-body");
+      if (lb) {
+        lb.classList.remove("sub-enter");
+        void lb.offsetWidth;
+        lb.classList.add("sub-enter");
+      }
+    }
+  }
+
   /* 事件绑定 */
   if ($("#loreTabs")) {
     $("#loreTabs").addEventListener("click", function (e) {
       var btn = e.target.closest("[data-ltab]");
       if (!btn) return;
-      timelineOpen = btn.dataset.ltab === "timeline";
-      activeTab = timelineOpen ? "outlines" : btn.dataset.ltab;
-      if (timelineOpen) {
-        searchQuery = "";
-        $("#loreSearch").value = "";
-      }
-      activeFilter = "all";
-      selectedId = "";
-      $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x === btn); });
-      renderList(true);
-      renderEditor();
+      switchTab(btn.dataset.ltab);
     });
   }
 
@@ -141,6 +160,11 @@
   if ($("#btnLgLayout")) {
     $("#btnLgLayout").addEventListener("click", function () {
       layoutRingGraph();
+    });
+  }
+  if ($("#btnLgExport")) {
+    $("#btnLgExport").addEventListener("click", function () {
+      if (typeof exportGraphPng === "function") exportGraphPng();
     });
   }
 
@@ -237,7 +261,9 @@
     askConfirm("删除角色「" + (ch.name || "未命名") + "」？", "角色和 TA 的关系会一起先放进回收站，随时能从顶部找回").then(function (ok) {
       if (!ok) return;
       var rels = (data.relations || []).filter(function (r) { return r.from === id || r.to === id; });
+      var chCopy = Object.assign({}, ch);
       pushTrashRecord("character", ch, rels);
+      var tid = data.trash[0] && data.trash[0].id;
       data.characters = (data.characters || []).filter(function (x) { return x.id !== id; });
       data.relations = (data.relations || []).filter(function (r) { return r.from !== id && r.to !== id; });
       if (selectedId === id) selectedId = "";
@@ -247,6 +273,16 @@
       renderEditor();
       persistSoon();
       flashStatus("已移到回收站", "ok");
+      if (typeof showUndoBar === "function" && tid) {
+        showUndoBar("已删除角色「" + (chCopy.name || "未命名") + "」", function () {
+          data.trash = (data.trash || []).filter(function (t) { return t.id !== tid; });
+          data.characters.push(chCopy);
+          if (rels.length) data.relations = (data.relations || []).concat(rels);
+          selectedId = chCopy.id;
+          renderList(false); renderEditor(); persistSoon();
+          flashStatus("已撤销删除", "ok");
+        });
+      }
     });
   }
 

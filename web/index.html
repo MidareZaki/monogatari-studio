@@ -19,6 +19,9 @@
 <link rel="stylesheet" href="css/09b-lore.css">
 <link rel="stylesheet" href="css/10-settings.css">
 <link rel="stylesheet" href="css/11-polish.css">
+<link rel="stylesheet" href="css/11b-worldmap.css">
+<link rel="stylesheet" href="css/11c-lore-stages.css">
+<link rel="stylesheet" href="css/11d-topdock.css">
 <link rel="stylesheet" href="css/12-theme-editor.css">
 </head>
 <body class="dark notebook-lines" data-mode="daily" data-theme="clay">
@@ -68,6 +71,10 @@
   <symbol id="i-divider" viewBox="0 0 24 24"><path d="M3 12h6"/><path d="M15 12h6"/><path d="M12 8.5l1.6 2.2L12 13l-1.6-2.3z"/></symbol>
   <symbol id="i-block" viewBox="0 0 24 24"><path d="M5 5h14"/><path d="M5 10h9"/><path d="M5 15h14"/><path d="M5 20h9"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v18" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-pomo" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/><path d="M12 2.5V5"/></symbol>
+  <symbol id="i-keysound" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h2M11 10h2M15 10h2M8 14h8"/></symbol>
+  <symbol id="i-ambient" viewBox="0 0 24 24"><path d="M7 14a4 4 0 0 1-.4-7.9A5.5 5.5 0 0 1 17.3 7.5 3.5 3.5 0 0 1 18 14z"/><path d="M8 17.5l-1 3M12 17.5l-1 3M16 17.5l-1 3"/></symbol>
 </svg>
 
 <!-- 背景层：将来放用户自定义背景图 / 纯色底（同 MangaNest 的 #bgLayer + #bgTint） -->
@@ -89,23 +96,33 @@
     </div>
 
     <nav class="nav" id="nav">
+      <i class="nav-pill-bg" id="navModePill" aria-hidden="true"></i>
       <div class="navgroup"><span>页面</span></div>
       <button class="navitem modeitem" data-mode="read">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">阅读</span><em class="nav-idx" aria-hidden="true">01</em>
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-book"/></svg><span class="lbl">阅读</span>
       </button>
       <button class="navitem modeitem on" data-mode="daily">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-pen"/></svg><span class="lbl">日常</span><em class="nav-idx" aria-hidden="true">02</em>
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-pen"/></svg><span class="lbl">日常</span>
       </button>
       <button class="navitem modeitem" data-mode="serial">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-bolt"/></svg><span class="lbl">连载</span><em class="nav-idx" aria-hidden="true">03</em>
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-bolt"/></svg><span class="lbl">连载</span>
       </button>
       <button class="navitem modeitem" data-mode="lore">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span><em class="nav-idx" aria-hidden="true">04</em>
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-lore"/></svg><span class="lbl">设定</span><span class="lore-sub-arrow" id="loreSubArrow" role="button" tabindex="-1" title="展开/收起设定子菜单" aria-label="展开或收起设定子菜单" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5L10.5 8L5.5 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </button>
+      <div class="lore-rail-sub" id="loreRailSub" aria-label="设定子页面">
+        <div class="lore-rail-sub-inner">
+          <button type="button" class="lore-subitem on" data-lsub="characters"><span class="ls-dot" aria-hidden="true"></span><span class="lbl">角色卡</span></button>
+          <button type="button" class="lore-subitem" data-lsub="entries"><span class="ls-dot" aria-hidden="true"></span><span class="lbl">世界观</span></button>
+          <button type="button" class="lore-subitem" data-lsub="outlines"><span class="ls-dot" aria-hidden="true"></span><span class="lbl">大纲与伏笔</span></button>
+          <button type="button" class="lore-subitem" data-lsub="timeline"><span class="ls-dot" aria-hidden="true"></span><span class="lbl">时间线</span></button>
+          <button type="button" class="lore-subitem" data-lsub="map"><span class="ls-dot" aria-hidden="true"></span><span class="lbl">世界地图</span></button>
+        </div>
+      </div>
 
       <div class="navgroup"><span>更多</span></div>
-      <button class="navitem" id="btnGlobalSearch" title="全局搜索（Ctrl+Shift+F）">
-        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">搜索</span>
+      <button class="navitem" id="btnGlobalSearch" title="命令面板 / 全局搜索（Ctrl+K 或 Ctrl+Shift+F）">
+        <svg class="ico" viewBox="0 0 24 24"><use href="#i-search"/></svg><span class="lbl">搜索</span><kbd class="nav-kbd" aria-hidden="true">⌘K</kbd>
       </button>
       <button class="navitem" id="btnTheme" title="设置">
         <svg class="ico" viewBox="0 0 24 24"><use href="#i-gear"/></svg><span class="lbl">设置</span>
@@ -133,6 +150,7 @@
       </div>
       <div class="musicwrap">
         <button class="musicblock" id="musicBlock">
+          <span class="ws-eq" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="mtitle" id="musicTitle">♪ 与义妹的绫濑…</span>
           <span class="mstate" id="musicState">单曲循环</span>
         </button>
@@ -141,6 +159,12 @@
     </div>
   </aside>
 
+  <div class="winbtns" id="winbtns" role="group" aria-label="窗口">
+    <button class="winbtn" data-win="min" title="最小化" aria-label="最小化">─</button>
+    <button class="winbtn" data-win="max" title="最大化" aria-label="最大化">▢</button>
+    <button class="winbtn danger" data-win="close" title="关闭" aria-label="关闭">✕</button>
+  </div>
+
   <!-- ================= 主区 ================= -->
   <main class="stage">
 
@@ -148,11 +172,6 @@
 
     <div class="workrow">
     <div class="views" id="views">
-      <div class="winbtns" id="winbtns" role="group" aria-label="窗口">
-        <button class="winbtn" data-win="min" title="最小化" aria-label="最小化">─</button>
-        <button class="winbtn" data-win="max" title="最大化" aria-label="最大化">▢</button>
-        <button class="winbtn danger" data-win="close" title="关闭" aria-label="关闭">✕</button>
-      </div>
 
       <!-- ---------- 日常模式 ---------- -->
       <section class="view on" id="view-daily" data-view="daily">
@@ -238,6 +257,14 @@
             <button class="btn ghost iconbtn" id="btnPure" title="全屏安静读（F11）">全屏</button>
             <span class="rb-name" id="rbName">未打开书籍</span>
             <span class="rb-meta" id="rbMeta">第三卷 · 第七章 启程 · 2,140 字</span>
+            <span class="read-prog-pill" id="readProgPill" title="全书阅读进度与本章预计剩余时间">
+              <svg class="read-prog-ring" viewBox="0 0 24 24" aria-hidden="true">
+                <circle class="rpr-track" cx="12" cy="12" r="9"/>
+                <circle class="rpr-fill" id="readProgRingFill" cx="12" cy="12" r="9"/>
+              </svg>
+              <span class="read-prog-pct" id="readProgPct">0%</span>
+              <span class="read-prog-eta" id="readProgEta"></span>
+            </span>
             <span class="rb-tools">
               <button class="btn ghost iconbtn" id="btnReadTypo" title="排版与纸页">排版 Aa</button>
               <div class="read-typo-pop" id="readTypoPop" hidden>
@@ -450,7 +477,7 @@
                   <svg class="ico" viewBox="0 0 24 24"><use href="#i-chevron"/></svg>
                 </button>
               </div>
-              <div class="lore-tabs" id="loreTabs">
+              <div class="lore-tabs" id="loreTabs" hidden>
               <button class="lore-tab on" data-ltab="characters">角色卡 <em id="loreCntChar">0</em></button>
               <button class="lore-tab" data-ltab="entries">世界观设定 <em id="loreCntEntry">0</em></button>
               <button class="lore-tab" data-ltab="outlines">大纲与伏笔 <em id="loreCntOutline">0</em></button>
@@ -476,6 +503,7 @@
           <div class="lore-body">
             <aside class="lore-shelf" id="loreShelf" hidden></aside>
             <div class="lore-left-col" id="loreLeftCol">
+              <div class="lore-entry-tabs" id="loreEntryTabs" hidden></div>
               <div class="lore-timeline-strip" id="loreTimelineStrip" hidden></div>
               <div class="lore-graph-wrap" id="loreGraphWrap">
                 <div class="lg-canvas" id="loreGraphCanvas">
@@ -485,6 +513,9 @@
                   </div>
                 </div>
                 <div class="lg-link-hint" id="lgLinkHint" hidden></div>
+                <div class="lg-minimap" id="lgMiniWrap" title="拖动或点击取景框快速定位">
+                  <canvas id="lgMiniCanvas" width="156" height="104"></canvas>
+                </div>
               </div>
               <div class="lore-list-col" id="loreList" hidden></div>
               <div class="lore-hud" id="loreCharHud">
@@ -499,10 +530,12 @@
                   <button class="lh-btn" id="btnLgZoomIn" title="放大">＋</button>
                   <button class="lh-btn" id="btnLgCenter" title="居中重置视角">居中</button>
                   <button class="lh-btn" id="btnLgLayout" title="环形排布">环形</button>
+                  <button class="lh-btn" id="btnLgExport" title="导出关系星图为 PNG 图片">导出图</button>
                 </div>
               </div>
             </div>
             <aside class="lore-editor-col" id="loreEditorCol">
+              <div class="lore-split-grip" id="loreSplitGrip" title="拖动调整右侧详情栏宽度"></div>
               <div class="lore-form-wrap" id="loreEditorForm" hidden></div>
             </aside>
           </div>
@@ -537,19 +570,15 @@
               <h4 class="set-sec-title">外观</h4>
               <div class="set-card">
                 <div class="set-row" data-reset="theme" data-keywords="配色 主题 皮肤 颜色 theme">
-                  <div class="set-label"><b>配色</b><span>19 套内置主题：暗色、中间调与亮色</span></div>
+                  <div class="set-label"><b>配色</b><span>15 套精选主题：暗色、中间调与亮色（已去重精简）</span></div>
                   <div class="set-ctrl">
                     <div class="theme-grid" id="themeGrid">
                       <button class="theme-chip" data-theme="night" title="暗夜"><i style="background:#12161c;border-color:#7aa2f7"></i>暗夜</button>
                       <button class="theme-chip" data-theme="ink" title="墨青"><i style="background:#0b1210;border-color:#4fd1a5"></i>墨青</button>
-                      <button class="theme-chip" data-theme="ember" title="暖褐"><i style="background:#17120e;border-color:#e0a458"></i>暖褐</button>
                       <button class="theme-chip" data-theme="violet" title="墨紫"><i style="background:#13101c;border-color:#b48ef7"></i>墨紫</button>
-                      <button class="theme-chip" data-theme="teal" title="深青"><i style="background:#0b1618;border-color:#4cc9d4"></i>深青</button>
-                      <button class="theme-chip" data-theme="slate" title="石墨"><i style="background:#15181d;border-color:#9fb0c7"></i>石墨</button>
                       <button class="theme-chip" data-theme="voyage" title="夜航"><i style="background:#0e1524;border-color:#ff9f43"></i>夜航</button>
                       <button class="theme-chip on" data-theme="clay" title="暖炭陶土（Claude 暗色）"><i style="background:#1e1d1b;border-color:#d97757"></i>暖炭陶土</button>
                       <button class="theme-chip" data-theme="velvet" title="酒红鎏金"><i style="background:#1a1116;border-color:#e8b64c"></i>酒红鎏金</button>
-                      <button class="theme-chip" data-theme="beacon" title="灯塔薄荷"><i style="background:#181411;border-color:#4fe0c0"></i>灯塔薄荷</button>
                       <button class="theme-chip" data-theme="neon" title="霓虹酸橙"><i style="background:#14101f;border-color:#d6ff5e"></i>霓虹酸橙</button>
                       <button class="theme-chip" data-theme="prism" title="夜阑诸色（暗底 + 分区色相）"><i style="background:#16151a;border-color:#e2b16f"></i>夜阑诸色</button>
                       <button class="theme-chip" data-theme="mist" title="雾灰（中间调）"><i style="background:#343a42;border-color:#8fb8e8"></i>雾灰</button>
@@ -558,7 +587,7 @@
                       <button class="theme-chip" data-theme="parchment" title="羊皮（中间调）"><i style="background:#d9d2c4;border-color:#a06a3c"></i>羊皮</button>
                       <button class="theme-chip" data-theme="light" title="亮白"><i style="background:#eef1f6;border-color:#2f6fed"></i>亮白</button>
                       <button class="theme-chip" data-theme="paper" title="米黄"><i style="background:#f5efe3;border-color:#a9713f"></i>米黄</button>
-                      <button class="theme-chip" data-theme="teapaper" title="旧纸茶褐"><i style="background:#f4efe6;border-color:#b55b45"></i>旧纸茶褐</button>
+                      <button class="theme-chip" data-theme="celadon" title="青瓷松绿（米白浅绿 + 红绿白多色按钮）"><i style="background:#f1f4ef;border-color:#2f855a"></i>青瓷松绿</button>
                     </div>
                     <button class="set-reset" data-reset-btn="theme" title="恢复默认">默认</button>
                   </div>
@@ -580,7 +609,7 @@
                     <button class="set-reset" data-reset-btn="uiZoom" title="恢复默认">默认</button>
                   </div>
                 </div>
-                <div class="set-row" data-reset="railWidth" data-keywords="侧栏 宽度 导航 rail">
+                <div class="set-row" data-reset="railWidth" data-keywords="侧栏 宽度 导航 rail" hidden>
                   <div class="set-label"><b>侧栏宽度</b><span>左侧导航栏展开时的宽度</span></div>
                   <div class="set-ctrl">
                     <input type="range" id="setRailWidth" min="140" max="300" step="4" value="184">
@@ -912,6 +941,14 @@
             <div class="gline"><span>还差</span><b id="gaugeRemain">—</b></div>
             <div class="spark-head"><span>近 7 天字数</span><em id="streakText">—</em></div>
             <div class="spark" id="sparkBars"></div>
+            <div class="hm-wrap">
+              <div class="spark-head hm-head"><span>近 12 周码字热力</span><em id="heatSum">—</em></div>
+              <div class="hm-grid" id="heatGrid" role="grid" aria-label="近 84 天码字热力图"></div>
+              <div class="hm-foot">
+                <span class="hm-detail" id="heatDetail">悬停或点击方格查看当天字数</span>
+                <span class="hm-legend" aria-hidden="true">少<i class="hm-cell lv-0"></i><i class="hm-cell lv-1"></i><i class="hm-cell lv-2"></i><i class="hm-cell lv-3"></i><i class="hm-cell lv-4"></i>多</span>
+              </div>
+            </div>
           </aside>
         </section>
 
@@ -936,7 +973,10 @@
           <div class="assist-ideahead"><h3>灵感卡片 <span class="idea-work" id="ideaWorkName"></span></h3></div>
           <p class="modalnote">灵光一现的句子、画面或桥段先存这儿，置顶的排前面，点「插入」就能放进正文光标处</p>
           <div class="idea-addrow">
-            <input class="libsearch" id="ideaInput" placeholder="写一条灵感…" aria-label="新灵感" spellcheck="false">
+            <div class="idea-ta-wrap">
+              <textarea class="libsearch idea-ta" id="ideaInput" rows="1" placeholder="写一条灵感…（Enter 添加 / Shift+Enter 换行）" aria-label="新灵感" spellcheck="false"></textarea>
+              <svg class="idea-ring" id="ideaRing" viewBox="0 0 24 24" aria-hidden="true"><circle class="ir-bg" cx="12" cy="12" r="9"/><circle class="ir-fg" id="ideaRingArc" cx="12" cy="12" r="9" stroke-dasharray="56.5" stroke-dashoffset="56.5"/></svg>
+            </div>
             <button class="btn accent" id="ideaAdd">添加</button>
           </div>
           <input class="libsearch idea-search" id="ideaSearch" placeholder="搜索灵感…" aria-label="搜索灵感" spellcheck="false">
@@ -952,6 +992,21 @@
     <!-- 底部工具条：按「编辑 / 样式 / 检查 / 资料 / 工具 / 文件」分组（S2 · A 布局），全是图标按钮 -->
     <!-- 底部工具条（A 方案）：主行常驻常用按钮 + 「更多」菜单收低频项（隐藏按钮仍在 DOM，供菜单调用） -->
     <div class="bottomtools">
+      <div class="bt-group" data-group="lines" role="group" aria-label="写作辅助">
+        <button class="bt-btn" id="btnPomodoro" type="button" title="番茄钟（可拖动专注浮窗）" aria-label="番茄钟">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-pomo"/></svg><span class="pomo-bt-lbl" id="pomoBtLbl" hidden></span>
+        </button>
+        <button class="bt-btn on" id="btnNotebookLines" type="button" title="开启 / 关闭笔记本横线" aria-label="笔记本横线">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-notebook"/></svg>
+        </button>
+        <button class="bt-btn" id="btnTypeSound" type="button" title="打字音效（左键开关 / 右键选音色）" aria-label="打字音效">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-keysound"/></svg>
+        </button>
+        <button class="bt-btn" id="btnAmbientSound" type="button" title="写作氛围音（左键开关 / 右键选声音与音量）" aria-label="写作氛围音">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-ambient"/></svg>
+        </button>
+      </div>
+      <span class="bt-sep"></span>
       <div class="bt-group" data-group="edit" role="group" aria-label="编辑">
         <button class="bt-btn js-undo" title="撤销（Ctrl+Z）" aria-label="撤销">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg>
@@ -1058,6 +1113,10 @@
       <span class="stmid"><i class="dot ok" aria-hidden="true"></i><span id="stSave" aria-live="polite">已保存</span></span>
       <span class="st-end">
         <span class="sttoday" id="stToday" title="今日已写 / 今日目标">今日 —</span>
+        <span class="st-timer" id="stTimerWrap">
+          <button type="button" class="st-tm-btn" id="stTimerBtn" title="写作计时器：左键开始/暂停，右键重置"><span class="st-tm-dot" aria-hidden="true"></span><span id="stTimerVal">25:00</span></button>
+          <button type="button" class="st-tm-dur" id="stTimerDur" title="切换计时模式">▾</button>
+        </span>
         <button class="stfocus" id="stFocus" title="专注模式（F9）" aria-label="专注模式">专注 F9</button>
         <span class="stright" id="stRight">12:34</span>
       </span>
@@ -1261,6 +1320,24 @@
   </div>
 </div>
 
+<!-- ============ 新建自定义世界观分类弹层 ============ -->
+<div class="modal" role="dialog" aria-modal="true" id="loreCustomCatModal" hidden>
+  <div class="modalbox" style="width:min(440px,92vw)">
+    <div class="lore-kicker">CUSTOM MODULE</div>
+    <h3 style="margin:2px 0 6px">新建自定义词条分类</h3>
+    <p class="modalnote">为你的世界观添加专属分类与结构化字段（如：种族、丹药、功法、副本等）</p>
+    <div class="lf-field"><label>分类名称</label><input id="ccName" placeholder="例如：种族 / 丹药 / 功法" maxlength="20"></div>
+    <div class="lf-field"><label>选择图标</label><div class="lf-emblem-row" id="ccIcons"></div></div>
+    <div class="lf-field"><label>主题色</label><div class="lf-colors" id="ccColors"></div></div>
+    <div class="lf-field"><label>一句话说明（选填）</label><input id="ccSub" placeholder="例如：栖息地、寿命与族群特征" maxlength="40"></div>
+    <div class="lf-field"><label>初始专属字段（空格或逗号分隔）</label><input id="ccFields" placeholder="例如：栖息地 平均寿命 外貌特征 习性" value="核心特征 关联来源 备注"></div>
+    <div class="modalfoot">
+      <button type="button" class="btn ghost" id="ccCancel">取消</button>
+      <button type="button" class="btn accent" id="ccCreate">创建分类</button>
+    </div>
+  </div>
+</div>
+
 <!-- ============ 错别字 / 标点检查弹层 ============ -->
 <div class="modal" role="dialog" aria-modal="true" id="typoModal" hidden>
   <div class="modalbox" style="width:min(560px,92vw)">
@@ -1431,41 +1508,49 @@
   </div>
 </div>
 
-<!-- ============ 首次启动：给你的工坊起个名字 ============ -->
-<div class="modal onboard" id="onboardModal" hidden>
-  <div class="modalbox onboard-box">
-    <div class="onboard-kicker">欢迎来到物语工坊 / Monogatari Studio</div>
-    <h3>给你的工坊起个名字</h3>
-    <p class="modalnote">它会出现在左上角、窗口标题和导出落款里。现在不想改就留空，默认叫「物语工坊」，以后随时能在设置里换</p>
-    <div class="onboard-field">
-      <label for="obWorkshop">工坊名称</label>
-      <input id="obWorkshop" maxlength="12" placeholder="物语工坊" spellcheck="false" autocomplete="off">
+<!-- ============ 首次启动：序章 · 推开书房的门（一体化全屏舞台） ============ -->
+<div class="modal onboard prologue" id="onboardModal" hidden>
+  <button type="button" class="btn ghost prologue-skip" id="obSkip">跳过开场 →</button>
+  <div class="prologue-stage">
+    <div class="onboard-kicker prologue-seq-1">MONOGATARI STUDIO · 序章</div>
+    <p class="prologue-epigraph prologue-seq-2">「每一段漫长的故事，都需要一张专属的书桌。」</p>
+    <div class="prologue-field prologue-seq-3">
+      <label for="obWorkshop">工坊署名</label>
+      <div class="prologue-sig-row">
+        <input id="obWorkshop" maxlength="12" placeholder="写下你的工坊名（默认：物语工坊）" spellcheck="false" autocomplete="off">
+        <button type="button" class="btn ghost prologue-dice" id="obDice" title="随机灵感工坊名">🎲 灵感</button>
+      </div>
     </div>
-    <div class="onboard-field">
-      <label for="obPen">笔名 <em>（可选）</em></label>
-      <input id="obPen" maxlength="16" placeholder="导出时使用的作者名" spellcheck="false" autocomplete="off">
+    <div class="prologue-field prologue-seq-4">
+      <label for="obPen">笔名落款 <em>（选填）</em></label>
+      <input id="obPen" maxlength="16" placeholder="导出作品时的作者署名" spellcheck="false" autocomplete="off">
     </div>
-    <div class="modalfoot">
-      <button class="btn ghost" id="obSkip">先用默认名</button>
-      <button class="btn accent" id="obOk">开始使用</button>
+    <div class="prologue-field prologue-seq-5">
+      <label>桌面底色</label>
+      <div class="seg prologue-themes" id="obThemeRow">
+        <button type="button" class="seg-btn prologue-theme-btn on" data-ob-theme="clay"><i style="background:#eb9f56"></i><span>暖炭陶土</span></button>
+        <button type="button" class="seg-btn prologue-theme-btn" data-ob-theme="celadon"><i style="background:#3d8a74"></i><span>青瓷松绿</span></button>
+        <button type="button" class="seg-btn prologue-theme-btn" data-ob-theme="parchment"><i style="background:#d8c28d"></i><span>羊皮纸页</span></button>
+      </div>
+    </div>
+    <div class="prologue-foot prologue-seq-6">
+      <button type="button" class="btn accent prologue-enter" id="obOk">推门进入工坊 →</button>
     </div>
   </div>
 </div>
 
-<!-- ============ 新手指引（首次命名后出现；帮助里可重看） ============ -->
-<div class="modal onboard guide" id="guideModal" hidden>
-  <div class="modalbox guide-box">
-    <div class="guide-top">
-      <div class="onboard-kicker" id="guideKicker">新手指引 · 1 / 5</div>
-      <button class="guide-x" id="guideClose" title="关闭" aria-label="关闭">✕</button>
-    </div>
-    <div class="guide-step" id="guideStep"></div>
+<!-- ============ 3 步聚光新手指引（点亮书桌） ============ -->
+<div class="ws-spotlight" id="wsSpotlight" hidden>
+  <div class="ws-spot-ring" id="wsSpotRing"></div>
+  <div class="ws-spot-card" id="wsSpotCard">
+    <div class="onboard-kicker" id="guideKicker">点亮书桌 · 1 / 3</div>
+    <div id="guideStep"></div>
     <div class="guide-dots" id="guideDots"></div>
-    <div class="modalfoot guide-foot">
-      <button class="btn ghost" id="guideSkip">跳过指引</button>
-      <span class="guide-spacer"></span>
-      <button class="btn ghost" id="guidePrev">上一步</button>
-      <button class="btn accent" id="guideNext">下一步</button>
+    <div class="ws-spot-foot">
+      <button type="button" class="btn ghost" id="guideSkip">跳过</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn ghost" id="guidePrev">上一步</button>
+      <button type="button" class="btn accent" id="guideNext">下一步 →</button>
     </div>
   </div>
 </div>
@@ -1519,6 +1604,7 @@
       本地优先：稿子、书库、设定和备份都只保存在程序目录的 <code>data\</code> 里，不联网、不上传。
     </p>
     <div class="modalfoot">
+      <button class="btn ghost" id="helpPrologue">重温开场</button>
       <button class="btn ghost" id="helpGuide">新手指引</button>
       <button class="btn accent" id="helpClose">知道了</button>
     </div>
@@ -1582,29 +1668,102 @@
 </div>
 
 <div class="modal" role="dialog" aria-modal="true" id="globalSearchModal" hidden>
-  <div class="modalbox gs-box">
-    <h3>全局搜索</h3>
+  <div class="modalbox gs-box gs-palette">
+    <div class="gs-head">
+      <h3>命令面板 &amp; 全局搜索</h3>
+      <span class="gs-tip">输入关键词搜索全库，或输入 <code>&gt;</code> 筛选快捷命令</span>
+    </div>
     <div class="gs-inputrow">
-      <input id="gsInput" class="gs-input" placeholder="搜索日常、连载、书库、设定…" spellcheck="false">
+      <input id="gsInput" class="gs-input" placeholder="搜日常、连载、书库、设定，或输入命令（如：地图、番茄钟、青瓷）…" spellcheck="false" autocomplete="off">
       <button class="btn ghost" id="gsClose">关闭</button>
     </div>
-    <div class="gs-results" id="gsResults"><div class="gs-empty">输个关键词就能搜遍整个工坊（Ctrl+Shift+F 随时打开）</div></div>
+    <div class="gs-results" id="gsResults"></div>
+    <div class="gs-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+      <span><kbd>Enter</kbd> 执行 / 跳转</span>
+      <span><kbd>Esc</kbd> 关闭</span>
+      <span style="margin-left:auto"><kbd>Ctrl+K</kbd> / <kbd>Ctrl+Shift+F</kbd></span>
+    </div>
   </div>
 </div>
 <div class="lore-hover-card" id="loreHoverCard" hidden></div>
 <div class="img-lightbox" id="imgLightbox" hidden role="dialog" aria-modal="true" aria-label="图片全屏预览">
   <button class="img-lb-close" id="imgLbClose" title="关闭（Esc）" aria-label="关闭">✕</button>
   <img class="img-lb-img" id="imgLbImg" alt="">
-  <div class="img-lb-hint">点一下空白处，或按 Esc 关掉</div>
+  <div class="img-lb-hint">双击或滚轮缩放 · 拖动平移 · 点空白处或按 Esc 关闭</div>
 </div>
 <div id="dropHint">松手就能导进来</div>
 <div id="osd" class="osd" aria-live="polite"></div>
+
+  <!-- 可拖动悬浮番茄钟小窗 -->
+  <section class="pomo-float" id="pomoFloat" hidden aria-label="番茄钟">
+    <header class="pomo-head" id="pomoDragHandle">
+      <div class="pomo-head-l">
+        <span class="pomo-dot" aria-hidden="true"></span>
+        <b>番茄钟</b>
+        <span class="pomo-today" id="pomoToday" title="今日已完成番茄数">🍅 0</span>
+      </div>
+      <div class="pomo-head-r">
+        <button type="button" class="pomo-ic" id="pomoBtnMini" title="收起 / 展开迷你条" aria-label="迷你模式">—</button>
+        <button type="button" class="pomo-ic" id="pomoBtnCfg" title="时长与提醒设置" aria-label="番茄钟设置">⚙</button>
+        <button type="button" class="pomo-ic" id="pomoBtnClose" title="关闭窗口（计时在后台继续）" aria-label="关闭">✕</button>
+      </div>
+    </header>
+    <div class="pomo-mini-bar" id="pomoMiniBar">
+      <span class="pomo-mini-mode" id="pomoMiniMode">专注</span>
+      <b class="pomo-mini-time" id="pomoMiniTime">25:00</b>
+      <button type="button" class="btn accent pomo-mini-play" id="pomoMiniPlay">开始</button>
+      <button type="button" class="pomo-ic" id="pomoMiniExpand" title="展开完整番茄钟">⤢</button>
+    </div>
+    <div class="pomo-body">
+      <div class="pomo-modes" id="pomoModes" role="tablist">
+        <button type="button" class="pomo-mode on" data-pmode="work">专注</button>
+        <button type="button" class="pomo-mode" data-pmode="short">短休</button>
+        <button type="button" class="pomo-mode" data-pmode="long">长休</button>
+      </div>
+      <div class="pomo-ring-wrap">
+        <svg class="pomo-ring" viewBox="0 0 140 140" aria-hidden="true">
+          <circle class="pomo-ring-bg" cx="70" cy="70" r="60"/>
+          <circle class="pomo-ring-fg" id="pomoRingFg" cx="70" cy="70" r="60" stroke-dasharray="377" stroke-dashoffset="0"/>
+        </svg>
+        <div class="pomo-center">
+          <div class="pomo-time" id="pomoTime">25:00</div>
+          <div class="pomo-sub" id="pomoSub">第 1 轮 · 准备专注</div>
+        </div>
+      </div>
+      <div class="pomo-meta">
+        <input type="text" class="pomo-task" id="pomoTask" maxlength="40" placeholder="本轮专注目标（如：写完第三章冲突）" spellcheck="false">
+        <div class="pomo-stats">
+          <span id="pomoCycle">周期 0 / 4</span>
+          <span id="pomoWords">本轮 +0 字</span>
+        </div>
+      </div>
+      <div class="pomo-acts">
+        <button type="button" class="btn accent pomo-play" id="pomoPlay">开始专注</button>
+        <button type="button" class="btn ghost" id="pomoReset" title="重置当前倒计时">重置</button>
+        <button type="button" class="btn ghost" id="pomoSkip" title="跳到下一阶段">跳过</button>
+      </div>
+      <div class="pomo-cfg" id="pomoCfg" hidden>
+        <div class="pomo-cfg-grid">
+          <label>专注(分)<input type="number" id="pomoCfgWork" min="1" max="120" value="25"></label>
+          <label>短休(分)<input type="number" id="pomoCfgShort" min="1" max="30" value="5"></label>
+          <label>长休(分)<input type="number" id="pomoCfgLong" min="5" max="60" value="15"></label>
+          <label>长休间隔<input type="number" id="pomoCfgInt" min="2" max="8" value="4"></label>
+        </div>
+        <div class="pomo-cfg-togs">
+          <label><input type="checkbox" id="pomoCfgAuto"> 自动开始下一轮</label>
+          <label><input type="checkbox" id="pomoCfgSound" checked> 结束提示音</label>
+        </div>
+      </div>
+    </div>
+  </section>
 
 <script src="vendor/cm6.js"></script>
 <script src="vendor/pinyin.js"></script>
 <script src="api.js"></script>
 <script src="anim.js"></script>
 <script src="util.js"></script>
+<script src="vendor/rough.js"></script>
 <script src="music.js"></script>
 <script src="lore.js"></script>
 <script src="app.js"></script>

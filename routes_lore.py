@@ -32,11 +32,14 @@ class LoreRoutes:
             "id": str(w.get("id") or wid or ("w_" + uuid.uuid4().hex[:10])),
             "name": str(w.get("name") or name or "未命名作品")[:60],
             "updated": str(w.get("updated") or ""),
+            "outlineText": str(w.get("outlineText") or ""),
         }
         for k in ("characters", "entries", "outlines", "relations", "trash", "snapshots", "ideas"):
             out[k] = w.get(k) if isinstance(w.get(k), list) else []
         if isinstance(w.get("chronicle"), dict):
             out["chronicle"] = w["chronicle"]          # 剧情时间线（纪年 + 独立时间点），整体透传
+        if isinstance(w.get("worldMaps"), list):
+            out["worldMaps"] = w["worldMaps"]          # 世界地图（多图、地标、路线、势力、图章），整体透传
         return out
 
     def _lore_default(self):
@@ -185,7 +188,12 @@ class LoreRoutes:
                         lines.append("")
                         lines.append(str(e["content"]))
                     lines.append("")
-                lines.append("## 三、大纲与伏笔备忘（%d）" % len(work["outlines"]))
+                if work.get("outlineText"):
+                    lines.append("## 三、总纲正文")
+                    lines.append("")
+                    lines.append(str(work["outlineText"]))
+                    lines.append("")
+                lines.append("## 大纲与伏笔备忘（%d）" % len(work["outlines"]))
                 lines.append("")
                 for o in work["outlines"]:
                     vol = ("%s · " % o.get("volume")) if o.get("volume") else ""

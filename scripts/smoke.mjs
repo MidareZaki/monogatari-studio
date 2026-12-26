@@ -102,6 +102,85 @@ try {
   });
   ok("连载：切章前未保存的改动先落盘", flush);
 
+  /* 连载：目录分卷可点击收起与重新展开（含当前章所在卷） */
+  await page.locator("#serialList .vtoggle").first().click();
+  const volFolded = await waitUntil(async () => !(await page.locator("#serialList .citem").first().isVisible()), 2000);
+  await page.locator("#serialList .vtoggle").first().click();
+  const volExpanded = await waitUntil(async () => await page.locator("#serialList .citem").first().isVisible(), 2000);
+  ok("连载：目录分卷可收起与展开", volFolded && volExpanded);
+
+  /* 设定台：子菜单展开收起 + 五子页面切换 + 角色卡/世界观/大纲伏笔/世界地图 */
+  async function switchLoreSub(lsub) {
+    if ((await page.locator("#loreSubArrow").getAttribute("aria-expanded")) !== "true") {
+      await page.locator("#loreSubArrow").click();
+      await waitUntil(async () => (await page.locator("#loreSubArrow").getAttribute("aria-expanded")) === "true", 2000);
+    }
+    await page.locator('#loreRailSub .lore-subitem[data-lsub="' + lsub + '"]').click();
+    await waitUntil(async () => (await page.locator('#loreRailSub .lore-subitem[data-lsub="' + lsub + '"].on').count()) === 1, 3000);
+  }
+  await page.locator('.navitem[data-mode="lore"]').click();
+  await waitUntil(async () => (await page.evaluate(() => document.body.dataset.mode)) === "lore", 3000);
+  await page.locator("#loreSubArrow").click();
+  await waitUntil(async () => (await page.locator("#loreSubArrow").getAttribute("aria-expanded")) === "true", 2000);
+  ok("设定：子菜单箭头可展开", (await page.locator("#loreSubArrow").getAttribute("aria-expanded")) === "true");
+  await page.locator("#loreSubArrow").click();
+  await waitUntil(async () => (await page.locator("#loreSubArrow").getAttribute("aria-expanded")) === "false", 2000);
+  ok("设定：子菜单箭头可收起", (await page.locator("#loreSubArrow").getAttribute("aria-expanded")) === "false");
+  for (const lsub of ["entries", "outlines", "timeline", "map", "characters"]) {
+    await switchLoreSub(lsub);
+    ok("设定：切到子页面 " + lsub, (await page.locator('#loreRailSub .lore-subitem[data-lsub="' + lsub + '"].on').count()) === 1);
+  }
+
+  /* 角色卡：新建后双击星图节点可打开右侧详情 */
+  await page.locator("#btnLoreAdd").click();
+  await waitUntil(async () => (await page.locator("#loreGraphNodes .lg-node .lg-planet").count()) >= 1, 3000);
+  await page.locator("#loreGraphCanvas").click({ position: { x: 20, y: 20 } });
+  await page.locator("#loreGraphNodes .lg-node .lg-planet").first().dblclick();
+  const charEditorVisible = await waitUntil(async () => await page.locator("#loreEditorForm").isVisible(), 3000);
+  ok("设定：角色卡双击打开右侧编辑栏", charEditorVisible);
+
+  /* 世界观：新建词条 + 右键菜单删除 */
+  await switchLoreSub("entries");
+  await waitUntil(async () => await page.locator("#loreList").isVisible(), 3000);
+  const entryBefore = await page.locator("#loreList .lore-card.kind-entry").count();
+  await page.locator("#btnLoreAdd").click();
+  const entryAdded = await waitUntil(async () => (await page.locator("#loreList .lore-card.kind-entry").count()) === entryBefore + 1, 3000);
+  ok("设定：世界观可新建词条", entryAdded);
+  await page.locator("#loreList .lore-card.kind-entry").first().click({ button: "right" });
+  await waitUntil(async () => await page.locator('#menu [data-act="entry-del"]').isVisible(), 2000);
+  await page.locator('#menu [data-act="entry-del"]').click();
+  await waitUntil(async () => await page.locator("#cfOk").isVisible(), 2000);
+  await page.locator("#cfOk").click();
+  const entryDeleted = await waitUntil(async () => (await page.locator("#loreList .lore-card.kind-entry").count()) === entryBefore, 3000);
+  ok("设定：世界观词条可右键删除", entryDeleted);
+
+  /* 大纲与伏笔：未回收伏笔筛选下新建自动带伏笔标记 */
+  await switchLoreSub("outlines");
+  await waitUntil(async () => (await page.locator('#loreShelf .ls-item[data-lf="unresolved"]').count()) >= 1, 3000);
+  await page.locator('#loreShelf .ls-item[data-lf="unresolved"]').click();
+  const outlineBefore = await page.locator("#loreList .lore-card.kind-outline").count();
+  await page.locator("#btnLoreAdd").click();
+  const outlineAdded = await waitUntil(async () => (await page.locator("#loreList .lore-card.kind-outline").count()) === outlineBefore + 1, 3000);
+  const hasForeTag = await page.evaluate(() => {
+    const f = document.querySelector("#loreEditorForm");
+    return !!(f && (f.textContent || "").includes("待补充伏笔") || (f && f.innerHTML && f.innerHTML.includes("待补充伏笔")));
+  });
+  ok("设定：未回收伏笔下新建自动带伏笔标记", outlineAdded && hasForeTag);
+
+  /* 世界地图：画布可见 + 工具二次点击收起二级栏 */
+  await switchLoreSub("map");
+  const wmVisible = await waitUntil(async () => await page.locator("#wmCanvas").isVisible(), 3000);
+  ok("设定：世界地图画布可打开", wmVisible);
+  await page.locator('.wm-tool[data-wtool="stamp"]').click();
+  const wmSubOpen = await waitUntil(async () => await page.locator("#wmSubPill").isVisible(), 2000);
+  await page.locator('.wm-tool[data-wtool="stamp"]').click();
+  const wmSubClosed = await waitUntil(async () => !(await page.locator("#wmSubPill").isVisible()), 2000);
+  await page.locator('.wm-tool[data-wtool="region"]').click();
+  const wmRegOpen = await waitUntil(async () => await page.locator('#wmSubPill [data-regmode="brush"]').isVisible(), 2000);
+  await page.locator('#wmSubPill [data-regmode="brush"]').click();
+  const wmRegBrush = await waitUntil(async () => await page.locator("#wmRegBrushSize").isVisible(), 2000);
+  ok("设定：世界地图工具栏与势力笔刷可用", wmSubOpen && wmSubClosed && wmRegOpen && wmRegBrush);
+
   /* 设置页 + 主题切换 */
   await page.locator("#btnTheme").click();
   await waitUntil(async () => await page.locator("#view-settings").isVisible(), 3000);
@@ -111,6 +190,30 @@ try {
   await page.locator('#themeGrid .theme-chip[data-theme="clay"]').click();
   ok("主题能切回暖炭陶土", await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme)) === "clay", 2000));
   await page.locator("#settingsClose").click();
+
+  /* 音乐球：变球后按钮不与字数卡重叠，悬停面板跟随音乐球 */
+  await page.locator("#btnToBall").click();
+  await waitUntil(async () => await page.locator("#musicBall").isVisible(), 2000);
+  const ballOverlap = await page.evaluate(() => {
+    const tc = document.querySelector(".todaycard");
+    const btn = document.querySelector("#btnToBall");
+    if (!tc || !btn) return false;
+    const a = tc.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    return !(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom);
+  });
+  ok("音乐球：变球按钮不与字数卡重叠", !ballOverlap);
+  await page.locator("#musicBall").hover();
+  const ballPanelOpen = await waitUntil(async () => await page.locator("#musicPanel.open").isVisible(), 2000);
+  const ballPanelNear = await page.evaluate(() => {
+    const ball = document.querySelector("#musicBall");
+    const p = document.querySelector("#musicPanel");
+    if (!ball || !p) return false;
+    const br = ball.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    return pr.top > 100 && pr.right <= br.left && pr.bottom >= br.top;
+  });
+  ok("音乐球：悬停展开菜单跟随音乐球", ballPanelOpen && ballPanelNear);
+  await page.locator("#btnToBall").click();
+  await waitUntil(async () => !(await page.locator("#musicBall").isVisible()), 2000);
 
   /* 回收站页 */
   await page.locator("#btnRecycle").click();

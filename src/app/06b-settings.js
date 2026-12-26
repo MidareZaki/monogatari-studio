@@ -620,7 +620,7 @@
       var clearBtn = e.target.closest("[data-tclear]");
       if (clearBtn) {
         var cd = clearBtn.getAttribute("data-tclear");
-        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了", { danger: true, okLabel: "清空" }).then(function (ok) {
+        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了", { danger: true, hold: true, okLabel: "清空" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(cd, "", true).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "清空失败");
@@ -647,7 +647,7 @@
           loadTrashPage();
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else {
-        askConfirm("彻底删除这份章节备份？", "删完就找不回来了", { danger: true, okLabel: "删除" }).then(function (ok) {
+        askConfirm("彻底删除这份章节备份？", "删完就找不回来了", { danger: true, hold: true, okLabel: "删除" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(dir, file).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "彻底删除失败");

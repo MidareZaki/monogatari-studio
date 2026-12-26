@@ -145,7 +145,7 @@
         var lop = op.dataset.lop;
         if (lop === "pin") {
           var ent = data.entries.find(function (x) { return x.id === lid; });
-          if (ent) { ent.pinned = !ent.pinned; renderList(false); persistSoon(); }
+          if (ent) { ent.pinned = !ent.pinned; ent.updated = nowStr(); renderList(false); if (selectedId === lid) renderEditor(); persistSoon(); }
           return;
         }
         if (lop === "copy") {
@@ -156,6 +156,13 @@
               navigator.clipboard.writeText(txt).catch(wsCatch("lore.copy"));
             }
             flashStatus("已复制「" + (ent2.title || "词条") + "」到剪贴板", "ok");
+          }
+          return;
+        }
+        if (lop === "menu") {
+          var entM = data.entries.find(function (x) { return x.id === lid; });
+          if (entM && typeof openMenu === "function") {
+            openMenu(buildEntryMenuItems(entM), { anchor: op, placement: "down" });
           }
           return;
         }
@@ -178,9 +185,412 @@
       var card = e.target.closest(".lore-card");
       if (!card) return;
       selectedId = card.dataset.lid || "";
+      if (activeTab === "entries" && typeof openEntryTab === "function") openEntryTab(selectedId, false);
       $$(".lore-card", $("#loreList")).forEach(function (x) { x.classList.toggle("on", x === card); });
       renderEditor();
     });
+
+    $("#loreList").addEventListener("dblclick", function (e) {
+      if (activeTab !== "entries") return;
+      if (e.target.closest("[data-lop]")) return;
+      var card = e.target.closest(".lore-card.kind-entry");
+      if (!card) return;
+      var lid = card.dataset.lid || "";
+      if (!lid) return;
+      selectedId = lid;
+      if (typeof openEntryTab === "function") openEntryTab(lid, true);
+      renderList(false);
+      renderEditor();
+    });
+
+    var tabBar = $("#loreEntryTabs");
+    if (tabBar) {
+      tabBar.addEventListener("click", function (e) {
+        var closeBtn = e.target.closest("[data-etab-close]");
+        if (closeBtn) {
+          e.stopPropagation();
+          if (typeof closeEntryTab === "function") closeEntryTab(closeBtn.dataset.etabClose);
+          return;
+        }
+        var tab = e.target.closest(".let-tab[data-etab]");
+        if (!tab) return;
+        var tid = tab.dataset.etab;
+        if (!tid || selectedId === tid) return;
+        selectedId = tid;
+        renderEntryTabs();
+        renderList(false);
+        renderEditor();
+      });
+      tabBar.addEventListener("dblclick", function (e) {
+        var tab = e.target.closest(".let-tab[data-etab]");
+        if (!tab) return;
+        if (typeof pinEntryTab === "function") pinEntryTab(tab.dataset.etab);
+      });
+      tabBar.addEventListener("auxclick", function (e) {
+        if (e.button !== 1) return;
+        var tab = e.target.closest(".let-tab[data-etab]");
+        if (!tab) return;
+        e.preventDefault();
+        if (typeof closeEntryTab === "function") closeEntryTab(tab.dataset.etab);
+      });
+      tabBar.addEventListener("wheel", function (e) {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          tabBar.scrollLeft += e.deltaY;
+        }
+      }, { passive: true });
+      tabBar.addEventListener("contextmenu", function (e) {
+        var tab = e.target.closest(".let-tab[data-etab]");
+        if (!tab || typeof openMenu !== "function") return;
+        e.preventDefault();
+        e.stopPropagation();
+        var tid = tab.dataset.etab;
+        var tObj = entryTabs.find(function (x) { return x.id === tid; });
+        openMenu([
+          {
+            id: "etab-pin",
+            label: (tObj && tObj.pinned) ? "取消固定（转为预览态）" : "固定标签页",
+            act: function () {
+              if (!tObj) return;
+              tObj.pinned = !tObj.pinned;
+              renderEntryTabs();
+            }
+          },
+          {
+            id: "etab-close",
+            label: "关闭此标签",
+            act: function () { if (typeof closeEntryTab === "function") closeEntryTab(tid); }
+          },
+          {
+            id: "etab-close-other",
+            label: "关闭其他标签",
+            disabled: entryTabs.length <= 1,
+            act: function () {
+              entryTabs = entryTabs.filter(function (x) { return x.id === tid; });
+              selectedId = tid;
+              renderEntryTabs(); renderList(false); renderEditor();
+            }
+          },
+          {
+            id: "etab-close-all",
+            label: "关闭全部标签",
+            act: function () {
+              entryTabs = [];
+              selectedId = "";
+              renderEntryTabs(); renderList(false); renderEditor();
+            }
+          }
+        ], { x: e.clientX, y: e.clientY });
+      });
+    }
+
+    function buildEntryMenuItems(ent) {
+      var cat = ent.category || ENTRY_CATS[0];
+      var isFanon = ent.sourceType === "fanon";
+      var mapLink = typeof findMapLinkForEntry === "function" ? findMapLinkForEntry(ent.id) : null;
+      var items = [
+        {
+          id: "entry-edit",
+          label: "编辑「" + (ent.title || "未命名设定").slice(0, 14) + "」",
+          hint: cat,
+          act: function () {
+            selectedId = ent.id;
+            renderList(false);
+            renderEditor();
+            var inp = $("#lfTitle");
+            if (inp) { inp.focus(); inp.select(); }
+          }
+        },
+        {
+          id: "entry-pin",
+          label: ent.pinned ? "取消置顶" : "★ 置顶为常用设定",
+          act: function () {
+            ent.pinned = !ent.pinned;
+            ent.updated = nowStr();
+            renderList(false);
+            if (selectedId === ent.id) renderEditor();
+            persistSoon();
+            flashStatus(ent.pinned ? "已置顶常用设定" : "已取消置顶", "ok");
+          }
+        },
+        {
+          id: "entry-source",
+          label: isFanon ? "切换为「原作考据」" : "切换为「本篇私设」",
+          act: function () {
+            ent.sourceType = isFanon ? "canon" : "fanon";
+            ent.updated = nowStr();
+            renderList(false);
+            if (selectedId === ent.id) renderEditor();
+            persistSoon();
+          }
+        },
+        {
+          id: "entry-tpl",
+          label: "套用「" + cat + "」设定模板",
+          act: function () {
+            selectedId = ent.id;
+            renderList(false);
+            renderEditor();
+            if (typeof applyEntryTemplate === "function") {
+              applyEntryTemplate(ent, function (val) {
+                if ($("#lfContent")) $("#lfContent").value = val;
+              });
+            }
+          }
+        }
+      ];
+      if (mapLink && typeof jumpToMapLink === "function") {
+        items.push({
+          id: "entry-map",
+          label: "🗺 在世界地图中定位",
+          hint: mapLink.label,
+          act: function () { jumpToMapLink(mapLink); }
+        });
+      }
+      items.push({ sep: true });
+      allEntryCats().forEach(function (c) {
+        if (c === cat) return;
+        items.push({
+          id: "entry-cat-" + c,
+          label: "移至分类：" + c,
+          act: function () {
+            ent.category = c;
+            ent.updated = nowStr();
+            renderList(false);
+            if (selectedId === ent.id) renderEditor();
+            persistSoon();
+            flashStatus("已移至「" + c + "」", "ok");
+          }
+        });
+      });
+      items.push(
+        { sep: true },
+        {
+          id: "entry-copy",
+          label: "复制词条引用",
+          act: function () {
+            var txt = "【" + (ent.title || "") + "】" + (ent.content ? ("\n" + ent.content) : "");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).catch(wsCatch("lore.copy"));
+            }
+            flashStatus("已复制「" + (ent.title || "词条") + "」到剪贴板", "ok");
+          }
+        },
+        {
+          id: "entry-mention",
+          label: "复制 @提及标签",
+          hint: "@" + (ent.title || "").slice(0, 8),
+          act: function () {
+            var tag = "@" + (ent.title || "设定");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(tag).catch(wsCatch("lore.mention"));
+            }
+            flashStatus("已复制 " + tag, "ok");
+          }
+        },
+        {
+          id: "entry-dup",
+          label: "创建词条副本",
+          act: function () {
+            var copy = Object.assign({}, ent, {
+              id: uid("e"),
+              title: (ent.title || "设定") + " (副本)",
+              tags: (ent.tags || []).slice(),
+              updated: nowStr()
+            });
+            var idx = data.entries.findIndex(function (x) { return x.id === ent.id; });
+            if (idx >= 0) data.entries.splice(idx + 1, 0, copy);
+            else data.entries.unshift(copy);
+            selectedId = copy.id;
+            renderList(false);
+            renderEditor();
+            persistSoon();
+            flashStatus("已创建词条副本", "ok");
+          }
+        },
+        {
+          id: "entry-appear",
+          label: "查找正文出场位置",
+          act: function () {
+            selectedId = ent.id;
+            renderList(false);
+            renderEditor();
+            if ($("#btnLoreAppear")) $("#btnLoreAppear").click();
+          }
+        },
+        { sep: true },
+        {
+          id: "entry-del",
+          label: "删除词条（移入回收站）",
+          danger: true,
+          act: function () {
+            if (typeof deleteLoreItem === "function") deleteLoreItem(ent, "entries");
+          }
+        }
+      );
+      return items;
+    }
+
+    $("#loreList").addEventListener("contextmenu", function (e) {
+      if (typeof openMenu !== "function") return;
+      if (activeTab === "outlines" && activeFilter === "__draft") return;
+      var card = e.target.closest(".lore-card");
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (card) {
+        var lid = card.dataset.lid || "";
+        if (activeTab === "entries") {
+          var ent = data.entries.find(function (x) { return x.id === lid; });
+          if (ent) openMenu(buildEntryMenuItems(ent), { x: e.clientX, y: e.clientY });
+          return;
+        }
+        if (activeTab === "characters") {
+          var ch = data.characters.find(function (x) { return x.id === lid; });
+          if (!ch) return;
+          openMenu([
+            {
+              id: "char-edit",
+              label: "编辑角色卡「" + (ch.name || "未命名").slice(0, 12) + "」",
+              act: function () { selectedId = ch.id; renderList(false); renderEditor(); }
+            },
+            {
+              id: "char-dup",
+              label: "创建角色副本",
+              act: function () {
+                var cp = Object.assign({}, ch, {
+                  id: uid("c"),
+                  name: (ch.name || "角色") + " (副本)",
+                  tags: (ch.tags || []).slice(),
+                  gx: Math.min(88, (ch.gx || 40) + 6),
+                  gy: Math.min(88, (ch.gy || 40) + 6),
+                  updated: nowStr()
+                });
+                data.characters.unshift(cp);
+                selectedId = cp.id;
+                renderList(false); renderEditor(); persistSoon();
+              }
+            },
+            { sep: true },
+            {
+              id: "char-del",
+              label: "删除角色（移入回收站）",
+              danger: true,
+              act: function () { if (typeof deleteLoreItem === "function") deleteLoreItem(ch, "characters"); }
+            }
+          ], { x: e.clientX, y: e.clientY });
+          return;
+        }
+        if (activeTab === "outlines") {
+          var out = data.outlines.find(function (x) { return x.id === lid; });
+          if (!out) return;
+          var oItems = [
+            {
+              id: "out-edit",
+              label: "编辑节点「" + (out.title || "未命名").slice(0, 12) + "」",
+              act: function () { selectedId = out.id; renderList(false); renderEditor(); }
+            }
+          ];
+          if (out.foreshadow && out.foreshadow.trim()) {
+            oItems.push({
+              id: "out-resolve",
+              label: out.resolved ? "取消伏笔已回收" : "✓ 标记伏笔已回收",
+              act: function () {
+                out.resolved = !out.resolved;
+                out.updated = nowStr();
+                renderList(false);
+                if (selectedId === out.id) renderEditor();
+                persistSoon();
+              }
+            });
+          }
+          oItems.push(
+            { sep: true },
+            {
+              id: "out-del",
+              label: "删除节点（移入回收站）",
+              danger: true,
+              act: function () { if (typeof deleteLoreItem === "function") deleteLoreItem(out, "outlines"); }
+            }
+          );
+          openMenu(oItems, { x: e.clientX, y: e.clientY });
+          return;
+        }
+        return;
+      }
+
+      /* 空白区域右键 */
+      if (activeTab === "entries") {
+        var blankItems = [
+          { id: "new-entry", label: "＋ 新建词条", act: function () { createItem(); } },
+          { sep: true }
+        ];
+        allEntryCats().forEach(function (c) {
+          blankItems.push({
+            id: "new-cat-" + c,
+            label: "＋ 新建" + c,
+            act: function () { createItem({ category: c }); }
+          });
+        });
+        if (activeFilter !== "all" || searchQuery.trim()) {
+          blankItems.push(
+            { sep: true },
+            {
+              id: "clear-filter",
+              label: "显示全部词条（清空筛选）",
+              act: function () {
+                activeFilter = "all";
+                searchQuery = "";
+                if ($("#loreSearch")) $("#loreSearch").value = "";
+                renderList(false);
+              }
+            }
+          );
+        }
+        openMenu(blankItems, { x: e.clientX, y: e.clientY });
+      } else if (activeTab === "characters") {
+        openMenu([{ id: "new-char", label: "＋ 新建角色", act: function () { createItem(); } }], { x: e.clientX, y: e.clientY });
+      } else if (activeTab === "outlines") {
+        openMenu([{ id: "new-out", label: "＋ 新建大纲节点", act: function () { createItem(); } }], { x: e.clientX, y: e.clientY });
+      }
+    });
+
+    if ($("#loreShelf")) {
+      $("#loreShelf").addEventListener("click", function (e) {
+        if (e.target.closest("#btnNewCustomCat") && typeof openCustomCatModal === "function") {
+          e.stopPropagation();
+          openCustomCatModal();
+        }
+      });
+      $("#loreShelf").addEventListener("contextmenu", function (e) {
+        var btn = e.target.closest(".ls-item[data-custom-cat='1']");
+        if (!btn || typeof openMenu !== "function") return;
+        e.preventDefault();
+        e.stopPropagation();
+        var catName = btn.dataset.lf;
+        openMenu([
+          {
+            id: "cc-del",
+            label: "删除自定义分类「" + catName + "」",
+            danger: true,
+            act: function () {
+              askConfirm("删除自定义分类「" + catName + "」？", "该分类下的词条不会丢失，将自动归入「名词解释」").then(function (ok) {
+                if (!ok) return;
+                var cfg = ensureEntryConfig();
+                cfg.customCats = cfg.customCats.filter(function (x) { return x.name !== catName; });
+                (data.entries || []).forEach(function (ent) {
+                  if (ent.category === catName) ent.category = "名词解释";
+                });
+                if (activeFilter === catName) activeFilter = "all";
+                persistSoon();
+                renderList(false);
+                renderEditor();
+                flashStatus("已删除自定义分类", "ok");
+              });
+            }
+          }
+        ], { x: e.clientX, y: e.clientY });
+      });
+    }
   }
 
 
@@ -412,7 +822,12 @@
     var box = $("#loreTrashList");
     if (!box) return;
     var list = data.trash || [];
-    if (!list.length) { box.innerHTML = '<div class="lore-bin-empty">回收站是空的</div>'; return; }
+    if (!list.length) {
+      box.innerHTML = window.emptyHTML
+        ? window.emptyHTML({ icon: "book", title: "设定回收站是空的", desc: "删除的角色、世界观词条、大纲节点与时间点会暂存到这里" })
+        : '<div class="lore-bin-empty">回收站是空的</div>';
+      return;
+    }
     box.innerHTML = list.map(function (rec) {
       return '<div class="lore-bin-item" data-tid="' + esc(rec.id || "") + '">' +
         '<div class="lore-bin-main"><b>' + esc(trashItemTitle(rec)) + '</b>' +
@@ -542,36 +957,145 @@
     if (workId && workId !== activeWorkId) switchWork(workId);
     if (tab) {
       timelineOpen = tab === "timeline";
-      activeTab = timelineOpen ? "outlines" : tab;
-      activeFilter = "all";
+      mapOpen = tab === "map";
+      activeTab = (timelineOpen || mapOpen) ? "outlines" : tab;
+      activeFilter = (activeTab === "outlines" && !timelineOpen && !mapOpen) ? "__draft" : "all";
       $$(".lore-tab", $("#loreTabs")).forEach(function (x) { x.classList.toggle("on", x.dataset.ltab === tab); });
+      $$(".lore-subitem", $("#loreRailSub")).forEach(function (x) { x.classList.toggle("on", x.dataset.lsub === tab); });
+      try { localStorage.setItem("ws.loreLastSub", tab); } catch (err) {}
     }
     selectedId = itemId || "";
     renderList(true);
     renderEditor();
   }
-  function matchCharacterAt(text, offset) {
-    var hit = null;
+  function isEntryActiveForContext(entry, ctx) {
+    if (!entry) return false;
+    if (entry.highlightInText === false) return false;
+    var retire = String(entry.retireChapter || "").trim();
+    if (!retire || !ctx || !Array.isArray(ctx.chapters) || typeof ctx.chapterIndex !== "number") return true;
+    var rLower = retire.toLowerCase();
+    var rIdx = -1;
+    for (var i = 0; i < ctx.chapters.length; i++) {
+      var ct = String(ctx.chapters[i] || "").toLowerCase();
+      if (ct === rLower || ct.indexOf(rLower) >= 0) { rIdx = i; break; }
+    }
+    if (rIdx >= 0 && ctx.chapterIndex > rIdx) return false;
+    return true;
+  }
+
+  function matchLoreAt(text, offset, ctx) {
+    var best = null;
+    var bestLen = 0;
     (data.characters || []).forEach(function (c) {
       var nm = String(c.name || "").trim();
       if (nm.length < 2) return;
       var idx = text.indexOf(nm);
       while (idx >= 0) {
-        if (offset >= idx && offset <= idx + nm.length && (!hit || nm.length > hit.name.length)) {
-          hit = { id: c.id, workId: activeWorkId, name: nm, role: c.role || "", faction: c.faction || "", traits: c.traits || "", notes: String(c.notes || "").slice(0, 80) };
+        if (offset >= idx && offset <= idx + nm.length && nm.length > bestLen) {
+          bestLen = nm.length;
+          best = {
+            kind: "character", id: c.id, workId: activeWorkId, name: nm,
+            role: c.role || "", faction: c.faction || "", traits: c.traits || "",
+            notes: String(c.notes || "").slice(0, 90)
+          };
         }
         idx = text.indexOf(nm, idx + 1);
       }
     });
-    return hit;
+    (data.entries || []).forEach(function (e) {
+      if (!isEntryActiveForContext(e, ctx)) return;
+      var nm = String(e.title || e.name || "").trim();
+      if (nm.length < 2) return;
+      var idx = text.indexOf(nm);
+      while (idx >= 0) {
+        if (offset >= idx && offset <= idx + nm.length && nm.length > bestLen) {
+          bestLen = nm.length;
+          var cat = e.category || ENTRY_CATS[0];
+          var sch = getEntrySchema(cat);
+          var fields = [];
+          if (e.extra && typeof e.extra === "object") {
+            (sch.fields || []).forEach(function (f) {
+              var v = String(e.extra[f.key] || "").trim();
+              if (v) fields.push({ label: f.label, val: v.slice(0, 48) });
+            });
+          }
+          best = {
+            kind: "entry", id: e.id, workId: activeWorkId, name: nm,
+            category: cat, icon: sch.icon || "📖", color: sch.color || "#7aa2f7",
+            sourceType: e.sourceType === "fanon" ? "本篇私设" : "原作考据",
+            fields: fields.slice(0, 4),
+            notes: String(e.content || "").trim().slice(0, 90)
+          };
+        }
+        idx = text.indexOf(nm, idx + 1);
+      }
+    });
+    return best;
   }
+
+  function matchCharacterAt(text, offset) {
+    var h = matchLoreAt(text, offset, null);
+    return (h && h.kind === "character") ? h : null;
+  }
+  /* 设定右侧检查器可拖宽（适配 Lucian #101 分栏工作区） */
+  (function bindLoreSplitter() {
+    var grip = $("#loreSplitGrip");
+    var col = $("#loreEditorCol");
+    if (!grip || !col || grip.dataset.bound) return;
+    grip.dataset.bound = "1";
+    var LS_EDW = "ws.loreEdWidth";
+    try {
+      var savedW = parseInt(localStorage.getItem(LS_EDW), 10);
+      if (savedW >= 300 && savedW <= 680) document.documentElement.style.setProperty("--lore-ed-w", savedW + "px");
+    } catch (e) {}
+    grip.addEventListener("mousedown", function (e) {
+      if (e.button !== 0 || !col.classList.contains("open")) return;
+      e.preventDefault();
+      var z = 1;
+      try { z = parseFloat(document.body.style.zoom) || 1; } catch (err) { z = 1; }
+      if (!(z > 0.1)) z = 1;
+      var sx = e.clientX;
+      var sw = col.getBoundingClientRect().width / z;
+      grip.classList.add("is-drag");
+      function onMove(ev) {
+        var nw = Math.round(Math.max(300, Math.min(680, sw + (sx - ev.clientX) / z)));
+        document.documentElement.style.setProperty("--lore-ed-w", nw + "px");
+      }
+      function onUp() {
+        grip.classList.remove("is-drag");
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        try {
+          var cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--lore-ed-w"), 10);
+          if (cur >= 300) localStorage.setItem(LS_EDW, String(cur));
+        } catch (err) {}
+      }
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+  })();
+
   window.WSLore = {
     load: loadLore,
     refresh: function () { renderList(true); renderEditor(); },
+    switchTab: switchTab,
     closeRelDialog: closeRelDialog,
     linkedOutlines: linkedOutlines,
     openWork: openWork,
     matchCharacterAt: matchCharacterAt,
+    matchLoreAt: matchLoreAt,
+    listMentions: function (ctx) {
+      var out = [];
+      (data.characters || []).forEach(function (c) {
+        if (c && c.name) out.push({ kind: "角色", name: c.name, sub: c.role || c.faction || "", id: c.id });
+      });
+      (data.entries || []).forEach(function (e) {
+        if (!isEntryActiveForContext(e, ctx)) return;
+        var nm = e && (e.title || e.name);
+        if (nm) out.push({ kind: "词条", name: nm, sub: e.category || "", id: e.id });
+      });
+      return out;
+    },
     /* 灵感卡片：挂在当前设定作品的 ideas 数组里（随作品切换 / 备份 / 同步包走） */
     ideas: {
       list: function () {

@@ -1,6 +1,6 @@
 /* ============================================================================
    web/app.js —— 自动生成，请勿直接修改。
-   源码在 src/app/ 下按主题分成 19 个分片：
+   源码在 src/app/ 下按主题分成 20 个分片：
      01-shell.js
      02-reader.js
      03-keys.js
@@ -17,6 +17,7 @@
      11b-serial-export.js
      12-settings-persist.js
      13-editor.js
+     13b-editor-menus.js
      14-interlink.js
      14b-theme-editor.js
      15-layout.js
@@ -103,6 +104,35 @@
   };
 
   /* ---------------------------------------------------------- 模式切换 */
+  var navModePill = $("#navModePill");
+  function syncNavPill(instant) {
+    if (!navModePill) return;
+    var active = $(".navitem.modeitem.on");
+    if (!active || !active.offsetWidth) {
+      navModePill.style.opacity = "0";
+      return;
+    }
+    if (instant || document.body.classList.contains("no-anim")) {
+      navModePill.style.transition = "none";
+    } else {
+      navModePill.style.transition = "";
+    }
+    var cs = getComputedStyle(active);
+    var soft = cs.getPropertyValue("--mode-tint-soft").trim();
+    var tint = cs.getPropertyValue("--mode-tint").trim();
+    if (soft) navModePill.style.background = soft;
+    if (tint) navModePill.style.boxShadow = "inset 0 0 0 1px color-mix(in srgb, " + tint + " 35%, transparent)";
+    navModePill.style.width = active.offsetWidth + "px";
+    navModePill.style.transform = "translateX(" + active.offsetLeft + "px)";
+    navModePill.style.opacity = "1";
+    if (instant) {
+      void navModePill.offsetWidth;
+      navModePill.style.transition = "";
+    }
+  }
+  window.addEventListener("resize", function () { syncNavPill(true); });
+  requestAnimationFrame(function () { syncNavPill(true); });
+
   var modeSeq = 0;   /* 快速连点模式时只让最后一次的延迟任务（列表入场 / 重新分页）生效 */
   function setMode(name) {
     if (!views[name]) return;
@@ -134,11 +164,13 @@
     document.body.dataset.mode = name;      /* 驱动「工作台」组在阅读模式下隐藏 */
     if (window.WSMusic) window.WSMusic.close();   /* 切页时收起音乐面板，播放不中断 */
     if (typeof closeFind === "function") closeFind();     /* 查找栏不跨模式残留 */
+    if (typeof window.resetStatus === "function") window.resetStatus();
     ANIM.switchView(from, views[name]);
 
     $$(".modeitem").forEach(function (b) {
       b.classList.toggle("on", b.dataset.mode === name);
     });
+    syncNavPill(false);
     $("#wintitle").textContent = titles[name];
 
     /* 切到阅读/连载后，让列表错落入场一次（切页动画一起步就排，不再等 280ms） */
@@ -166,8 +198,76 @@
   }
 
   $$(".navitem[data-mode]").forEach(function (b) {
-    b.addEventListener("click", function () { setMode(b.dataset.mode); });
+    b.addEventListener("click", function () {
+      var m = b.dataset.mode;
+      setMode(m);
+      if (m === "lore" && window.WSLore && typeof window.WSLore.switchTab === "function") {
+        var lastSub = "characters";
+        try { lastSub = localStorage.getItem("ws.loreLastSub") || "characters"; } catch (e) {}
+        window.WSLore.switchTab(lastSub);
+      }
+    });
   });
+
+  /* 设定按钮右键 & 箭头左键：常驻展开/收起子菜单（切到其他模式不自动收起，再次点击才收起） */
+  var loreNavBtn = $('.navitem[data-mode="lore"]');
+  var loreRailSub = $("#loreRailSub");
+  var loreSubArrow = $("#loreSubArrow");
+  if (loreNavBtn && loreRailSub) {
+    function syncLoreSubState(open) {
+      if (open && loreNavBtn.offsetWidth) {
+        loreRailSub.style.left = (loreNavBtn.offsetLeft + loreNavBtn.offsetWidth / 2) + "px";
+      }
+      loreRailSub.classList.toggle("open", open);
+      loreNavBtn.classList.toggle("sub-open", open);
+      if (loreSubArrow) loreSubArrow.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function toggleLoreSub() {
+      var nextOpen = !loreRailSub.classList.contains("open");
+      syncLoreSubState(nextOpen);
+      try { localStorage.setItem("ws.loreSubOpen", nextOpen ? "1" : "0"); } catch (err) {}
+    }
+    window.addEventListener("resize", function () {
+      if (loreRailSub.classList.contains("open") && loreNavBtn.offsetWidth) {
+        loreRailSub.style.left = (loreNavBtn.offsetLeft + loreNavBtn.offsetWidth / 2) + "px";
+      }
+    });
+    document.addEventListener("click", function (e) {
+      if (!loreRailSub.classList.contains("open")) return;
+      if (e.target.closest("#loreRailSub") || e.target.closest('.navitem[data-mode="lore"]')) return;
+      syncLoreSubState(false);
+    });
+    try {
+      syncLoreSubState(false);
+      var savedSub = localStorage.getItem("ws.loreLastSub") || "characters";
+      $$(".lore-subitem", loreRailSub).forEach(function (sb) {
+        sb.classList.toggle("on", sb.dataset.lsub === savedSub);
+      });
+    } catch (e) {}
+    loreNavBtn.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      toggleLoreSub();
+    });
+    if (loreSubArrow) {
+      loreSubArrow.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleLoreSub();
+      });
+    }
+    loreRailSub.addEventListener("click", function (e) {
+      var btn = e.target.closest(".lore-subitem[data-lsub]");
+      if (!btn) return;
+      var sub = btn.dataset.lsub || "characters";
+      try { localStorage.setItem("ws.loreLastSub", sub); } catch (err) {}
+      $$(".lore-subitem", loreRailSub).forEach(function (x) { x.classList.toggle("on", x === btn); });
+      syncLoreSubState(false);
+      if (document.body.dataset.mode !== "lore") setMode("lore");
+      if (window.WSLore && typeof window.WSLore.switchTab === "function") {
+        window.WSLore.switchTab(sub);
+      }
+    });
+  }
   /* ---------------------------------------------------------- 侧栏折叠 */
   var railAnimTimer = 0;
   function toggleRail() {
@@ -317,6 +417,744 @@
     gridEl.addEventListener("mousedown", start);
   })();
 
+  /* ---------------------------------------------------------- 底栏写作计时器 */
+  (function initStatusTimer() {
+    var wrap = $("#stTimerWrap");
+    var btn = $("#stTimerBtn");
+    var durBtn = $("#stTimerDur");
+    var valEl = $("#stTimerVal");
+    if (!wrap || !btn || !valEl) return;
+
+    var presetMin = 25; /* 15 | 25 | 45 | 0(正计时) */
+    try {
+      var saved = parseInt(localStorage.getItem("ws.timerMin"), 10);
+      if ([0, 15, 25, 45].indexOf(saved) >= 0) presetMin = saved;
+    } catch (e) {}
+
+    var running = false;
+    var sec = presetMin ? presetMin * 60 : 0;
+    var tickId = 0;
+    var startWords = 0;
+
+    function curDocWords() {
+      var t = ($("#stLeft") && $("#stLeft").textContent) || "0";
+      var m = t.match(/\d+/);
+      return m ? parseInt(m[0], 10) : 0;
+    }
+    function fmt(s) {
+      s = Math.max(0, Math.floor(s));
+      var mm = Math.floor(s / 60);
+      var ss = s % 60;
+      return (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
+    }
+    function syncUI() {
+      valEl.textContent = fmt(sec);
+      wrap.classList.toggle("on", running);
+      btn.classList.toggle("on", running);
+    }
+    function stopTimer() {
+      running = false;
+      clearInterval(tickId);
+      tickId = 0;
+      syncUI();
+    }
+    function resetTimer() {
+      stopTimer();
+      sec = presetMin ? presetMin * 60 : 0;
+      syncUI();
+    }
+    function toggleTimer() {
+      if (running) {
+        stopTimer();
+        return;
+      }
+      if (presetMin > 0 && sec <= 0) sec = presetMin * 60;
+      startWords = curDocWords();
+      running = true;
+      syncUI();
+      tickId = setInterval(function () {
+        if (!running) return;
+        if (presetMin === 0) {
+          sec += 1;
+          syncUI();
+        } else {
+          sec -= 1;
+          if (sec <= 0) {
+            sec = 0;
+            stopTimer();
+            var delta = Math.max(0, curDocWords() - startWords);
+            flashStatus("专注计时结束！" + (delta > 0 ? ("本轮净增 " + delta + " 字") : "休息一下吧"), "ok");
+            return;
+          }
+          syncUI();
+        }
+      }, 1000);
+    }
+    function setPreset(m) {
+      presetMin = m;
+      try { localStorage.setItem("ws.timerMin", String(m)); } catch (e) {}
+      resetTimer();
+    }
+
+    btn.addEventListener("click", toggleTimer);
+    btn.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      resetTimer();
+    });
+    if (durBtn) {
+      durBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (typeof window.openMenu !== "function") return;
+        window.openMenu([
+          { label: (presetMin === 15 ? "✓ " : "") + "15 分钟短冲", act: function () { setPreset(15); } },
+          { label: (presetMin === 25 ? "✓ " : "") + "25 分钟番茄", act: function () { setPreset(25); } },
+          { label: (presetMin === 45 ? "✓ " : "") + "45 分钟长专注", act: function () { setPreset(45); } },
+          { label: (presetMin === 0 ? "✓ " : "") + "正计时（自由写）", act: function () { setPreset(0); } },
+          { sep: true },
+          { label: "重置计时", act: resetTimer }
+        ], { anchor: durBtn, placement: "up" });
+      });
+    }
+    syncUI();
+  })();
+
+  /* ---------------------------------------------------------- 全功能可拖动悬浮番茄钟 */
+  (function initPomodoroFloat() {
+    var btnOpen = $("#btnPomodoro");
+    var btLbl = $("#pomoBtLbl");
+    var box = $("#pomoFloat");
+    if (!btnOpen || !box) return;
+
+    var CIRC = 377; /* 2 * PI * 60 */
+    var CFG_KEY = "ws.pomoCfg";
+    var STAT_KEY = "ws.pomoStat";
+    var POS_KEY = "ws.pomoPos";
+
+    var cfg = { work: 25, short: 5, long: 15, interval: 4, autoNext: false, sound: true };
+    try {
+      var sc = JSON.parse(localStorage.getItem(CFG_KEY) || "null");
+      if (sc && typeof sc === "object") {
+        cfg.work = Math.max(1, Math.min(120, Number(sc.work) || 25));
+        cfg.short = Math.max(1, Math.min(30, Number(sc.short) || 5));
+        cfg.long = Math.max(5, Math.min(60, Number(sc.long) || 15));
+        cfg.interval = Math.max(2, Math.min(8, Number(sc.interval) || 4));
+        cfg.autoNext = !!sc.autoNext;
+        cfg.sound = sc.sound !== false;
+      }
+    } catch (e) {}
+
+    function todayKey() {
+      var d = new Date();
+      return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+    }
+    var stat = { date: todayKey(), count: 0, task: "" };
+    try {
+      var ss = JSON.parse(localStorage.getItem(STAT_KEY) || "null");
+      if (ss && ss.date === todayKey()) {
+        stat.count = Number(ss.count) || 0;
+        stat.task = String(ss.task || "");
+      }
+    } catch (e) {}
+
+    var mode = "work"; /* work | short | long */
+    var totalSec = cfg.work * 60;
+    var leftSec = totalSec;
+    var running = false;
+    var tickId = 0;
+    var startWords = 0;
+    var doneInCycle = 0;
+
+    function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+    function saveStat() {
+      stat.date = todayKey();
+      try { localStorage.setItem(STAT_KEY, JSON.stringify(stat)); } catch (e) {}
+    }
+    function curDocWords() {
+      var t = ($("#stLeft") && $("#stLeft").textContent) || "0";
+      var m = t.match(/\d+/);
+      return m ? parseInt(m[0], 10) : 0;
+    }
+    function fmt(s) {
+      s = Math.max(0, Math.floor(s));
+      var mm = Math.floor(s / 60), ss = s % 60;
+      return (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss;
+    }
+    function playChime() {
+      if (!cfg.sound) return;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        var ctx = new AC();
+        [523.25, 659.25, 783.99].forEach(function (freq, i) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          var t0 = ctx.currentTime + i * 0.14;
+          gain.gain.setValueAtTime(0.001, t0);
+          gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.58);
+        });
+      } catch (e) {}
+    }
+
+    function modeLabel(m) { return m === "work" ? "专注" : (m === "short" ? "短休" : "长休"); }
+
+    function syncUI() {
+      var tStr = fmt(leftSec);
+      if ($("#pomoTime")) $("#pomoTime").textContent = tStr;
+      if ($("#pomoMiniTime")) $("#pomoMiniTime").textContent = tStr;
+      if ($("#pomoMiniMode")) $("#pomoMiniMode").textContent = modeLabel(mode);
+      if ($("#pomoToday")) $("#pomoToday").textContent = "🍅 " + stat.count;
+      if ($("#pomoCycle")) $("#pomoCycle").textContent = "周期 " + doneInCycle + " / " + cfg.interval;
+      var delta = running && mode === "work" ? Math.max(0, curDocWords() - startWords) : 0;
+      if ($("#pomoWords")) $("#pomoWords").textContent = "本轮 +" + delta + " 字";
+      if ($("#pomoSub")) {
+        $("#pomoSub").textContent = running
+          ? ("第 " + (doneInCycle + 1) + " 轮 · " + modeLabel(mode) + "中")
+          : (leftSec < totalSec && leftSec > 0 ? "已暂停" : ("第 " + (doneInCycle + 1) + " 轮 · 准备" + modeLabel(mode)));
+      }
+      var pct = totalSec > 0 ? Math.max(0, Math.min(1, 1 - leftSec / totalSec)) : 0;
+      if ($("#pomoRingFg")) $("#pomoRingFg").style.strokeDashoffset = (CIRC * (1 - pct)).toFixed(1);
+      if ($("#pomoPlay")) $("#pomoPlay").textContent = running ? "暂停" : (leftSec < totalSec && leftSec > 0 ? "继续" : ("开始" + modeLabel(mode)));
+      if ($("#pomoMiniPlay")) $("#pomoMiniPlay").textContent = running ? "暂停" : "开始";
+      box.classList.toggle("is-run", running);
+      box.dataset.pmode = mode;
+      $$(".pomo-mode", box).forEach(function (b) { b.classList.toggle("on", b.dataset.pmode === mode); });
+      btnOpen.classList.toggle("on", running || !box.hidden);
+      if (btLbl) {
+        btLbl.hidden = !running;
+        if (running) btLbl.textContent = tStr;
+      }
+    }
+
+    function stop() {
+      running = false;
+      clearInterval(tickId);
+      tickId = 0;
+      syncUI();
+    }
+    function setMode(m, autoStart) {
+      stop();
+      mode = m;
+      totalSec = (m === "work" ? cfg.work : (m === "short" ? cfg.short : cfg.long)) * 60;
+      leftSec = totalSec;
+      syncUI();
+      if (autoStart) start();
+    }
+    function finishPhase() {
+      stop();
+      playChime();
+      if (mode === "work") {
+        var delta = Math.max(0, curDocWords() - startWords);
+        stat.count += 1;
+        doneInCycle += 1;
+        saveStat();
+        var nextMode = doneInCycle >= cfg.interval ? "long" : "short";
+        if (doneInCycle >= cfg.interval) doneInCycle = 0;
+        var note = stat.task ? ("「" + stat.task + "」") : "本轮番茄";
+        flashStatus(note + "完成！" + (delta > 0 ? ("净增 " + delta + " 字 · ") : "") + "进入" + modeLabel(nextMode), "ok");
+        setMode(nextMode, cfg.autoNext);
+      } else {
+        flashStatus(modeLabel(mode) + "结束，准备开始下一轮专注", "ok");
+        setMode("work", cfg.autoNext);
+      }
+    }
+    function start() {
+      if (running) return;
+      if (leftSec <= 0) leftSec = totalSec;
+      if (mode === "work" && leftSec === totalSec) startWords = curDocWords();
+      running = true;
+      syncUI();
+      tickId = setInterval(function () {
+        if (!running) return;
+        leftSec -= 1;
+        if (leftSec <= 0) {
+          leftSec = 0;
+          finishPhase();
+          return;
+        }
+        syncUI();
+      }, 1000);
+    }
+    function toggleRun() { if (running) stop(); else start(); }
+
+    /* 打开 / 关闭与位置恢复 */
+    function clampPos(x, y) {
+      var z = parseFloat(document.body.style.zoom) || 1;
+      var vw = window.innerWidth / z, vh = window.innerHeight / z;
+      var w = box.offsetWidth || 292, h = box.offsetHeight || 340;
+      return {
+        x: Math.max(8, Math.min(vw - w - 8, x)),
+        y: Math.max(8, Math.min(vh - h - 8, y))
+      };
+    }
+    function applyPos(x, y) {
+      var p = clampPos(x, y);
+      box.style.left = p.x + "px";
+      box.style.top = p.y + "px";
+      box.style.right = "auto";
+      box.style.bottom = "auto";
+    }
+    function openBox() {
+      box.hidden = false;
+      try {
+        var sp = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+        if (sp && typeof sp.x === "number" && typeof sp.y === "number") applyPos(sp.x, sp.y);
+      } catch (e) {}
+      syncUI();
+    }
+    btnOpen.addEventListener("click", function () {
+      if (box.hidden) openBox();
+      else { box.hidden = true; syncUI(); }
+    });
+    if ($("#pomoBtnClose")) $("#pomoBtnClose").addEventListener("click", function () { box.hidden = true; syncUI(); });
+    if ($("#pomoBtnMini")) $("#pomoBtnMini").addEventListener("click", function () { box.classList.toggle("mini"); });
+    if ($("#pomoMiniExpand")) $("#pomoMiniExpand").addEventListener("click", function () { box.classList.remove("mini"); });
+    if ($("#pomoBtnCfg")) $("#pomoBtnCfg").addEventListener("click", function () {
+      var c = $("#pomoCfg");
+      if (c) c.hidden = !c.hidden;
+    });
+
+    /* 模式与控制按钮 */
+    $$(".pomo-mode", box).forEach(function (b) {
+      b.addEventListener("click", function () { setMode(b.dataset.pmode, false); });
+    });
+    if ($("#pomoPlay")) $("#pomoPlay").addEventListener("click", toggleRun);
+    if ($("#pomoMiniPlay")) $("#pomoMiniPlay").addEventListener("click", toggleRun);
+    if ($("#pomoReset")) $("#pomoReset").addEventListener("click", function () { setMode(mode, false); });
+    if ($("#pomoSkip")) $("#pomoSkip").addEventListener("click", finishPhase);
+
+    /* 任务输入与设置绑定 */
+    if ($("#pomoTask")) {
+      $("#pomoTask").value = stat.task;
+      $("#pomoTask").addEventListener("input", function () { stat.task = this.value.trim(); saveStat(); });
+    }
+    function syncCfgInputs() {
+      if ($("#pomoCfgWork")) $("#pomoCfgWork").value = cfg.work;
+      if ($("#pomoCfgShort")) $("#pomoCfgShort").value = cfg.short;
+      if ($("#pomoCfgLong")) $("#pomoCfgLong").value = cfg.long;
+      if ($("#pomoCfgInt")) $("#pomoCfgInt").value = cfg.interval;
+      if ($("#pomoCfgAuto")) $("#pomoCfgAuto").checked = cfg.autoNext;
+      if ($("#pomoCfgSound")) $("#pomoCfgSound").checked = cfg.sound;
+    }
+    syncCfgInputs();
+    [["#pomoCfgWork", "work", 1, 120], ["#pomoCfgShort", "short", 1, 30], ["#pomoCfgLong", "long", 5, 60], ["#pomoCfgInt", "interval", 2, 8]].forEach(function (arr) {
+      var el = $(arr[0]);
+      if (!el) return;
+      el.addEventListener("change", function () {
+        cfg[arr[1]] = Math.max(arr[2], Math.min(arr[3], Math.round(Number(this.value) || arr[2])));
+        this.value = cfg[arr[1]];
+        saveCfg();
+        if (!running) setMode(mode, false);
+        else syncUI();
+      });
+    });
+    if ($("#pomoCfgAuto")) $("#pomoCfgAuto").addEventListener("change", function () { cfg.autoNext = !!this.checked; saveCfg(); });
+    if ($("#pomoCfgSound")) $("#pomoCfgSound").addEventListener("change", function () { cfg.sound = !!this.checked; saveCfg(); });
+
+    /* 拖拽浮窗（标题栏 & 迷你条空白处均可拖） */
+    function bindDrag(handle) {
+      if (!handle) return;
+      handle.addEventListener("mousedown", function (e) {
+        if (e.button !== 0 || e.target.closest("button, input")) return;
+        e.preventDefault();
+        var z = parseFloat(document.body.style.zoom) || 1;
+        var rect = box.getBoundingClientRect();
+        var startX = e.clientX, startY = e.clientY;
+        var origX = rect.left / z, origY = rect.top / z;
+        box.classList.add("is-drag");
+        function onMove(ev) {
+          applyPos(origX + (ev.clientX - startX) / z, origY + (ev.clientY - startY) / z);
+        }
+        function onUp() {
+          box.classList.remove("is-drag");
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+          try {
+            localStorage.setItem(POS_KEY, JSON.stringify({
+              x: parseFloat(box.style.left) || origX,
+              y: parseFloat(box.style.top) || origY
+            }));
+          } catch (err) {}
+        }
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+    }
+    bindDrag($("#pomoDragHandle"));
+    bindDrag($("#pomoMiniBar"));
+    syncUI();
+  })();
+
+  /* ---------------------------------------------------------- 打字音效 & 氛围音（日常与连载共用） */
+  (function initWritingSounds() {
+    var btnType = $("#btnTypeSound");
+    var btnAmb = $("#btnAmbientSound");
+    if (!btnType && !btnAmb) return;
+
+    var LS_TYPE_ON = "ws.typeSound.on";
+    var LS_TYPE_STYLE = "ws.typeSound.style";
+    var LS_TYPE_VOL = "ws.typeSound.vol";
+    var LS_AMB_KIND = "ws.ambientSound.kind";
+    var LS_AMB_VOL = "ws.ambientSound.vol";
+
+    var TYPE_STYLES = {
+      mech: "清脆机械轴",
+      typewriter: "柔和打字机",
+      drop: "轻柔水滴",
+      soft: "安静薄膜"
+    };
+    var AMB_KINDS = {
+      rain_pane: "雨声 · 窗棂",
+      rain_balcony: "雨声 · 阳台",
+      rain_room: "雨声 · 室内",
+      rain_skylight: "雨声 · 天窗",
+      fire: "夜壁炉火",
+      wind: "林间微风",
+      cafe: "咖啡馆白噪"
+    };
+    var AMB_FILES = {
+      rain_pane: "assets/sounds/rain-window/pane.m4a",
+      rain_balcony: "assets/sounds/rain-window/balcony.m4a",
+      rain_room: "assets/sounds/rain-window/room.m4a",
+      rain_skylight: "assets/sounds/rain-window/skylight.m4a"
+    };
+
+    var typeOn = false;
+    var typeStyle = "mech";
+    var typeVol = 0.55;
+    var ambOn = false;
+    var ambKind = "rain_pane";
+    var ambVol = 0.45;
+    try {
+      typeOn = localStorage.getItem(LS_TYPE_ON) === "1";
+      var ts = localStorage.getItem(LS_TYPE_STYLE);
+      if (ts && TYPE_STYLES[ts]) typeStyle = ts;
+      var tv = parseFloat(localStorage.getItem(LS_TYPE_VOL));
+      if (isFinite(tv) && tv >= 0.1 && tv <= 1) typeVol = tv;
+      var ak = localStorage.getItem(LS_AMB_KIND);
+      if (ak && AMB_KINDS[ak]) ambKind = ak;
+      var av = parseFloat(localStorage.getItem(LS_AMB_VOL));
+      if (isFinite(av) && av >= 0.1 && av <= 1) ambVol = av;
+    } catch (e) {}
+
+    var ac = null;
+    var noiseBuf = null;
+    var ambNodes = null;
+    var ambTimer = 0;
+    var ambAudio = null;
+
+    function getAudioCtx() {
+      if (!ac) {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        ac = new Ctx();
+      }
+      if (ac.state === "suspended") {
+        try { ac.resume(); } catch (e) {}
+      }
+      return ac;
+    }
+
+    function getPinkNoise(ctx) {
+      if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
+      var len = ctx.sampleRate * 4;
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var out = buf.getChannelData(0);
+      var b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (var i = 0; i < len; i++) {
+        var w = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179;
+        b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.96900 * b2 + w * 0.1538520;
+        b3 = 0.86650 * b3 + w * 0.3104856;
+        b4 = 0.55000 * b4 + w * 0.5329522;
+        b5 = -0.7616 * b5 - w * 0.0168980;
+        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.08;
+        b6 = w * 0.115926;
+      }
+      noiseBuf = buf;
+      return buf;
+    }
+
+    function playKeystroke(isEnter) {
+      var ctx = getAudioCtx();
+      if (!ctx) return;
+      var t = ctx.currentTime;
+      var v = typeVol * (0.88 + Math.random() * 0.24);
+      var jitter = 0.94 + Math.random() * 0.12;
+
+      if (typeStyle === "drop") {
+        var osc = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = "sine";
+        var baseF = (isEnter ? 520 : 680) * jitter;
+        osc.frequency.setValueAtTime(baseF, t);
+        osc.frequency.exponentialRampToValueAtTime(baseF * 1.45, t + 0.032);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.16 * v, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.05);
+        return;
+      }
+
+      /* 噪声瞬态敲击声 */
+      var src = ctx.createBufferSource();
+      src.buffer = getPinkNoise(ctx);
+      var filt = ctx.createBiquadFilter();
+      filt.type = typeStyle === "soft" ? "lowpass" : "bandpass";
+      filt.frequency.value = (typeStyle === "mech" ? 2600 : (typeStyle === "typewriter" ? 1850 : 900)) * jitter;
+      filt.Q.value = typeStyle === "soft" ? 0.7 : 1.8;
+      var ng = ctx.createGain();
+      var dur = typeStyle === "typewriter" ? 0.028 : 0.018;
+      ng.gain.setValueAtTime(0.001, t);
+      ng.gain.linearRampToValueAtTime((typeStyle === "soft" ? 0.35 : 0.65) * v, t + 0.002);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(filt); filt.connect(ng); ng.connect(ctx.destination);
+      src.start(t, Math.random() * 2.5, dur + 0.01);
+
+      /* 键帽触底低频共鸣 */
+      var body = ctx.createOscillator();
+      var bg = ctx.createGain();
+      body.type = "triangle";
+      var bf = (isEnter ? 125 : 165) * jitter;
+      body.frequency.setValueAtTime(bf, t);
+      body.frequency.exponentialRampToValueAtTime(58, t + 0.022);
+      bg.gain.setValueAtTime(0.18 * v, t);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.024);
+      body.connect(bg); bg.connect(ctx.destination);
+      body.start(t); body.stop(t + 0.028);
+    }
+
+    function stopAmbient() {
+      clearInterval(ambTimer);
+      ambTimer = 0;
+      if (ambAudio) {
+        try { ambAudio.pause(); ambAudio.currentTime = 0; } catch (e) {}
+      }
+      if (!ambNodes || !ac) { ambNodes = null; return; }
+      var old = ambNodes;
+      ambNodes = null;
+      var t = ac.currentTime;
+      try {
+        old.master.gain.cancelScheduledValues(t);
+        old.master.gain.setValueAtTime(old.master.gain.value, t);
+        old.master.gain.linearRampToValueAtTime(0.0001, t + 0.18);
+      } catch (e) {}
+      setTimeout(function () {
+        try { old.src.stop(); } catch (e) {}
+        try { if (old.lfo) old.lfo.stop(); } catch (e) {}
+        try { old.master.disconnect(); } catch (e) {}
+      }, 220);
+    }
+
+    function startAmbient() {
+      stopAmbient();
+      var fileSrc = AMB_FILES[ambKind];
+      if (fileSrc) {
+        if (!ambAudio) {
+          ambAudio = new Audio();
+          ambAudio.loop = true;
+        }
+        if (ambAudio.getAttribute("data-src") !== fileSrc) {
+          ambAudio.setAttribute("data-src", fileSrc);
+          ambAudio.src = fileSrc;
+        }
+        ambAudio.volume = Math.max(0, Math.min(1, ambVol));
+        try {
+          var pr = ambAudio.play();
+          if (pr && typeof pr.catch === "function") pr.catch(function () {});
+        } catch (e) {}
+        return;
+      }
+      var ctx = getAudioCtx();
+      if (!ctx) return;
+      var t = ctx.currentTime;
+      var src = ctx.createBufferSource();
+      src.buffer = getPinkNoise(ctx);
+      src.loop = true;
+
+      var f1 = ctx.createBiquadFilter();
+      var master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, t);
+      master.gain.linearRampToValueAtTime(0.55 * ambVol, t + 0.35);
+
+      var lfo = null;
+      if (ambKind === "rain") {
+        f1.type = "bandpass";
+        f1.frequency.value = 1100;
+        f1.Q.value = 0.55;
+        src.connect(f1); f1.connect(master);
+        ambTimer = setInterval(function () {
+          if (!ambOn || !ac || ac.state !== "running") return;
+          if (Math.random() > 0.55) return;
+          var dt = ac.currentTime;
+          var o = ac.createOscillator(), g = ac.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(900 + Math.random() * 1100, dt);
+          g.gain.setValueAtTime(0.0001, dt);
+          g.gain.linearRampToValueAtTime(0.025 * ambVol, dt + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, dt + 0.06);
+          o.connect(g); g.connect(master);
+          o.start(dt); o.stop(dt + 0.065);
+        }, 240);
+      } else if (ambKind === "fire") {
+        f1.type = "lowpass";
+        f1.frequency.value = 260;
+        src.connect(f1); f1.connect(master);
+        ambTimer = setInterval(function () {
+          if (!ambOn || !ac || ac.state !== "running") return;
+          if (Math.random() > 0.45) return;
+          var dt = ac.currentTime;
+          var ps = ac.createBufferSource();
+          ps.buffer = getPinkNoise(ac);
+          var pf = ac.createBiquadFilter();
+          pf.type = "highpass";
+          pf.frequency.value = 2400 + Math.random() * 1800;
+          var pg = ac.createGain();
+          pg.gain.setValueAtTime(0.001, dt);
+          pg.gain.linearRampToValueAtTime(0.18 * ambVol, dt + 0.003);
+          pg.gain.exponentialRampToValueAtTime(0.0001, dt + 0.025);
+          ps.connect(pf); pf.connect(pg); pg.connect(master);
+          ps.start(dt, Math.random() * 2, 0.03);
+        }, 180);
+      } else if (ambKind === "wind") {
+        f1.type = "bandpass";
+        f1.frequency.value = 420;
+        f1.Q.value = 1.4;
+        lfo = ctx.createOscillator();
+        var lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.14;
+        lfoGain.gain.value = 210;
+        lfo.connect(lfoGain); lfoGain.connect(f1.frequency);
+        lfo.start(t);
+        src.connect(f1); f1.connect(master);
+      } else {
+        f1.type = "lowpass";
+        f1.frequency.value = 540;
+        src.connect(f1); f1.connect(master);
+      }
+
+      master.connect(ctx.destination);
+      src.start(t);
+      ambNodes = { src: src, master: master, lfo: lfo };
+    }
+
+    function syncSoundButtons() {
+      if (btnType) {
+        btnType.classList.toggle("on", typeOn);
+        btnType.title = "打字音效：" + (typeOn ? TYPE_STYLES[typeStyle] : "已关闭") + "（左键开关 / 右键选音色）";
+      }
+      if (btnAmb) {
+        btnAmb.classList.toggle("on", ambOn);
+        btnAmb.title = "写作氛围音：" + (ambOn ? AMB_KINDS[ambKind] : "已关闭") + "（左键开关 / 右键选声音与音量）";
+      }
+    }
+
+    if (btnType) {
+      btnType.addEventListener("click", function () {
+        typeOn = !typeOn;
+        try { localStorage.setItem(LS_TYPE_ON, typeOn ? "1" : "0"); } catch (e) {}
+        syncSoundButtons();
+        if (typeOn) playKeystroke(false);
+        if (typeof flashStatus === "function") flashStatus(typeOn ? ("已开启打字音效 · " + TYPE_STYLES[typeStyle]) : "已关闭打字音效", "ok");
+      });
+      btnType.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openMenu !== "function") return;
+        var items = Object.keys(TYPE_STYLES).map(function (k) {
+          return {
+            label: (typeStyle === k ? "✓ " : "　 ") + TYPE_STYLES[k],
+            act: function () {
+              typeStyle = k;
+              typeOn = true;
+              try { localStorage.setItem(LS_TYPE_STYLE, k); localStorage.setItem(LS_TYPE_ON, "1"); } catch (err) {}
+              syncSoundButtons();
+              playKeystroke(false);
+            }
+          };
+        });
+        items.push({ sep: true });
+        items.push({
+          type: "slider", label: "音效音量", min: 0.1, max: 1, step: 0.05, value: typeVol,
+          format: function (v) { return Math.round(v * 100) + "%"; },
+          onInput: function (v) { typeVol = v; },
+          onChange: function (v) {
+            typeVol = v;
+            try { localStorage.setItem(LS_TYPE_VOL, String(v)); } catch (err) {}
+            playKeystroke(false);
+          }
+        });
+        openMenu(items, { anchor: btnType, placement: "up" });
+      });
+    }
+
+    if (btnAmb) {
+      btnAmb.addEventListener("click", function () {
+        ambOn = !ambOn;
+        syncSoundButtons();
+        if (ambOn) startAmbient(); else stopAmbient();
+        if (typeof flashStatus === "function") flashStatus(ambOn ? ("已开启氛围音 · " + AMB_KINDS[ambKind]) : "已关闭氛围音", "ok");
+      });
+      btnAmb.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openMenu !== "function") return;
+        var items = Object.keys(AMB_KINDS).map(function (k) {
+          return {
+            label: (ambKind === k ? "✓ " : "　 ") + AMB_KINDS[k],
+            act: function () {
+              ambKind = k;
+              ambOn = true;
+              try { localStorage.setItem(LS_AMB_KIND, k); } catch (err) {}
+              syncSoundButtons();
+              startAmbient();
+            }
+          };
+        });
+        items.push({ sep: true });
+        items.push({
+          type: "slider", label: "氛围音量", min: 0.1, max: 1, step: 0.05, value: ambVol,
+          format: function (v) { return Math.round(v * 100) + "%"; },
+          onInput: function (v) {
+            ambVol = v;
+            if (ambAudio) ambAudio.volume = Math.max(0, Math.min(1, ambVol));
+            if (ambNodes && ac) ambNodes.master.gain.setTargetAtTime(0.55 * ambVol, ac.currentTime, 0.04);
+          },
+          onChange: function (v) {
+            ambVol = v;
+            try { localStorage.setItem(LS_AMB_VOL, String(v)); } catch (err) {}
+          }
+        });
+        openMenu(items, { anchor: btnAmb, placement: "up" });
+      });
+    }
+
+    document.addEventListener("keydown", function (e) {
+      if (!typeOn) return;
+      var modeNow = document.body.dataset.mode;
+      if (modeNow !== "daily" && modeNow !== "serial") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var k = e.key || "";
+      if (k === "Shift" || k === "Control" || k === "Alt" || k === "Meta" || k === "CapsLock" || k === "Escape") return;
+      var ae = document.activeElement;
+      if (!ae) return;
+      if (!ae.closest("#view-daily, #view-serial")) return;
+      if (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT" || ae.isContentEditable || ae.closest(".cm-editor")) {
+        playKeystroke(k === "Enter");
+      }
+    }, true);
+
+    syncSoundButtons();
+  })();
+
 /* ===== src/app/02-reader.js ===== */
   /* ---------------------------------------------------------- 阅读器：章节 / 抽屉 / 底色
      版式照主流网文阅读器：单章一页 + 底部翻章 + 覆盖式目录抽屉 + 三档底色。 */
@@ -343,6 +1181,58 @@
     box.hidden = false;
   }
 
+  function updateReadProgressUI() {
+    var body = $("#readerBody");
+    var chapRatio = 0;
+    if (document.body.classList.contains("read-paged")) {
+      chapRatio = readPages > 1 ? (pageIdx / (readPages - 1)) : 1;
+    } else if (body) {
+      var maxScroll = body.scrollHeight - body.clientHeight;
+      chapRatio = maxScroll > 4 ? Math.max(0, Math.min(1, body.scrollTop / maxScroll)) : 1;
+    }
+    var totalChaps = Math.max(1, chapters.length);
+    var bookRatio = Math.max(0, Math.min(1, (chapIdx + chapRatio) / totalChaps));
+    var pct = Math.round(bookRatio * 100);
+
+    var progEl = $("#readProgress");
+    if (progEl) progEl.style.width = (bookRatio * 100).toFixed(1) + "%";
+
+    var ringFill = $("#readProgRingFill");
+    if (ringFill) {
+      var circ = 56.5487; /* 2 * PI * 9 */
+      ringFill.style.strokeDasharray = String(circ);
+      ringFill.style.strokeDashoffset = (circ * (1 - bookRatio)).toFixed(2);
+    }
+    var pctEl = $("#readProgPct");
+    if (pctEl) pctEl.textContent = pct + "%";
+
+    var etaEl = $("#readProgEta");
+    if (etaEl) {
+      var rtext = $("#rtext");
+      var totalChars = (rtext && rtext.textContent) ? rtext.textContent.replace(/\s+/g, "").length : 0;
+      var remChars = Math.max(0, Math.round(totalChars * (1 - chapRatio)));
+      if (totalChars <= 0) {
+        etaEl.textContent = "";
+      } else if (remChars < 60 || chapRatio >= 0.98) {
+        etaEl.textContent = "本章将完";
+      } else {
+        var mins = Math.max(1, Math.ceil(remChars / 450));
+        etaEl.textContent = "余约 " + mins + " 分钟";
+      }
+    }
+
+    chapEls.forEach(function (el, i) {
+      var isCur = i === chapIdx;
+      el.classList.toggle("cur", isCur);
+      if (isCur) {
+        el.style.setProperty("--chap-prog", (chapRatio * 100).toFixed(1) + "%");
+      } else {
+        el.style.removeProperty("--chap-prog");
+      }
+    });
+  }
+  window.__wsUpdateReadProgress = updateReadProgressUI;
+
   function renderChapter() {
     var name = chapters[chapIdx] || "";
     var total = (currentBook && currentBook.ch) || chapters.length;
@@ -353,6 +1243,10 @@
       (((chapIdx + 1) / Math.max(1, chapters.length)) * 100).toFixed(1) + "%";
     chapEls.forEach(function (el, i) { el.classList.toggle("cur", i === chapIdx); });
     $("#readerBody").scrollTop = 0;
+    if (drawerOpen) {
+      var curChapEl = drawer && drawer.querySelector(".chap.cur");
+      if (curChapEl) curChapEl.scrollIntoView({ block: "nearest", behavior: (window.ANIM && ANIM.reduced && ANIM.reduced()) ? "auto" : "smooth" });
+    }
     if (pageDir !== 1) {
       /* 普通切章：从第一页开始。
          pageDir === 1 表示「从章首往前翻」，要停在上一章最后一页，不能清掉。 */
@@ -363,6 +1257,7 @@
     renderChapterEnd();
     renderBookmarks();
     if (typeof window.__wsNoteReadHistory === "function") window.__wsNoteReadHistory();
+    requestAnimationFrame(updateReadProgressUI);
 
     /* 真实书：拉这一章的正文，并保存阅读进度 */
     if (currentBook && currentBook.real && window.WSAPI && window.WSAPI.available) {
@@ -375,6 +1270,7 @@
           paintEpubChapter(r);
           $("#rbMeta").textContent = name + " · " + r.chapter_chars.toLocaleString("zh-CN") +
             " 字 · 全书 " + r.chars.toLocaleString("zh-CN") + " 字";
+          requestAnimationFrame(updateReadProgressUI);
         }).catch(wsCatch("app"));
       } else {
         window.WSAPI.book(currentBook.path, want).then(function (r) {
@@ -382,6 +1278,7 @@
           if (!currentBook || (currentBook.path || "") !== wantPath) return;   /* 已经换了别的书：丢弃过期响应 */
           paintText(r.text);
           $("#rbMeta").textContent = name + " · " + r.chars.toLocaleString("zh-CN") + " 字";
+          requestAnimationFrame(updateReadProgressUI);
         }).catch(wsCatch("app"));
       }
       if (currentBook.progress) {
@@ -622,6 +1519,7 @@
     pageReset = false;
     text.style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
     restoreReadPos();
+    updateReadProgressUI();
   }
 
   function goPage(delta) {
@@ -636,6 +1534,7 @@
     pageIdx = next;
     $("#rtext").style.transform = "translateX(" + (-pageIdx * pageStep) + "px)";
     rememberReadPos();
+    updateReadProgressUI();
   }
 
   function setReadPaged(v, silent) {
@@ -670,6 +1569,7 @@
     readerBodyEl.addEventListener("scroll", function () {
       if (document.body.classList.contains("read-paged")) return;
       rememberReadPos();
+      updateReadProgressUI();
     });
     /* 滚动模式跨章连续阅读：到底部后再向下滚一次，自动衔接下一章 */
     readerBodyEl.addEventListener("wheel", function (e) {
@@ -907,7 +1807,7 @@
       books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
       if (!books.length && grid) {
-        grid.innerHTML = '<div class="libempty">书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧</div>';
+        grid.innerHTML = window.emptyHTML({ icon: "book", title: "书架还空着呢", desc: "支持导入 TXT、Markdown 与 EPUB 电子书，放几本进来吧", btnText: "＋ 导入书籍", btnTarget: "#btnImport" });
         $("#libCount").textContent = "0 本";
       }
     }).catch(wsCatch("app"));
@@ -973,47 +1873,164 @@
     document.documentElement.style.setProperty("--epub-img-max-h", Math.round(maxH) + "px");
   }
 
-  /* ---------- 插图全屏查看（灯箱） ---------- */
+  /* ---------- 插图全屏查看（灯箱：原位 FLIP 放大 + 缩放拖拽） ---------- */
   var imgLb = $("#imgLightbox");
   var imgLbImg = $("#imgLbImg");
   var imgLbTimer = 0;
+  var imgLbSourceEl = null;
+  var lbScale = 1, lbTx = 0, lbTy = 0;
+  var lbDrag = null, lbJustDragged = false;
 
-  function openImageLightbox(src, alt) {
+  function lbReducedMotion() {
+    return document.body.classList.contains("no-anim") ||
+      (window.ANIM && ANIM.reduced && ANIM.reduced());
+  }
+
+  function applyLbTransform(animate) {
+    if (!imgLbImg) return;
+    imgLbImg.classList.toggle("zoomed", lbScale > 1.02);
+    imgLbImg.style.transition = animate ? "transform 180ms cubic-bezier(.16, 1, .3, 1)" : "none";
+    imgLbImg.style.transform = (lbScale === 1 && lbTx === 0 && lbTy === 0)
+      ? ""
+      : "translate(" + lbTx.toFixed(1) + "px, " + lbTy.toFixed(1) + "px) scale(" + lbScale.toFixed(3) + ")";
+  }
+
+  function resetLbTransform() {
+    lbScale = 1; lbTx = 0; lbTy = 0;
+    if (imgLbImg) {
+      imgLbImg.classList.remove("zoomed");
+      imgLbImg.style.transition = "";
+      imgLbImg.style.transform = "";
+      imgLbImg.style.opacity = "";
+    }
+  }
+
+  function openImageLightbox(src, alt, sourceEl) {
     if (!imgLb || !imgLbImg || !src) return;
     clearTimeout(imgLbTimer);
+    imgLbSourceEl = sourceEl || null;
+    resetLbTransform();
+    imgLb.classList.remove("out", "flip-anim");
     imgLbImg.src = src;
     imgLbImg.alt = alt || "";
-    imgLb.classList.remove("out");
     imgLb.hidden = false;
+
+    if (imgLbSourceEl && !lbReducedMotion()) {
+      var srcRect = imgLbSourceEl.getBoundingClientRect();
+      if (srcRect.width > 4 && srcRect.height > 4) {
+        imgLb.classList.add("flip-anim");
+        requestAnimationFrame(function () {
+          if (imgLb.hidden) return;
+          var dstRect = imgLbImg.getBoundingClientRect();
+          if (dstRect.width > 4 && dstRect.height > 4) {
+            var dx = (srcRect.left + srcRect.width / 2) - (dstRect.left + dstRect.width / 2);
+            var dy = (srcRect.top + srcRect.height / 2) - (dstRect.top + dstRect.height / 2);
+            var sx = Math.max(0.08, srcRect.width / dstRect.width);
+            var sy = Math.max(0.08, srcRect.height / dstRect.height);
+            imgLbImg.style.transition = "none";
+            imgLbImg.style.transform = "translate(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px) scale(" + sx.toFixed(3) + ", " + sy.toFixed(3) + ")";
+            imgLbImg.style.opacity = "0.75";
+            void imgLbImg.offsetWidth;
+            requestAnimationFrame(function () {
+              if (imgLb.hidden) return;
+              imgLbImg.style.transition = "transform 280ms cubic-bezier(.16, 1, .3, 1), opacity 220ms ease-out";
+              imgLbImg.style.transform = "none";
+              imgLbImg.style.opacity = "1";
+            });
+          }
+        });
+      }
+    }
   }
 
   function closeImageLightbox(instant) {
     if (!imgLb || imgLb.hidden) return;
-    if (instant || (window.ANIM && ANIM.reduced && ANIM.reduced())) {
+    if (instant || lbReducedMotion()) {
       clearTimeout(imgLbTimer);
       imgLb.hidden = true;
-      imgLb.classList.remove("out");
+      imgLb.classList.remove("out", "flip-anim");
+      resetLbTransform();
       imgLbImg.removeAttribute("src");
+      imgLbSourceEl = null;
       return;
     }
     if (imgLb.classList.contains("out")) return;
     imgLb.classList.add("out");
     clearTimeout(imgLbTimer);
+
+    var didFlipOut = false;
+    if (imgLbSourceEl && document.body.contains(imgLbSourceEl) && lbScale <= 1.05) {
+      var srcRect = imgLbSourceEl.getBoundingClientRect();
+      var dstRect = imgLbImg.getBoundingClientRect();
+      if (srcRect.width > 4 && srcRect.height > 4 && dstRect.width > 4 && dstRect.height > 4) {
+        didFlipOut = true;
+        imgLb.classList.add("flip-anim");
+        var dx = (srcRect.left + srcRect.width / 2) - (dstRect.left + dstRect.width / 2);
+        var dy = (srcRect.top + srcRect.height / 2) - (dstRect.top + dstRect.height / 2);
+        var sx = Math.max(0.08, srcRect.width / dstRect.width);
+        var sy = Math.max(0.08, srcRect.height / dstRect.height);
+        imgLbImg.style.transition = "transform 200ms cubic-bezier(.4, 0, .2, 1), opacity 180ms ease-out";
+        imgLbImg.style.transform = "translate(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px) scale(" + sx.toFixed(3) + ", " + sy.toFixed(3) + ")";
+        imgLbImg.style.opacity = "0";
+      }
+    }
+
     imgLbTimer = setTimeout(function () {
       imgLb.hidden = true;
-      imgLb.classList.remove("out");
+      imgLb.classList.remove("out", "flip-anim");
+      resetLbTransform();
       imgLbImg.removeAttribute("src");
-    }, 180);
+      imgLbSourceEl = null;
+    }, didFlipOut ? 210 : 180);
   }
 
   (function bindImageLightbox() {
     if (!imgLb) return;
     imgLb.addEventListener("click", function (e) {
+      if (lbJustDragged) { lbJustDragged = false; return; }
       if (e.target === imgLb) closeImageLightbox();
     });
     if ($("#imgLbClose")) $("#imgLbClose").addEventListener("click", function () {
       closeImageLightbox();
     });
+    if (imgLbImg) {
+      imgLbImg.addEventListener("dblclick", function (e) {
+        e.stopPropagation();
+        if (lbScale > 1.05) {
+          lbScale = 1; lbTx = 0; lbTy = 0;
+        } else {
+          lbScale = 2; lbTx = 0; lbTy = 0;
+        }
+        applyLbTransform(true);
+      });
+      imgLb.addEventListener("wheel", function (e) {
+        if (imgLb.hidden) return;
+        e.preventDefault();
+        var next = lbScale * (e.deltaY < 0 ? 1.16 : 0.86);
+        lbScale = Math.max(1, Math.min(3.5, next));
+        if (lbScale <= 1.02) { lbScale = 1; lbTx = 0; lbTy = 0; }
+        applyLbTransform(false);
+      }, { passive: false });
+      imgLbImg.addEventListener("mousedown", function (e) {
+        if (lbScale <= 1.02 || e.button !== 0) return;
+        e.preventDefault();
+        lbDrag = { sx: e.clientX, sy: e.clientY, ox: lbTx, oy: lbTy, moved: false };
+      });
+      window.addEventListener("mousemove", function (e) {
+        if (!lbDrag) return;
+        var dx = e.clientX - lbDrag.sx;
+        var dy = e.clientY - lbDrag.sy;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lbDrag.moved = true;
+        lbTx = lbDrag.ox + dx;
+        lbTy = lbDrag.oy + dy;
+        applyLbTransform(false);
+      });
+      window.addEventListener("mouseup", function () {
+        if (!lbDrag) return;
+        if (lbDrag.moved) lbJustDragged = true;
+        lbDrag = null;
+      });
+    }
   })();
 
   function paintEpubChapter(r) {
@@ -1065,12 +2082,12 @@
       img.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        openImageLightbox(img.currentSrc || img.src, img.alt || "");
+        openImageLightbox(img.currentSrc || img.src, img.alt || "", img);
       });
       img.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          openImageLightbox(img.currentSrc || img.src, img.alt || "");
+          openImageLightbox(img.currentSrc || img.src, img.alt || "", img);
         }
       });
       img.addEventListener("load", epubRepaginate);
@@ -1210,10 +2227,15 @@
     var seq = ++libRenderSeq;      /* 重渲染作废上一轮的分批补全 */
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
-      grid.innerHTML = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面"
-                : "没找到符合的书；想搜书里的正文，点「搜正文」")
-            : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
+      grid.innerHTML = kw
+        ? window.emptyHTML({
+            icon: "search",
+            title: hitsShown ? "书名没对上，不过正文里搜到了" : "没找到符合的书",
+            desc: hitsShown ? "可以看看上面展开的正文命中结果" : "想按正文内容查找，点一下「搜正文」",
+            btnText: hitsShown ? "" : "搜正文",
+            btnTarget: "#btnLibSearchText"
+          })
+        : window.emptyHTML({ icon: "book", title: "书架还空着呢", desc: "支持导入 TXT、Markdown 与 EPUB 电子书，放几本进来吧", btnText: "＋ 导入书籍", btnTarget: "#btnImport" });
     } else {
       grid.innerHTML = "";
       var i = 0;
@@ -2458,18 +3480,15 @@
   });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：配色主题（13 套经典 + 夜航 / 暖炭陶土 / 酒红鎏金 / 灯塔薄荷 / 霓虹酸橙 / 夜阑诸色 / 旧纸茶褐） */
+  /* 设置：配色主题（15 套精选主题 + 旧版主题名兼容映射） */
+  var THEME_ALIAS = { teapaper: "paper", teal: "ink", beacon: "ink", slate: "night", ember: "clay" };
   var THEMES = {
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
-    ember: { name: "暖褐", dark: true },
     violet: { name: "墨紫", dark: true },
-    teal: { name: "深青", dark: true },
-    slate: { name: "石墨", dark: true },
     voyage: { name: "夜航", dark: true },
     clay: { name: "暖炭陶土", dark: true },
     velvet: { name: "酒红鎏金", dark: true },
-    beacon: { name: "灯塔薄荷", dark: true },
     neon: { name: "霓虹酸橙", dark: true },
     prism: { name: "夜阑诸色", dark: true },
     mist: { name: "雾灰", dark: true },
@@ -2478,7 +3497,7 @@
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false },
     parchment: { name: "羊皮", dark: false },
-    teapaper: { name: "旧纸茶褐", dark: false }
+    celadon: { name: "青瓷松绿", dark: false }
   };
 
   function themeInfo(name) {
@@ -2494,6 +3513,7 @@
   }
 
   function applyTheme(name) {
+    if (THEME_ALIAS[name]) name = THEME_ALIAS[name];
     var info = themeInfo(name);
     if (!info) { name = "clay"; info = THEMES[name]; }
     clearThemeInlineVars();
@@ -2719,6 +3739,19 @@
       }
     }
 
+    function inlinePairHtml(oldStr, newStr) {
+      var a = String(oldStr || ""), b = String(newStr || "");
+      var pre = 0, minL = Math.min(a.length, b.length);
+      while (pre < minL && a.charAt(pre) === b.charAt(pre)) pre++;
+      var suf = 0;
+      while (suf < minL - pre && a.charAt(a.length - 1 - suf) === b.charAt(b.length - 1 - suf)) suf++;
+      var aMid = a.slice(pre, a.length - suf), bMid = b.slice(pre, b.length - suf);
+      return {
+        delHtml: esc(a.slice(0, pre)) + (aMid ? '<mark class="diff-char-del">' + esc(aMid) + "</mark>" : "") + esc(a.slice(a.length - suf)),
+        addHtml: esc(b.slice(0, pre)) + (bMid ? '<mark class="diff-char-add">' + esc(bMid) + "</mark>" : "") + esc(b.slice(b.length - suf))
+      };
+    }
+
     var html = [];
     var skipped = false;
     for (var idx = 0; idx < rows.length; idx++) {
@@ -2731,6 +3764,14 @@
       }
       skipped = false;
       var r = rows[idx];
+      var nextR = (idx + 1 < rows.length) ? rows[idx + 1] : null;
+      if (r.t === "del" && nextR && nextR.t === "add" && keep[idx + 1]) {
+        var pair = inlinePairHtml(r.text, nextR.text);
+        html.push('<div class="diff-line del"><span class="dn">' + (r.oldNo || "") + '</span><span class="ds">-</span><span class="dt">' + pair.delHtml + "</span></div>");
+        html.push('<div class="diff-line add"><span class="dn">' + (nextR.newNo || "") + '</span><span class="ds">+</span><span class="dt">' + pair.addHtml + "</span></div>");
+        idx++;
+        continue;
+      }
       var sig = r.t === "add" ? "+" : (r.t === "del" ? "-" : " ");
       var no = r.t === "add" ? r.newNo : r.oldNo;
       html.push('<div class="diff-line ' + r.t + '">' +
@@ -3451,7 +4492,7 @@
       var clearBtn = e.target.closest("[data-tclear]");
       if (clearBtn) {
         var cd = clearBtn.getAttribute("data-tclear");
-        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了", { danger: true, okLabel: "清空" }).then(function (ok) {
+        askConfirm("清空这个项目的回收站？", "里面这些已删章节都会被彻底删掉，以后找不回了", { danger: true, hold: true, okLabel: "清空" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(cd, "", true).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "清空失败");
@@ -3478,7 +4519,7 @@
           loadTrashPage();
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else {
-        askConfirm("彻底删除这份章节备份？", "删完就找不回来了", { danger: true, okLabel: "删除" }).then(function (ok) {
+        askConfirm("彻底删除这份章节备份？", "删完就找不回来了", { danger: true, hold: true, okLabel: "删除" }).then(function (ok) {
           if (!ok) return;
           window.WSAPI.projectTrashPurge(dir, file).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || "彻底删除失败");
@@ -3934,11 +4975,11 @@
       e.preventDefault();
       e.stopPropagation();
       gaugeDownAt = Date.now();
-      if (typeof assistToggle === "function") assistToggle("prog");
+      if (typeof assistToggleHandle === "function") assistToggleHandle();
     });
     gaugeBtn.addEventListener("click", function () {
       if (Date.now() - gaugeDownAt < 350) return;
-      if (typeof assistToggle === "function") assistToggle("prog");
+      if (typeof assistToggleHandle === "function") assistToggleHandle();
     });
   }
 
@@ -4860,7 +5901,7 @@
       projects = (r.items || []).map(mapProject);
       renderSerialLibrary($("#serialSearch").value);
       if (!projects.length && serialGrid) {
-        serialGrid.innerHTML = '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
+        serialGrid.innerHTML = window.emptyHTML({ icon: "pen", title: "还没有连载项目", desc: "建一部作品，分卷管理章节、大纲、设定集与每日字数", btnText: "＋ 新建项目", btnTarget: "#btnNewProj" });
         var cnt0 = $("#serialCount");
         if (cnt0) cnt0.textContent = "0 个";
       }
@@ -4890,7 +5931,7 @@
   var serialChapTitles = [];
   var serialChapVolumes = [];
 
-  function renderSerialChapters(chapTitles, cur, volumes) {
+  function renderSerialChapters(chapTitles, cur, volumes, opts) {
     var box = $("#serialList");
     if (!box) return;
     serialChapter = cur || 0;
@@ -4898,8 +5939,8 @@
     serialChapTitles = chapTitles.slice();
     serialChapVolumes = volumes.slice();
 
-    /* 当前章所在的卷始终保持展开，避免新建/切章后被折叠隐藏 */
-    if (chapTitles.length) {
+    /* 仅在非手动折叠（切章/新建/重开）时确保当前章所在卷展开，避免手动点卷标题收起被瞬间顶回 */
+    if (chapTitles.length && !(opts && opts.keepFold)) {
       var curVol = volumes[serialChapter] || "";
       collapsedVols[curVol] = false;
     }
@@ -4915,33 +5956,45 @@
     chapTitles.forEach(function (t, i) {
       var v = volumes[i] || "";
       if (v !== lastVol) {
+        if (lastVol !== null) html += "</div></div></div>";
         var folded = !!collapsedVols[v];
-        html += '<button class="vol vtoggle" data-vol="' + esc(v) + '">' +
-          '<span class="vcaret">' + (folded ? "▸" : "▾") + "</span>" +
-          (v ? esc(v) : "未分卷") +
-          '<span class="vcnt">' + (volCounts[v] || 0) + "</span></button>";
+        html += '<div class="vol-group' + (folded ? "" : " open") + '" data-vol-group="' + esc(v) + '">' +
+          '<button class="vol vtoggle" type="button" data-vol="' + esc(v) + '" aria-expanded="' + (!folded) + '">' +
+          '<span class="vcaret" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4 2.5L8 6L4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+          '<span class="vtitle">' + (v ? esc(v) : "未分卷") + '</span>' +
+          '<span class="vcnt">' + (volCounts[v] || 0) + '</span></button>' +
+          '<div class="vol-branch"' + (folded ? " inert" : "") + '><div class="vol-branch-inner">';
         lastVol = v;
       }
       var cleanName = String(t || "").replace(/^\d{3}\s+/, "");
       html += '<div class="citem' + (i === serialChapter ? " on" : "") + '" data-i="' + i + '"' +
-        ' draggable="true" data-tip="' + esc(cleanName) + '"' +
-        (collapsedVols[v] ? " hidden" : "") + ">" +
+        ' draggable="true" data-tip="' + esc(cleanName) + '">' +
         '<span class="cnum">' + String(i + 1).padStart(3, "0") + '</span>' +
         '<span class="cname" data-raw="' + esc(t) + '">' + esc(cleanName) + '</span>' +
         '<span class="cops">' +
           '<button data-op="del" title="放进回收站">✕</button>' +
         '</span></div>';
     });
+    if (lastVol !== null) html += "</div></div></div>";
     box.innerHTML = html;
     syncPaperEndNav();
 
-    /* 点卷标题折叠 / 展开这一卷 */
+    /* 点卷标题平滑折叠 / 展开这一卷（原地切换 DOM，保留 CSS Grid 高度动画） */
     $$(".vtoggle", box).forEach(function (el) {
       el.addEventListener("click", function (e) {
         e.stopPropagation();
         var key = el.dataset.vol || "";
-        collapsedVols[key] = !collapsedVols[key];
-        renderSerialChapters(chapTitles, serialChapter, volumes);
+        var nextFolded = !collapsedVols[key];
+        collapsedVols[key] = nextFolded;
+        var grp = el.closest(".vol-group");
+        if (grp) {
+          grp.classList.toggle("open", !nextFolded);
+          el.setAttribute("aria-expanded", nextFolded ? "false" : "true");
+          var br = grp.querySelector(".vol-branch");
+          if (br) br.inert = nextFolded;
+        } else {
+          renderSerialChapters(chapTitles, serialChapter, volumes, { keepFold: true });
+        }
       });
     });
 
@@ -5039,6 +6092,57 @@
     });
     scrollSerialListToCurrent();
   }
+
+  /* 章节标题就地编辑（点击 #wbTitle 直接改当前章名，适配 Lucian #033） */
+  (function bindInlineChapTitle() {
+    var wb = $("#wbTitle");
+    if (!wb || wb.dataset.inlineBound) return;
+    wb.dataset.inlineBound = "1";
+    wb.title = "点击直接修改当前章节标题";
+    wb.classList.add("wb-title-editable");
+    wb.addEventListener("click", function () {
+      if (!serialProject || !serialProject.dir || wb.querySelector("input")) return;
+      var idx = serialChapter;
+      var curName = serialChapTitles[idx] || "";
+      if (!curName) return;
+      var origHtml = wb.textContent;
+      var inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "wb-inline-title";
+      inp.value = curName;
+      wb.textContent = "";
+      wb.appendChild(inp);
+      inp.focus();
+      inp.select();
+      var done = false;
+      function finish(commit) {
+        if (done) return;
+        done = true;
+        var next = (inp.value || "").trim();
+        if (!commit || !next || next === curName) {
+          wb.textContent = origHtml;
+          return;
+        }
+        window.WSAPI.projectRename(serialProject.dir, idx, next).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || "重命名失败");
+          renderSerialChapters(r.chapters, serialChapter, r.volumes || []);
+          setSerialPaperTitle(next);
+          wb.classList.remove("title-saved-flash");
+          void wb.offsetWidth;
+          wb.classList.add("title-saved-flash");
+          flashStatus("章节已重命名为：" + next, "ok");
+        }).catch(function (err) {
+          wb.textContent = origHtml;
+          flashStatus("重命名失败：" + err.message, "err");
+        });
+      }
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); finish(true); }
+        else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      });
+      inp.addEventListener("blur", function () { finish(true); });
+    });
+  })();
 
   function syncPaperEndNav() {
     var box = $("#paperEnd");
@@ -5353,7 +6457,7 @@
     });
     serialGrid.innerHTML = list.length
       ? list.map(projectCardHTML).join("")
-      : '<div class="libempty">还没有项目，点右上角「＋ 新建项目」</div>';
+      : window.emptyHTML({ icon: "pen", title: "还没有连载项目", desc: "建一部作品，分卷管理章节、大纲、设定集与每日字数", btnText: "＋ 新建项目", btnTarget: "#btnNewProj" });
     var cnt = $("#serialCount");
     if (cnt) cnt.textContent = list.length + " 个";
     $$(".bookcard", serialGrid).forEach(function (el) {
@@ -5876,6 +6980,53 @@
     if ($("#streakText")) {
       $("#streakText").textContent = (s.streak || 0) > 0 ? ("连更 " + s.streak + " 天") : "今天还没动笔呢";
     }
+
+    var raw84 = s.last84 || [];
+    var grid = $("#heatGrid");
+    if (grid && raw84.length) {
+      var total84 = 0, active84 = 0, max84 = 0;
+      raw84.forEach(function (d) {
+        var v = Number(d && d.chars) || 0;
+        total84 += v;
+        if (v > 0) active84++;
+        if (v > max84) max84 = v;
+      });
+      var scaleRef = Math.max(goal, max84, 1000);
+      var weeks = ["日", "一", "二", "三", "四", "五", "六"];
+      grid.innerHTML = raw84.map(function (d, i) {
+        var v = Number(d && d.chars) || 0;
+        var date = String((d && d.date) || "");
+        var lv = v <= 0 ? 0 : (v >= scaleRef * 0.75 ? 4 : (v >= scaleRef * 0.4 ? 3 : (v >= scaleRef * 0.15 ? 2 : 1)));
+        var wd = "";
+        if (date.length === 10) {
+          var dt = new Date(date + "T00:00:00");
+          if (!isNaN(dt.getTime())) wd = "（周" + weeks[dt.getDay()] + "）";
+        }
+        var tip = date + wd + "：" + v.toLocaleString("zh-CN") + " 字";
+        return '<button type="button" class="hm-cell lv-' + lv + (i === raw84.length - 1 ? " today on" : "") + '" data-tip="' + esc(tip) + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '"></button>';
+      }).join("");
+      if ($("#heatSum")) {
+        var sumLbl = total84 >= 10000 ? ((total84 / 10000).toFixed(1).replace(/\.0$/, "") + " 万字") : (total84.toLocaleString("zh-CN") + " 字");
+        $("#heatSum").textContent = active84 + " 天 · " + sumLbl;
+      }
+      var lastTip = grid.lastElementChild ? grid.lastElementChild.getAttribute("data-tip") : "";
+      if ($("#heatDetail") && lastTip) $("#heatDetail").textContent = lastTip;
+      if (!grid.dataset.bound) {
+        grid.dataset.bound = "1";
+        grid.addEventListener("mouseover", function (e) {
+          var cell = e.target.closest(".hm-cell");
+          if (!cell) return;
+          if ($("#heatDetail")) $("#heatDetail").textContent = cell.getAttribute("data-tip") || "";
+        });
+        grid.addEventListener("click", function (e) {
+          var cell = e.target.closest(".hm-cell");
+          if (!cell) return;
+          $$(".hm-cell.on", grid).forEach(function (x) { x.classList.remove("on"); });
+          cell.classList.add("on");
+          if ($("#heatDetail")) $("#heatDetail").textContent = cell.getAttribute("data-tip") || "";
+        });
+      }
+    }
   }
 
   function loadStats() {
@@ -6379,12 +7530,26 @@
     });
   }
 
+  function flashExportCheck() {
+    var btn = $("#btnExportChapter");
+    if (!btn) return;
+    if (!btn.dataset.origSvg) btn.dataset.origSvg = btn.innerHTML;
+    btn.classList.add("is-ok-done");
+    btn.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    clearTimeout(btn._okTimer);
+    btn._okTimer = setTimeout(function () {
+      btn.classList.remove("is-ok-done");
+      if (btn.dataset.origSvg) btn.innerHTML = btn.dataset.origSvg;
+    }, 1600);
+  }
+
   function runExport(index, opts) {
     var fmt = (opts && opts.format) || "txt";
     var label = (fmt === "md" ? "Markdown " : (fmt === "docx" ? "DOCX " : "")) + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
       rememberExport(serialProject.dir, index, r.path, r.format || fmt);
+      flashExportCheck();
       flashStatus((r.overwritten ? "已覆盖上次导出：" : "已导出" + label + "：") + r.path, "ok");
       return r;
     });
@@ -6464,7 +7629,7 @@
           flashStatus("已还原章节", "ok");
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else if (btn.dataset.trashOp === "purge") {
-        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了", { danger: true, okLabel: "删除" })
+        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了", { danger: true, hold: true, okLabel: "删除" })
           .then(function (ok) {
             if (!ok) return;
             return window.WSAPI.projectTrashPurge(serialProject.dir, file, false).then(function (r) {
@@ -6479,7 +7644,7 @@
   if ($("#trashClearAll")) {
     $("#trashClearAll").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) return;
-      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了", { danger: true, okLabel: "清空" })
+      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了", { danger: true, hold: true, okLabel: "清空" })
         .then(function (ok) {
           if (!ok) return;
           return window.WSAPI.projectTrashPurge(serialProject.dir, "", true).then(function (r) {
@@ -6691,6 +7856,9 @@
     showOnboardingModal();
   }
 
+  var PROLOGUE_NAMES = ["夜航书屋", "青瓷砚台", "白塔档案室", "松风手札", "纸墨余温", "星灯书斋", "山岚旧馆", "琥珀书坊"];
+  var prologueDiceIdx = 0;
+
   (function bindWorkshopUI() {
     var m = $("#onboardModal");
     if (m) {
@@ -6698,6 +7866,26 @@
         finishOnboarding($("#obWorkshop").value, $("#obPen").value);
       });
       $("#obSkip").addEventListener("click", function () { finishOnboarding("", ""); });
+      if ($("#obDice")) {
+        $("#obDice").addEventListener("click", function () {
+          var nm = PROLOGUE_NAMES[prologueDiceIdx % PROLOGUE_NAMES.length];
+          prologueDiceIdx += 1;
+          var ws = $("#obWorkshop");
+          if (ws) { ws.value = nm; ws.focus(); ws.select(); }
+        });
+      }
+      $$("[data-ob-theme]", m).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var t = btn.dataset.obTheme || "clay";
+          $$("[data-ob-theme]", m).forEach(function (x) { x.classList.toggle("on", x === btn); });
+          if (typeof setTheme === "function") {
+            setTheme(t);
+          } else {
+            document.body.dataset.theme = t;
+            document.body.classList.toggle("dark", t !== "parchment" && t !== "celadon" && t !== "paper");
+          }
+        });
+      });
       ["#obWorkshop", "#obPen"].forEach(function (sel) {
         var el = $(sel);
         if (!el) return;
@@ -6974,54 +8162,32 @@
   window.addEventListener("beforeunload", saveSettingsNow);
   window.addEventListener("pagehide", saveSettingsNow);
 
-  /* ---------- 新手指引（首次启动命名后出现；帮助里可重看） ---------- */
+  /* ---------- 5 步交互式聚光指引（点亮书桌：覆盖日常/阅读/连载/设定/速搜） ---------- */
   var GUIDE_STEPS = [
     {
-      title: "这里是你的写作书桌",
-      body: "<p>一间只属于你自己的本地写作工坊。</p>" +
-        "<p>软件不联网，也不上传任何东西。<br>你的草稿、设定集和参考书，都安安静静保存在自己的硬盘里。</p>" +
-        "<p>左侧切换四个地方：</p>" +
-        "<ul>" +
-        "<li><b>阅读</b>：导入 TXT、MD、EPUB 自动分章，支持翻页与滚动、全文搜索、书签和插图放大。</li>" +
-        "<li><b>日常</b>：多标签写短篇、随笔或片段，带错别字校对、一键排版与实时字数统计。</li>" +
-        "<li><b>连载</b>：按卷和章管理长篇，支持纸页写作、样式排版、拖拽排序、今日目标与近 7 天字数柱状图。</li>" +
-        "<li><b>设定</b>：整理角色卡、世界观、关系星图、大纲伏笔与剧情时间线，每部作品彼此独立。</li>" +
-        "</ul>"
+      target: "#view-daily .editorwrap",
+      title: "✎ 你的随手稿纸",
+      body: "灵感来了直接开写，不用建项目也能记；底部有 🍅 番茄钟、打字音效与雨声氛围音陪你码字。"
     },
     {
-      title: "写着写着就帮你存好了",
-      body: "<p>不用老惦记着按保存。<br>停手 1.5 秒，写下的字就会自动落盘。</p>" +
-        "<p><b>日常</b>和<b>连载</b>每次保存前都会留一份历史快照（每个文件最多留 20 份）。<br>写岔了想回头，点右侧「历史」对比一下就能还原。</p>" +
-        "<p><b>设定</b>里可以随时存一份「里程碑快照」。<br>误删的章节、角色、词条或连线，也都会先去回收站歇着，不会直接消失。</p>" +
-        "<p>自动保存间隔可在「设置 → 写作」里调；默认保存位置可在「设置 → 数据与备份」里指定。</p>"
+      target: '.navitem[data-mode="read"]',
+      title: "📖 书库与阅读器",
+      body: "拖入或导入 TXT / MD / EPUB 自动分章，支持滚动与左右分栏翻页、全书进度圆环与插图原位放大。"
     },
     {
-      title: "旧稿、设定与灵感随时接上",
-      body: "<p>手头已有的 <code>.txt</code> 或 <code>.md</code> 稿子，直接拖进窗口就能打开。<br>整本长篇 TXT 也可以在<b>连载</b>里导入，按「第 X 章」自动拆好。</p>" +
-        "<p>写到一半想查设定，展开右侧「资料」抽屉就能搜角色、词条或大纲，点一下直接插进光标处。</p>" +
-        "<p>按住 <kbd>Ctrl</kbd> 点正文里的角色名，能直接弹出角色卡。<br>突然冒出来的句子或画面，先丢进「灵感」卡片存着。</p>" +
-        "<p>新建、打开、保存和另存为，都在底部工具栏的「文件」菜单里。</p>"
+      target: '.navitem[data-mode="serial"]',
+      title: "⚡ 连载长篇写作",
+      body: "按卷和章管理长篇，纸页专注写作；右侧可随时呼出资料/灵感/进度/历史，写完一键导出 TXT / MD / EPUB / Word。"
     },
     {
-      title: "顺手的快捷键与导出",
-      body: "<p>不用死记硬背，平时最顺手的就这几组：</p>" +
-        "<ul>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>：搜遍整个工坊</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>F</kbd>：在当前页查找与替换</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>：一键整理排版</li>" +
-        "<li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>：插入「」</li>" +
-        "<li><kbd>F9</kbd> 专注模式 · <kbd>F11</kbd> 全屏阅读 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 收起侧栏</li>" +
-        "</ul>" +
-        "<p>连载写完一章或整本，点「导出」可以生成 TXT、MD、EPUB（可附带设定附录）、DOCX 或长图。</p>" +
-        "<p>连载项目库顶栏有「发布页」按钮，左键直达常去的发布站点，右键可以管理多个站点。</p>"
+      target: '.navitem[data-mode="lore"]',
+      title: "❖ 人物星图与世界观",
+      body: "角色关系、6 类专属设定与手绘世界地图都在这里；写连载时在正文里敲一个 @，就能把设定直接拉进正文。"
     },
     {
-      title: "把工坊调成顺眼的样子",
-      body: "<p>点左下角「设置」，19 套内置主题和自定义配色编辑器任你挑，界面缩放、笔记本横线、背景图都能调。<br>写作和阅读字体也可以直接选用你电脑里装好的字体。</p>" +
-        "<p>侧栏自带本地音乐播放器；想省点地方时可以收成悬浮球，双击再放回去。</p>" +
-        "<p>换电脑或重装系统前，在「设置 → 数据与备份」里一键打包成 ZIP 就能带走；遇到环境异常也可以在那里点「一键自检」。</p>" +
-        "<p>这份指引随时能在左下角「帮助」里重看。</p>" +
-        "<p><b>好了，现在可以开始写你的故事了。</b></p>"
+      target: "#btnGlobalSearch",
+      title: "⌘K 全库瞬间传送",
+      body: "以后稿子和词条多了，随时按 Ctrl+K 唤出控制台，像游戏瞬移一样直达任何章节或设定。"
     }
   ];
 
@@ -7033,14 +8199,56 @@
     }
   }
 
+  function positionSpotlight() {
+    var wrap = $("#wsSpotlight");
+    var ring = $("#wsSpotRing");
+    var card = $("#wsSpotCard");
+    if (!wrap || wrap.hidden || !ring || !card) return;
+    var st = GUIDE_STEPS[guideIdx];
+    var target = st && document.querySelector(st.target);
+    var z = 1;
+    try { z = parseFloat(document.body.style.zoom) || 1; } catch (e) { z = 1; }
+    if (!(z > 0.1)) z = 1;
+    var vw = window.innerWidth / z;
+    var vh = window.innerHeight / z;
+
+    if (!target || !target.offsetWidth) {
+      ring.style.opacity = "0";
+      card.style.left = Math.max(16, (vw - 340) / 2) + "px";
+      card.style.top = Math.max(60, (vh - 180) / 2) + "px";
+      return;
+    }
+    var r = target.getBoundingClientRect();
+    var pad = 6;
+    var rx = Math.max(4, r.left / z - pad);
+    var ry = Math.max(4, r.top / z - pad);
+    var rw = Math.min(vw - rx - 4, r.width / z + pad * 2);
+    var rh = Math.min(vh - ry - 4, r.height / z + pad * 2);
+    ring.style.opacity = "1";
+    ring.style.left = rx + "px";
+    ring.style.top = ry + "px";
+    ring.style.width = rw + "px";
+    ring.style.height = rh + "px";
+
+    var cw = 330;
+    var ch = card.offsetHeight || 170;
+    var cx = Math.min(vw - cw - 16, Math.max(16, rx + rw / 2 - cw / 2));
+    var cy = (ry + rh + 14 + ch < vh - 16) ? (ry + rh + 14) : Math.max(16, ry - ch - 14);
+    if (st.target === "#view-daily .editorwrap") {
+      cx = Math.min(vw - cw - 24, rx + 36);
+      cy = Math.min(vh - ch - 64, ry + 48);
+    }
+    card.style.left = cx + "px";
+    card.style.top = cy + "px";
+  }
+
   function renderGuideStep() {
     var box = $("#guideStep");
     if (!box) return;
     var st = GUIDE_STEPS[guideIdx];
-    box.innerHTML = "<h3>" + st.title + "</h3><div class=\"guide-body\">" + st.body + "</div>" +
-      (st.hint ? "<div class=\"guide-hint\">" + st.hint + "</div>" : "");
+    box.innerHTML = "<h3 style='margin:4px 0 6px;font-size:15px'>" + st.title + "</h3><div class='guide-body' style='font-size:12.5px;line-height:1.6;color:var(--sub)'>" + st.body + "</div>";
     var kicker = $("#guideKicker");
-    if (kicker) kicker.textContent = "新手指引 · " + (guideIdx + 1) + " / " + GUIDE_STEPS.length;
+    if (kicker) kicker.textContent = "点亮书桌 · " + (guideIdx + 1) + " / " + GUIDE_STEPS.length;
     var dots = $("#guideDots");
     if (dots) {
       var html = "";
@@ -7052,54 +8260,60 @@
     var prev = $("#guidePrev");
     if (prev) prev.disabled = guideIdx === 0;
     var next = $("#guideNext");
-    if (next) next.textContent = guideIdx === GUIDE_STEPS.length - 1 ? "开始写作" : "下一步";
-    box.classList.remove("in");
-    void box.offsetWidth;
-    box.classList.add("in");
+    if (next) next.textContent = guideIdx === GUIDE_STEPS.length - 1 ? "点亮书桌 ✓" : "下一步 →";
+    requestAnimationFrame(positionSpotlight);
   }
 
   function openGuide() {
-    var m = $("#guideModal");
+    var m = $("#wsSpotlight");
     if (!m) return;
+    if (typeof setMode === "function" && document.body.dataset.mode !== "daily") setMode("daily");
     guideIdx = 0;
-    renderGuideStep();
     m.hidden = false;
-    m.classList.remove("out");
+    renderGuideStep();
   }
 
-  function closeGuide() {
-    var m = $("#guideModal");
+  function closeGuide(completed) {
+    var m = $("#wsSpotlight");
     if (!m || m.hidden) return;
     guideDone = true;
     if (typeof saveSettings === "function") saveSettings();
-    if (typeof ANIM !== "undefined" && ANIM.reduced && ANIM.reduced()) {
-      m.hidden = true;
-      m.classList.remove("out");
-      return;
+    m.hidden = true;
+    if (completed && typeof flashStatus === "function") {
+      flashStatus("书桌已就绪，祝你在【" + workshopName + "】写得开心", "ok");
     }
-    m.classList.add("out");
-    setTimeout(function () { m.hidden = true; m.classList.remove("out"); }, 180);
   }
 
   (function bindGuideUI() {
-    var m = $("#guideModal");
+    var m = $("#wsSpotlight");
     if (!m) return;
     $("#guideNext").addEventListener("click", function () {
       if (guideIdx < GUIDE_STEPS.length - 1) { guideIdx += 1; renderGuideStep(); }
-      else closeGuide();
+      else closeGuide(true);
     });
     $("#guidePrev").addEventListener("click", function () {
       if (guideIdx > 0) { guideIdx -= 1; renderGuideStep(); }
     });
-    $("#guideSkip").addEventListener("click", closeGuide);
-    $("#guideClose").addEventListener("click", closeGuide);
-    m.addEventListener("click", function (e) { if (e.target === this) closeGuide(); });
-    if ($("#helpGuide")) $("#helpGuide").addEventListener("click", function () {
-      var hm = $("#helpModal");
-      if (hm) hm.hidden = true;
-      openGuide();
+    $("#guideSkip").addEventListener("click", function () { closeGuide(false); });
+    window.addEventListener("resize", positionSpotlight);
+    document.addEventListener("keydown", function (e) {
+      if (m.hidden) return;
+      if (e.key === "Escape") closeGuide(false);
     });
+    m.addEventListener("click", function (e) { if (e.target === m) closeGuide(false); });
   })();
+
+  if ($("#helpGuide")) $("#helpGuide").addEventListener("click", function () {
+    var hm = $("#helpModal");
+    if (hm) hm.hidden = true;
+    openGuide();
+  });
+  if ($("#helpPrologue")) {
+    $("#helpPrologue").addEventListener("click", function () {
+      if ($("#helpModal")) $("#helpModal").hidden = true;
+      showOnboardingModal();
+    });
+  }
 
   /* ---------- 帮助 / 快捷键 ---------- */
   $("#btnHelp").addEventListener("click", function () {
@@ -7123,7 +8337,7 @@
   updateDailyEmpty();
 
 /* ===== src/app/13-editor.js ===== */
-  /* ================================================================
+﻿  /* ================================================================
      CodeMirror 6：日常与连载的真实编辑器（M0 技术验证）
      ================================================================ */
   var cmDaily = null;
@@ -7591,9 +8805,9 @@
         paintWordCount();
         dirty = false;
         clearAutosave();
-        setSaveState("日常区已清空");
+        setSaveState("就绪");
         var restoredBlank = restoreDailyDrafts(false);
-        flashStatus(restoredBlank ? ("已恢复 " + restoredBlank + " 份未保存草稿") : "日常区已经清空，长篇稿子都在连载项目里", "ok");
+        if (restoredBlank) flashStatus("已恢复 " + restoredBlank + " 份未保存草稿", "ok");
         return null;
       }
       return window.WSAPI.doc();
@@ -7885,8 +9099,9 @@
     ], { x: e.clientX, y: e.clientY });
   });
 
+/* ===== src/app/13b-editor-menus.js ===== */
   /* ================================================================
-     文字样式：底部工具条按钮 + 「首行缩进」开关（只属于连载写作）
+     文字样式与浮动菜单：调色盘 / 右键格式菜单 / 插入内容菜单 / 分割线 / 批注 / 提示
      ================================================================ */
   function styleSelection() {
     var v = cmSerial;
@@ -7916,17 +9131,7 @@
     flashStatus("已清除选中文字的样式", "ok");
   }
 
-  /* ---------- Word 风格横向色块调色盘（无文字，色块横排） ---------- */
-  function swatchHTML(list, attr) {
-    list = list || STYLE_COLORS;
-    attr = attr || "data-c";
-    return '<button class="cp-sw cp-auto" ' + attr + '="" title="默认" aria-label="默认"></button>' +
-      list.map(function (c) {
-        return '<button class="cp-sw" ' + attr + '="' + c[1] + '" style="background:' + c[1] +
-          '" title="' + c[0] + '" aria-label="' + c[0] + '"></button>';
-      }).join("");
-  }
-
+  /* ---------- 通用浮层定位与点击外部 / Esc 自动关闭 ---------- */
   function popPlace(el, x, y, anchor) {
     /* 统一处理 body zoom 下的 fixed 定位（与 util.openMenu 同一套换算） */
     var zoom = 1;
@@ -7951,56 +9156,85 @@
     el.style.top = Math.max(edge, Math.min(py, vh - h - edge)) + "px";
   }
 
-  var colorPalEl = null;
-  function closeColorPal() { if (colorPalEl) colorPalEl.hidden = true; }
-  function openColorPal(anchor, x, y) {
-    if (!colorPalEl) {
-      colorPalEl = document.createElement("div");
-      colorPalEl.className = "colorpal";
-      colorPalEl.id = "colorPal";
-      colorPalEl.hidden = true;
-      colorPalEl.innerHTML = swatchHTML();
-      document.body.appendChild(colorPalEl);
-      colorPalEl.addEventListener("click", function (e) {
-        var b = e.target.closest(".cp-sw");
-        if (!b) return;
-        e.stopPropagation();
-        closeColorPal();
-        var col = b.getAttribute("data-c") || "";
-        applyStyleKind("c", col, col ? "文字颜色已改变" : "已恢复默认颜色");
-      });
-    }
-    colorPalEl.hidden = false;
-    popPlace(colorPalEl, x || 0, y || 0, anchor || null);
+  var popovers = [];
+  function registerPopover(selector, getEl) {
+    popovers.push({ selector: selector, getEl: getEl });
   }
-  function styleColorMenu(anchor, x, y) { openColorPal(anchor, x, y); }
+  function closePopover(el) { if (el) el.hidden = true; }
 
-  var hlPalEl = null;
-  function closeHlPal() { if (hlPalEl) hlPalEl.hidden = true; }
-  function openHlPal(anchor, x, y) {
-    if (!hlPalEl) {
-      hlPalEl = document.createElement("div");
-      hlPalEl.className = "colorpal";
-      hlPalEl.id = "hlPal";
-      hlPalEl.hidden = true;
-      hlPalEl.innerHTML = swatchHTML(STYLE_HIGHLIGHTS, "data-h");
-      document.body.appendChild(hlPalEl);
-      hlPalEl.addEventListener("click", function (e) {
-        var b = e.target.closest(".cp-sw");
-        if (!b) return;
-        e.stopPropagation();
-        closeHlPal();
-        var col = b.getAttribute("data-h") || "";
-        applyStyleKind("h", col, col ? "文字高亮已改变" : "已取消高亮");
-      });
-    }
-    hlPalEl.hidden = false;
-    popPlace(hlPalEl, x || 0, y || 0, anchor || null);
+  document.addEventListener("click", function (e) {
+    popovers.forEach(function (p) {
+      var el = p.getEl();
+      if (el && !el.hidden && !(e.target.closest && e.target.closest(p.selector))) {
+        closePopover(el);
+      }
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    popovers.forEach(function (p) { closePopover(p.getEl()); });
+  });
+
+  /* ---------- Word 风格横向色块调色盘（文字色 / 高亮色共用） ---------- */
+  function swatchHTML(list, attr) {
+    list = list || STYLE_COLORS;
+    attr = attr || "data-c";
+    return '<button class="cp-sw cp-auto" ' + attr + '="" title="默认" aria-label="默认"></button>' +
+      list.map(function (c) {
+        return '<button class="cp-sw" ' + attr + '="' + c[1] + '" style="background:' + c[1] +
+          '" title="' + c[0] + '" aria-label="' + c[0] + '"></button>';
+      }).join("");
   }
+
+  function createSwatchPalette(opts) {
+    var el = null;
+    registerPopover("#" + opts.id, function () { return el; });
+    return {
+      open: function (anchor, x, y) {
+        if (!el) {
+          el = document.createElement("div");
+          el.className = "colorpal";
+          el.id = opts.id;
+          el.hidden = true;
+          el.innerHTML = swatchHTML(opts.list, opts.attr);
+          document.body.appendChild(el);
+          el.addEventListener("click", function (e) {
+            var b = e.target.closest(".cp-sw");
+            if (!b) return;
+            e.stopPropagation();
+            closePopover(el);
+            var col = b.getAttribute(opts.attr) || "";
+            applyStyleKind(opts.kind, col, col ? opts.onMsg : opts.offMsg);
+          });
+        }
+        el.hidden = false;
+        popPlace(el, x || 0, y || 0, anchor || null);
+      }
+    };
+  }
+
+  var colorPal = createSwatchPalette({
+    id: "colorPal",
+    list: STYLE_COLORS,
+    attr: "data-c",
+    kind: "c",
+    onMsg: "文字颜色已改变",
+    offMsg: "已恢复默认颜色"
+  });
+  var hlPal = createSwatchPalette({
+    id: "hlPal",
+    list: STYLE_HIGHLIGHTS,
+    attr: "data-h",
+    kind: "h",
+    onMsg: "文字高亮已改变",
+    offMsg: "已取消高亮"
+  });
+  function styleColorMenu(anchor, x, y) { colorPal.open(anchor, x, y); }
+  function openHlPal(anchor, x, y) { hlPal.open(anchor, x, y); }
 
   /* ---------- Word 风格右键菜单：顶部格式化条 + 标准菜单项 ---------- */
   var wordMenuEl = null;
-  function closeWordMenu() { if (wordMenuEl) wordMenuEl.hidden = true; }
+  registerPopover("#wordMenu", function () { return wordMenuEl; });
   function wordMenuNode() {
     if (wordMenuEl) return wordMenuEl;
     var el = document.createElement("div");
@@ -8030,18 +9264,18 @@
       e.stopPropagation();
       if (b.hasAttribute("data-h")) {
         var hcol = b.getAttribute("data-h") || "";
-        closeWordMenu();
+        closePopover(wordMenuEl);
         applyStyleKind("h", hcol, hcol ? "文字高亮已改变" : "已取消高亮");
         return;
       }
       if (b.hasAttribute("data-c")) {
         var col = b.getAttribute("data-c") || "";
-        closeWordMenu();
+        closePopover(wordMenuEl);
         applyStyleKind("c", col, col ? "文字颜色已改变" : "已恢复默认颜色");
         return;
       }
       var wm = b.getAttribute("data-wm");
-      closeWordMenu();
+      closePopover(wordMenuEl);
       if (wm === "b") applyStyleKind("b", 1, "已加粗选中文字");
       else if (wm === "i") applyStyleKind("i", 1, "已设为斜体");
       else if (wm === "u") applyStyleKind("u", 1, "已加下划线");
@@ -8050,9 +9284,6 @@
       else if (wm === "paste") editAction("paste");
       else if (wm === "selectall") editAction("selectall");
       else if (wm === "clear") clearStyleSelection();
-    });
-    document.addEventListener("click", function (e) {
-      if (!el.hidden && !(e.target.closest && e.target.closest("#wordMenu"))) closeWordMenu();
     });
     return el;
   }
@@ -8068,7 +9299,8 @@
      ================================================================ */
   var insMenuEl = null;
   var insMenuActs = [];
-  function closeInsertMenu() { if (insMenuEl) insMenuEl.hidden = true; }
+  function closeInsertMenu() { closePopover(insMenuEl); }
+  registerPopover("#insMenu", function () { return insMenuEl; });
   function insertMenuNode() {
     if (insMenuEl) return insMenuEl;
     var el = document.createElement("div");
@@ -8082,14 +9314,8 @@
       if (!b) return;
       e.stopPropagation();
       var fn = insMenuActs[Number(b.getAttribute("data-ii"))];
-      closeInsertMenu();
+      closePopover(insMenuEl);
       if (fn) fn();
-    });
-    document.addEventListener("click", function (e) {
-      if (!el.hidden && !(e.target.closest && e.target.closest("#insMenu"))) closeInsertMenu();
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeInsertMenu();
     });
     return el;
   }
@@ -8196,17 +9422,6 @@
     ], { anchor: anchor, placement: "up" });
   }
 
-  document.addEventListener("click", function (e) {
-    if (colorPalEl && !colorPalEl.hidden && !(e.target.closest && e.target.closest("#colorPal"))) closeColorPal();
-    if (hlPalEl && !hlPalEl.hidden && !(e.target.closest && e.target.closest("#hlPal"))) closeHlPal();
-  });
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") return;
-    closeColorPal();
-    closeHlPal();
-    closeWordMenu();
-  });
-
   function syncStyleToolbarActive(state) {
     if (!textStyle || !state) return;
     var val = null;
@@ -8259,6 +9474,74 @@
       syncIndent();
       flashStatus(onNow ? "已开启首行缩进两格" : "已关闭首行缩进", "ok");
     });
+
+    /* 选中文字悬浮格式条（适配 Lucian #140） */
+    var selBar = document.createElement("div");
+    selBar.id = "selFormatBar";
+    selBar.className = "sel-fmt-bar";
+    selBar.hidden = true;
+    selBar.innerHTML =
+      '<button type="button" data-sfmt="b" title="加粗"><b>B</b></button>' +
+      '<button type="button" data-sfmt="i" title="斜体"><i>I</i></button>' +
+      '<button type="button" data-sfmt="u" title="下划线"><u>U</u></button>' +
+      '<button type="button" data-sfmt="h" title="高亮标记">高亮</button>' +
+      '<button type="button" data-sfmt="q" title="引文段落">❝ 引文</button>' +
+      '<button type="button" data-sfmt="copy" title="复制选中文字">复制</button>';
+    document.body.appendChild(selBar);
+
+    selBar.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    selBar.addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-sfmt]");
+      if (!btn) return;
+      var k = btn.dataset.sfmt;
+      if (k === "b") applyStyleKind("b", 1, "已加粗选中文字");
+      else if (k === "i") applyStyleKind("i", 1, "已设为斜体");
+      else if (k === "u") applyStyleKind("u", 1, "已加下划线");
+      else if (k === "h") applyStyleKind("h", "#f2c94c", "已高亮选中文字");
+      else if (k === "q") applyBlockKind("q", "已设为引文");
+      else if (k === "copy") {
+        var v = currentCM();
+        if (v && v.state) {
+          var s = v.state.selection.main;
+          var txt = v.state.sliceDoc(s.from, s.to);
+          if (txt && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(function () { flashStatus("已复制选中文字", "ok"); }).catch(function () {});
+          }
+        }
+      }
+      setTimeout(updateSelBar, 40);
+    });
+
+    var selTimer = 0;
+    function hideSelBar() { selBar.hidden = true; }
+    function updateSelBar() {
+      var modeNow = document.body.dataset.mode;
+      if ((modeNow !== "daily" && modeNow !== "serial") || document.body.classList.contains("settings-open") || document.body.classList.contains("trash-open")) {
+        hideSelBar(); return;
+      }
+      var v = currentCM();
+      if (!v || !v.hasFocus || !v.state || !v.coordsAtPos) { hideSelBar(); return; }
+      var sel = v.state.selection.main;
+      if (!sel || sel.empty || sel.to - sel.from < 1) { hideSelBar(); return; }
+      var c1 = v.coordsAtPos(sel.from), c2 = v.coordsAtPos(sel.to);
+      if (!c1 || !c2) { hideSelBar(); return; }
+      var z = 1;
+      try { z = parseFloat(document.body.style.zoom) || 1; } catch (err) { z = 1; }
+      if (!(z > 0.1)) z = 1;
+      selBar.hidden = false;
+      var bw = selBar.offsetWidth || 240, bh = selBar.offsetHeight || 32;
+      var midX = ((c1.left + c2.left) * 0.5) / z;
+      var topY = (Math.min(c1.top, c2.top) / z) - bh - 8;
+      if (topY < 48) topY = (Math.max(c1.bottom, c2.bottom) / z) + 8;
+      var vw = window.innerWidth / z;
+      var leftX = Math.max(10, Math.min(midX - bw * 0.5, vw - bw - 10));
+      selBar.style.left = leftX.toFixed(1) + "px";
+      selBar.style.top = topY.toFixed(1) + "px";
+    }
+    function schedSelBar() { clearTimeout(selTimer); selTimer = setTimeout(updateSelBar, 70); }
+    document.addEventListener("mouseup", schedSelBar);
+    document.addEventListener("keyup", schedSelBar);
+    document.addEventListener("scroll", hideSelBar, true);
   })();
 
 
@@ -8560,47 +9843,170 @@
   })();
 
 /* ===== src/app/14-interlink.js ===== */
-  /* 功能联动：全局搜索 / 跨模块跳转 / Ctrl+点击角色卡 */
+  /* 功能联动：命令面板 + 全局搜索 / 跨模块跳转 / Ctrl+点击角色卡 */
   (function bindInterlinkUI() {
-    function openGS() { var m = $("#globalSearchModal"); if (!m) return; m.hidden = false; setTimeout(function () { var i = $("#gsInput"); if (i) { i.focus(); i.select(); } }, 30); }
+    var gsActIdx = 0;
+    var gsLastRes = null;
+
+    function buildCommands() {
+      var cmds = [
+        { title: "切换到：阅读模式", sub: "打开书库与阅读器", kw: "yuedu read 书库 阅读", act: function () { setMode("read"); } },
+        { title: "切换到：日常写作", sub: "随笔与每日文档", kw: "richang daily 日常 写作", act: function () { setMode("daily"); } },
+        { title: "切换到：连载写作", sub: "长篇项目与章节目录", kw: "lianzai serial 连载 小说", act: function () { setMode("serial"); } },
+        { title: "设定：人物关系星图", sub: "角色卡与关系连线", kw: "sheding lore 星图 角色 人物", act: function () { setMode("lore"); if (window.WSLore && window.WSLore.switchTab) window.WSLore.switchTab("characters"); } },
+        { title: "设定：世界观词条", sub: "力量体系 / 地理 / 势力设定", kw: "shijieguan entries 世界观 词条", act: function () { setMode("lore"); if (window.WSLore && window.WSLore.switchTab) window.WSLore.switchTab("entries"); } },
+        { title: "设定：大纲与伏笔", sub: "总纲书写与伏笔追踪", kw: "dagang fubi outlines 大纲 伏笔", act: function () { setMode("lore"); if (window.WSLore && window.WSLore.switchTab) window.WSLore.switchTab("outlines"); } },
+        { title: "设定：剧情时间线", sub: "纪年与时间点编排", kw: "shijianxian timeline 时间线", act: function () { setMode("lore"); if (window.WSLore && window.WSLore.switchTab) window.WSLore.switchTab("timeline"); } },
+        { title: "设定：世界地图", sub: "手绘大陆、地标、势力疆域与图章", kw: "ditu map 世界地图 势力 国家", act: function () { setMode("lore"); if (window.WSLore && window.WSLore.switchTab) window.WSLore.switchTab("map"); } },
+        { title: "打开 / 关闭悬浮番茄钟", sub: "25 分钟专注计时小窗", kw: "fanqie pomodoro 番茄钟 计时", act: function () { if ($("#btnPomodoro")) $("#btnPomodoro").click(); } },
+        { title: "切换笔记本横线", sub: "日常 / 连载编辑区横线底纹", kw: "hengxian notebook 横线", act: function () { if ($("#btnNotebookLines")) $("#btnNotebookLines").click(); } },
+        { title: "切换打字音效", sub: "开启或关闭键盘敲击音效", kw: "dazi yinxiao typing sound 打字 音效", act: function () { if ($("#btnTypeSound")) $("#btnTypeSound").click(); } },
+        { title: "切换写作氛围音", sub: "雨声 / 壁炉 / 微风白噪音", kw: "fenwei ambient rain 雨声 氛围音", act: function () { if ($("#btnAmbientSound")) $("#btnAmbientSound").click(); } },
+        { title: "切换专注模式", sub: "隐藏多余界面专心写作", kw: "zhuanzhu focus 专注", act: function () { if ($("#btnFocus") || $(".stfocus")) ($("#btnFocus") || $(".stfocus")).click(); } },
+        { title: "打开设置", sub: "主题配色、字体、导出与备份", kw: "shezhi settings 设置 主题", act: function () { if ($("#btnTheme")) $("#btnTheme").click(); } },
+        { title: "打开回收站", sub: "恢复已删除的文档或章节", kw: "huishouzhan trash 回收站", act: function () { if ($("#btnRecycle")) $("#btnRecycle").click(); } }
+      ];
+      [
+        ["clay", "主题：暖炭陶土（默认）"],
+        ["celadon", "主题：青瓷松绿"],
+        ["night", "主题：夜阑诸色"],
+        ["parchment", "主题：羊皮卷"]
+      ].forEach(function (pair) {
+        var chip = $('.theme-chip[data-theme="' + pair[0] + '"]');
+        if (chip) {
+          cmds.push({
+            title: pair[1], sub: "一键切换界面配色", kw: "zhuti theme 主题 " + pair[0] + " " + pair[1],
+            act: function () { chip.click(); }
+          });
+        }
+      });
+      return cmds;
+    }
+
+    function hlText(txt, kw) {
+      var s = String(txt || "");
+      if (!kw) return esc(s);
+      var i = s.toLowerCase().indexOf(kw.toLowerCase());
+      if (i < 0) return esc(s);
+      return esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + kw.length)) + "</mark>" + esc(s.slice(i + kw.length));
+    }
+
+    function openGS(initial) {
+      var m = $("#globalSearchModal"); if (!m) return;
+      m.hidden = false;
+      gsActIdx = 0;
+      renderGS({ q: "" });
+      setTimeout(function () {
+        var i = $("#gsInput");
+        if (i) {
+          if (typeof initial === "string") i.value = initial;
+          i.focus(); i.select();
+        }
+      }, 30);
+    }
     function closeGS() { var m = $("#globalSearchModal"); if (m) m.hidden = true; }
     function hitLine(it) { return esc(it.before || "") + "<mark>" + esc(it.hit || "") + "</mark>" + esc(it.after || ""); }
-    function renderGS(r) {
+
+    function setActiveHit(idx) {
       var box = $("#gsResults"); if (!box) return;
-      if (!r || !r.q) { box.innerHTML = '<div class="gs-empty">输入关键词开始搜索</div>'; return; }
-      var store = { library: [], projects: [], daily: [], lore: [] };
-      function blk(title, key, titleFn) {
-        var arr = r[key] || []; if (!arr.length) return "";
-        return '<div class="gs-group"><div class="gs-group-title">' + title + ' <span>' + arr.length + "</span></div>" +
-          arr.map(function (it) { store[key].push(it); var i = store[key].length - 1; return '<button type="button" class="gs-hit" data-g="' + key + '" data-i="' + i + '"><b>' + titleFn(it) + "</b><span>" + hitLine(it) + "</span></button>"; }).join("") + "</div>";
+      var btns = $$(".gs-hit", box);
+      if (!btns.length) { gsActIdx = 0; return; }
+      gsActIdx = ((idx % btns.length) + btns.length) % btns.length;
+      btns.forEach(function (b, i) { b.classList.toggle("on", i === gsActIdx); });
+      if (btns[gsActIdx] && btns[gsActIdx].scrollIntoView) {
+        btns[gsActIdx].scrollIntoView({ block: "nearest" });
       }
-      var html = blk("书库", "library", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
-        blk("连载", "projects", function (it) { return esc(it.projectTitle) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
-        blk("日常", "daily", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
-        blk("设定", "lore", function (it) { return esc(it.label || "设定") + " · " + esc(it.title) + " <em>" + esc(it.workName || "") + "</em>"; });
-      box.innerHTML = html || '<div class="gs-empty">没有找到匹配内容</div>';
-      $$(".gs-hit", box).forEach(function (btn) {
+    }
+
+    function renderGS(r) {
+      gsLastRes = r;
+      var box = $("#gsResults"); if (!box) return;
+      var rawQ = ($("#gsInput") ? $("#gsInput").value : (r && r.q) || "").trim();
+      var cmdOnly = rawQ.charAt(0) === ">";
+      var cmdKw = (cmdOnly ? rawQ.slice(1) : rawQ).trim().toLowerCase();
+
+      var allCmds = buildCommands();
+      var matchedCmds = !cmdKw ? allCmds.slice(0, 8) : allCmds.filter(function (c) {
+        return (c.title + " " + c.sub + " " + c.kw).toLowerCase().indexOf(cmdKw) >= 0;
+      }).slice(0, 8);
+
+      var store = { cmd: [], library: [], projects: [], daily: [], lore: [] };
+      var html = "";
+      if (matchedCmds.length) {
+        html += '<div class="gs-group"><div class="gs-group-title">快捷命令 <span>' + matchedCmds.length + "</span></div>" +
+          matchedCmds.map(function (c) {
+            store.cmd.push(c);
+            var idx = store.cmd.length - 1;
+            return '<button type="button" class="gs-hit gs-cmd" data-g="cmd" data-i="' + idx + '"><b>' + hlText(c.title, cmdKw) + '</b><span>' + esc(c.sub) + "</span></button>";
+          }).join("") + "</div>";
+      }
+
+      if (!cmdOnly && r && r.q) {
+        function blk(title, key, titleFn) {
+          var arr = r[key] || []; if (!arr.length) return "";
+          return '<div class="gs-group"><div class="gs-group-title">' + title + ' <span>' + arr.length + "</span></div>" +
+            arr.map(function (it) { store[key].push(it); var i = store[key].length - 1; return '<button type="button" class="gs-hit" data-g="' + key + '" data-i="' + i + '"><b>' + titleFn(it) + "</b><span>" + hitLine(it) + "</span></button>"; }).join("") + "</div>";
+        }
+        html += blk("书库", "library", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+          blk("连载", "projects", function (it) { return esc(it.projectTitle) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+          blk("日常", "daily", function (it) { return esc(it.title) + " <em>" + esc(it.chapter || "") + "</em>"; }) +
+          blk("设定", "lore", function (it) { return esc(it.label || "设定") + " · " + esc(it.title) + " <em>" + esc(it.workName || "") + "</em>"; });
+      }
+
+      box.innerHTML = html || '<div class="gs-empty">没有找到匹配的内容或命令</div>';
+      $$(".gs-hit", box).forEach(function (btn, bi) {
+        btn.addEventListener("mouseenter", function () { setActiveHit(bi); });
         btn.addEventListener("click", function () {
-          var it = store[btn.dataset.g][Number(btn.dataset.i)]; if (!it || !window.WSJump) return;
+          var grp = btn.dataset.g;
+          var it = store[grp][Number(btn.dataset.i)];
+          if (!it) return;
           closeGS();
+          if (grp === "cmd") { if (typeof it.act === "function") it.act(); return; }
+          if (!window.WSJump) return;
           var J = window.WSJump;
-          if (btn.dataset.g === "library") J.openLibraryBook(it.id, it.index);
-          else if (btn.dataset.g === "projects") J.openSerialChapter(it.dir, it.chapterFile);
-          else if (btn.dataset.g === "daily") J.openDaily(it.path);
+          if (grp === "library") J.openLibraryBook(it.id, it.index);
+          else if (grp === "projects") J.openSerialChapter(it.dir, it.chapterFile);
+          else if (grp === "daily") J.openDaily(it.path);
           else J.openLore(it.workId, it.itemType === "character" ? "characters" : (it.itemType === "entry" ? "entries" : "outlines"), it.itemId);
         });
       });
+      setActiveHit(0);
     }
+
     var gsT = 0, gsSeq = 0;
-    if ($("#btnGlobalSearch")) $("#btnGlobalSearch").addEventListener("click", openGS);
-    if ($("#gsInput")) $("#gsInput").addEventListener("input", function () {
-      var q = this.value.trim(); clearTimeout(gsT);
-      if (!q) { renderGS({ q: "" }); return; }
-      gsT = setTimeout(function () { var seq = ++gsSeq; if (window.WSAPI && window.WSAPI.globalSearch) window.WSAPI.globalSearch(q).then(function (r) { if (seq === gsSeq) renderGS(r); }).catch(wsCatch("app")); }, 240);
-    });
+    if ($("#btnGlobalSearch")) $("#btnGlobalSearch").addEventListener("click", function () { openGS(); });
+    if ($("#gsInput")) {
+      $("#gsInput").addEventListener("input", function () {
+        var q = this.value.trim(); clearTimeout(gsT);
+        renderGS({ q: "" });
+        if (!q || q.charAt(0) === ">") return;
+        gsT = setTimeout(function () {
+          var seq = ++gsSeq;
+          if (window.WSAPI && window.WSAPI.globalSearch) {
+            window.WSAPI.globalSearch(q).then(function (r) { if (seq === gsSeq) renderGS(r); }).catch(wsCatch("app"));
+          }
+        }, 200);
+      });
+      $("#gsInput").addEventListener("keydown", function (e) {
+        var k = e.key || "";
+        if (k === "ArrowDown") { e.preventDefault(); setActiveHit(gsActIdx + 1); }
+        else if (k === "ArrowUp") { e.preventDefault(); setActiveHit(gsActIdx - 1); }
+        else if (k === "Enter") {
+          var btns = $$(".gs-hit", $("#gsResults"));
+          if (btns[gsActIdx]) { e.preventDefault(); btns[gsActIdx].click(); }
+        } else if (k === "Escape") { e.preventDefault(); closeGS(); }
+      });
+    }
     if ($("#gsClose")) $("#gsClose").addEventListener("click", closeGS);
     if ($("#globalSearchModal")) $("#globalSearchModal").addEventListener("click", function (e) { if (e.target === this) closeGS(); });
-    document.addEventListener("keydown", function (e) { if (e.ctrlKey && e.shiftKey && (e.key || "").toLowerCase() === "f") { e.preventDefault(); openGS(); } }, true);
+    document.addEventListener("keydown", function (e) {
+      var k = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "k" || (e.shiftKey && k === "f"))) {
+        e.preventDefault();
+        var m = $("#globalSearchModal");
+        if (m && !m.hidden) closeGS(); else openGS();
+      }
+    }, true);
 
     window.WSJump = {
       openLibraryBook: function (id, chap) { setMode("read"); openBook(id, chap); },
@@ -8620,6 +10026,14 @@
       openLore: function (workId, tab, itemId) { setMode("lore"); if (window.WSLore && window.WSLore.openWork) window.WSLore.openWork(workId, tab || "characters", itemId || ""); }
     };
 
+    function getSerialCtx(view) {
+      if (view !== cmSerial) return null;
+      return {
+        chapters: (typeof serialChapTitles !== "undefined" && Array.isArray(serialChapTitles)) ? serialChapTitles : [],
+        chapterIndex: (typeof serialChapter === "number") ? serialChapter : -1
+      };
+    }
+
     var card = $("#loreHoverCard");
     function hideCard() { if (card) card.hidden = true; }
     document.addEventListener("click", function (e) {
@@ -8630,19 +10044,32 @@
       var view = content.closest("#dailyEditor") ? cmDaily : cmSerial;
       if (!view || !view.posAtCoords) return;
       var pos = view.posAtCoords({ x: e.clientX, y: e.clientY }); if (pos == null) return;
-      var hit = (window.WSLore && window.WSLore.matchCharacterAt) ? window.WSLore.matchCharacterAt(view.state.doc.toString(), pos) : null;
+      var ctx = getSerialCtx(view);
+      var hit = (window.WSLore && window.WSLore.matchLoreAt)
+        ? window.WSLore.matchLoreAt(view.state.doc.toString(), pos, ctx)
+        : ((window.WSLore && window.WSLore.matchCharacterAt) ? window.WSLore.matchCharacterAt(view.state.doc.toString(), pos) : null);
       if (!hit || !card) return;
       e.preventDefault(); e.stopPropagation();
-      card.innerHTML = '<div class="lhc-head"><b>' + esc(hit.name) + "</b>" + (hit.role ? "<span>" + esc(hit.role) + "</span>" : "") + "</div>" +
-        (hit.faction ? '<div class="lhc-sub">阵营：' + esc(hit.faction) + "</div>" : "") +
-        (hit.traits ? '<div class="lhc-sub">' + esc(hit.traits) + "</div>" : "") +
-        (hit.notes ? '<div class="lhc-note">' + esc(hit.notes) + "</div>" : "") +
-        '<button type="button" class="btn ghost lhc-open" id="lhcOpen">打开角色卡</button>';
+      if (hit.kind === "entry") {
+        var fHtml = (hit.fields || []).map(function (f) {
+          return '<div class="lhc-sub"><b>' + esc(f.label) + '：</b>' + esc(f.val) + '</div>';
+        }).join("");
+        card.innerHTML = '<div class="lhc-head"><b>' + esc(hit.icon + " " + hit.name) + '</b><span style="color:' + esc(hit.color) + '">' + esc(hit.category) + '</span></div>' +
+          fHtml +
+          (hit.notes ? '<div class="lhc-note">' + esc(hit.notes) + '</div>' : '') +
+          '<button type="button" class="btn ghost lhc-open" id="lhcOpen">打开词条详情</button>';
+      } else {
+        card.innerHTML = '<div class="lhc-head"><b>' + esc(hit.name) + "</b>" + (hit.role ? "<span>" + esc(hit.role) + "</span>" : "") + "</div>" +
+          (hit.faction ? '<div class="lhc-sub">阵营：' + esc(hit.faction) + "</div>" : "") +
+          (hit.traits ? '<div class="lhc-sub">' + esc(hit.traits) + "</div>" : "") +
+          (hit.notes ? '<div class="lhc-note">' + esc(hit.notes) + "</div>" : "") +
+          '<button type="button" class="btn ghost lhc-open" id="lhcOpen">打开角色卡</button>';
+      }
       var zoom = 1; try { zoom = parseFloat(document.body.style.zoom) || 1; } catch (err) { zoom = 1; }
       card.style.left = Math.min(window.innerWidth / zoom - 270, Math.max(8, e.clientX / zoom + 14)) + "px";
       card.style.top = Math.min(window.innerHeight / zoom - 190, Math.max(8, e.clientY / zoom + 14)) + "px";
       card.hidden = false;
-      var b = $("#lhcOpen"); if (b) b.addEventListener("click", function () { hideCard(); window.WSJump.openLore(hit.workId, "characters", hit.id); });
+      var b = $("#lhcOpen"); if (b) b.addEventListener("click", function () { hideCard(); window.WSJump.openLore(hit.workId, hit.kind === "entry" ? "entries" : "characters", hit.id); });
     }, true);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); }, true);
   })();
@@ -8665,15 +10092,16 @@
       if (!w) return out;
       (w.characters || []).forEach(function (c) {
         out.push({ kind: "角色", title: c.name || "未命名",
-          sub: [c.role, c.faction, c.traits].filter(Boolean).join(" · "), insert: c.name || "" });
+          sub: [c.role, c.faction, c.traits, c.catchphrase].filter(Boolean).join(" · "), insert: c.name || "" });
       });
       (w.entries || []).forEach(function (e) {
-        out.push({ kind: "词条", title: e.name || "未命名",
-          sub: [e.category].concat(e.tags || []).filter(Boolean).join(" · "), insert: e.name || "" });
+        var snippet = String(e.content || "").replace(/\s+/g, " ").trim().slice(0, 48);
+        out.push({ kind: "词条", title: e.title || e.name || "未命名",
+          sub: [e.category].concat(e.tags || []).concat(snippet ? [snippet] : []).filter(Boolean).join(" · "), insert: e.title || e.name || "" });
       });
       (w.outlines || []).forEach(function (o) {
         out.push({ kind: "大纲", title: o.title || "未命名",
-          sub: [o.status, o.notes].filter(Boolean).join(" · ").slice(0, 60), insert: o.title || "" });
+          sub: [o.volume, o.foreshadow, o.notes].filter(Boolean).join(" · ").slice(0, 60), insert: o.title || "" });
       });
       return out;
     }
@@ -8685,9 +10113,11 @@
         box.innerHTML = '<div class="qr-empty">还没有设定。先到「设定」里写角色、词条或大纲。</div>';
         return;
       }
-      var q = (($("#qrSearch") || {}).value || "").trim().toLowerCase();
+      var q = (($("#qrSearch") || {}).value || "").trim();
       var hits = qrAll.filter(function (it) {
-        return !q || (it.title + " " + it.sub + " " + it.kind).toLowerCase().indexOf(q) >= 0;
+        if (!q) return true;
+        var hay = it.title + " " + it.sub + " " + it.kind;
+        return window.wsNameMatch ? window.wsNameMatch(hay, q) : hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
       });
       if (!hits.length) { box.innerHTML = '<div class="qr-empty">没有匹配的设定</div>'; return; }
       box.innerHTML = hits.slice(0, 80).map(function (it) {
@@ -8790,6 +10220,20 @@
       }).join("");
     }
 
+    function syncIdeaInput() {
+      var inp = $("#ideaInput");
+      if (!inp) return;
+      inp.style.height = "auto";
+      inp.style.height = Math.min(120, Math.max(32, inp.scrollHeight)) + "px";
+      var arc = $("#ideaRingArc");
+      if (arc) {
+        var len = String(inp.value || "").length;
+        var ratio = Math.min(1, len / 200);
+        arc.style.strokeDashoffset = (56.5 * (1 - ratio)).toFixed(1);
+        arc.style.stroke = len >= 200 ? "var(--danger)" : (len >= 150 ? "var(--warn)" : "var(--accent)");
+      }
+    }
+
     function addIdea() {
       var A = ideasApi();
       var inp = $("#ideaInput");
@@ -8798,6 +10242,7 @@
       if (!t) { flashStatus("先写点什么再加吧", "warn"); return; }
       A.add(t);
       inp.value = "";
+      syncIdeaInput();
       renderIdeas();
       flashStatus("已记下一条灵感", "ok");
     }
@@ -8809,14 +10254,16 @@
     window.__assistOpenHook.idea = function () {
       if ($("#ideaSearch")) $("#ideaSearch").value = "";
       renderIdeas();
+      syncIdeaInput();
       var inp = $("#ideaInput");
       if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* 忽略 */ } }, 60);
     };
     if ($("#ideasClose")) $("#ideasClose").addEventListener("click", function () { assistClose(); });
     if ($("#ideaAdd")) $("#ideaAdd").addEventListener("click", addIdea);
     if ($("#ideaInput")) {
+      $("#ideaInput").addEventListener("input", syncIdeaInput);
       $("#ideaInput").addEventListener("keydown", function (e) {
-        if (e.key === "Enter") { e.preventDefault(); addIdea(); }
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); addIdea(); }
       });
     }
     if ($("#ideaSearch")) $("#ideaSearch").addEventListener("input", renderIdeas);
@@ -8849,6 +10296,117 @@
         }
       });
     }
+  })();
+
+  /* @ 设定提及补全（日常 / 连载正文输入 @ 触发，适配 Lucian #451） */
+  (function initLoreMentions() {
+    var box = document.createElement("div");
+    box.id = "loreMentionMenu";
+    box.className = "mention-pop";
+    box.hidden = true;
+    document.body.appendChild(box);
+
+    var state = null; /* { view, from, to, items, idx } */
+
+    function hide() {
+      state = null;
+      box.hidden = true;
+      box.innerHTML = "";
+    }
+
+    function activeCMView() {
+      var modeNow = document.body.dataset.mode;
+      if (modeNow === "daily" && typeof cmDaily !== "undefined") return cmDaily;
+      if (modeNow === "serial" && typeof cmSerial !== "undefined") return cmSerial;
+      return null;
+    }
+
+    function pick(idx) {
+      if (!state || !state.items.length) return;
+      var n = state.items.length;
+      state.idx = ((idx % n) + n) % n;
+      $$(".mention-item", box).forEach(function (el, i) { el.classList.toggle("on", i === state.idx); });
+    }
+
+    function commit(i) {
+      if (!state) return;
+      var it = state.items[typeof i === "number" ? i : state.idx];
+      if (!it || !state.view) { hide(); return; }
+      state.view.dispatch({
+        changes: { from: state.from, to: state.to, insert: it.name },
+        selection: { anchor: state.from + it.name.length }
+      });
+      state.view.focus();
+      hide();
+    }
+
+    function check() {
+      var v = activeCMView();
+      if (!v || !v.hasFocus || !v.state) { hide(); return; }
+      if (!window.WSLore || typeof window.WSLore.listMentions !== "function") { hide(); return; }
+      var sel = v.state.selection.main;
+      if (!sel || !sel.empty) { hide(); return; }
+      var line = v.state.doc.lineAt(sel.head);
+      var before = line.text.slice(0, sel.head - line.from);
+      var m = before.match(/@([^\s@]{0,18})$/);
+      if (!m) { hide(); return; }
+      var kw = m[1].toLowerCase();
+      var mentionCtx = (v === cmSerial) ? {
+        chapters: (typeof serialChapTitles !== "undefined" && Array.isArray(serialChapTitles)) ? serialChapTitles : [],
+        chapterIndex: (typeof serialChapter === "number") ? serialChapter : -1
+      } : null;
+      var all = window.WSLore.listMentions(mentionCtx);
+      var hits = !kw ? all.slice(0, 8) : all.filter(function (x) {
+        var hay = (x.name + " " + x.sub).toLowerCase();
+        return window.wsNameMatch ? window.wsNameMatch(hay, kw) : hay.indexOf(kw) >= 0;
+      }).slice(0, 8);
+      if (!hits.length) { hide(); return; }
+
+      var atPos = sel.head - m[0].length;
+      var coords = v.coordsAtPos ? v.coordsAtPos(sel.head) : null;
+      if (!coords) { hide(); return; }
+      var z = 1;
+      try { z = parseFloat(document.body.style.zoom) || 1; } catch (err) { z = 1; }
+      if (!(z > 0.1)) z = 1;
+
+      state = { view: v, from: atPos, to: sel.head, items: hits, idx: 0 };
+      box.innerHTML = hits.map(function (it, i) {
+        return '<button type="button" class="mention-item' + (i === 0 ? " on" : "") + '" data-mi="' + i + '">' +
+          '<span class="mi-kind">' + esc(it.kind) + '</span>' +
+          '<b>' + esc(it.name) + '</b>' +
+          (it.sub ? ('<em>' + esc(it.sub) + "</em>") : "") +
+          "</button>";
+      }).join("");
+      box.hidden = false;
+      var bw = box.offsetWidth || 230, bh = box.offsetHeight || 180;
+      var x = Math.max(10, Math.min(coords.left / z, window.innerWidth / z - bw - 10));
+      var y = (coords.bottom / z) + 6;
+      if (y + bh > window.innerHeight / z - 12) y = (coords.top / z) - bh - 6;
+      box.style.left = x.toFixed(1) + "px";
+      box.style.top = y.toFixed(1) + "px";
+    }
+
+    box.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    box.addEventListener("click", function (e) {
+      var btn = e.target.closest(".mention-item[data-mi]");
+      if (btn) commit(parseInt(btn.dataset.mi, 10));
+    });
+    document.addEventListener("keydown", function (e) {
+      if (!state || box.hidden) return;
+      var k = e.key || "";
+      if (k === "ArrowDown") { e.preventDefault(); e.stopPropagation(); pick(state.idx + 1); }
+      else if (k === "ArrowUp") { e.preventDefault(); e.stopPropagation(); pick(state.idx - 1); }
+      else if (k === "Enter" || k === "Tab") { e.preventDefault(); e.stopPropagation(); commit(); }
+      else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); hide(); }
+    }, true);
+    document.addEventListener("keyup", function (e) {
+      var k = e.key || "";
+      if (k === "ArrowDown" || k === "ArrowUp" || k === "Enter" || k === "Tab" || k === "Escape") return;
+      setTimeout(check, 10);
+    });
+    document.addEventListener("click", function (e) {
+      if (!box.hidden && !e.target.closest("#loreMentionMenu")) hide();
+    });
   })();
 
 /* ===== src/app/14b-theme-editor.js ===== */
@@ -9605,6 +11163,7 @@
     document.body.classList.toggle("notebook-lines", notebookLines);
     if ($("#setNotebookLines")) $("#setNotebookLines").checked = notebookLines;
     if ($("#readNotebookLines")) $("#readNotebookLines").checked = notebookLines;
+    if ($("#btnNotebookLines")) $("#btnNotebookLines").classList.toggle("on", notebookLines);
     if (!silent && typeof scheduleSaveSettings === "function") scheduleSaveSettings();
   }
   if ($("#setNotebookLines")) {
@@ -9612,6 +11171,9 @@
   }
   if ($("#readNotebookLines")) {
     $("#readNotebookLines").addEventListener("change", function () { applyNotebookLines(this.checked, false); });
+  }
+  if ($("#btnNotebookLines")) {
+    $("#btnNotebookLines").addEventListener("click", function () { applyNotebookLines(!notebookLines, false); });
   }
 
   /* 侧栏宽度（收起态仍用 --rail-c） */
@@ -9738,7 +11300,7 @@
 
     /* 窗口四边 6px = 缩放；顶栏空白 = 拖窗口移动。
        两者都走 window_rect + window_set_rect（自己这套窗口逻辑，不用 pywebview 的 move）。 */
-    var HEADER_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
+    var HEADER_ZONE = ".rail, .railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
     var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
 
     document.addEventListener("mousedown", function (e) {
@@ -9889,12 +11451,15 @@
   }
   function assistSyncButtons() {
     var open = !!assistCur;
-    var map = [["#btnQuickRef", "ref"], ["#btnIdeas", "idea"], ["#btnHistory", "hist"], ["#btnSerialGauge", "prog"]];
+    var map = [["#btnQuickRef", "ref"], ["#btnIdeas", "idea"], ["#btnHistory", "hist"]];
     map.forEach(function (pair) {
       var b = $(pair[0]);
       if (b) b.classList.toggle("on", open && assistCur === pair[1]);
     });
-    if ($("#btnSerialGauge")) $("#btnSerialGauge").title = (assistCur === "prog" ? "收起进度" : "展开进度") + " (Ctrl+])";
+    if ($("#btnSerialGauge")) {
+      $("#btnSerialGauge").classList.toggle("on", open);
+      $("#btnSerialGauge").title = (open ? "收起右侧栏" : "展开进度") + " (Ctrl+])";
+    }
     $$("#assistPane .assist-tab").forEach(function (t) {
       var on = open && t.dataset.atab === assistCur;
       t.classList.toggle("on", on);
@@ -9924,6 +11489,9 @@
   function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.classList.contains("assist-off") && assistCur); }
   function assistToggle(tab) {
     if (assistIsOpen() && assistCur === tab) assistClose(); else assistOpen(tab);
+  }
+  function assistToggleHandle() {
+    if (assistIsOpen()) assistClose(); else assistOpen("prog");
   }
   (function bindAssist() {
     try { assistApplyWidth(Number(localStorage.getItem(ASSIST_W_KEY)) || 288); } catch (e) { assistApplyWidth(288); }
@@ -10128,23 +11696,13 @@
     function sync() {
       var w = window.innerWidth || 0;
       document.body.dataset.bp = w >= 1440 ? "xl" : (w >= 1200 ? "lg" : (w >= 960 ? "md" : (w >= 720 ? "sm" : "xs")));
-      var serialWrite = document.body.dataset.mode === "serial" && document.body.classList.contains("writing-serial");
-      var narrow = w < 1200 || serialWrite;
-      var auto = sh.dataset.autoCompact === "1";
-      if (narrow && !sh.classList.contains("compact")) {
-        sh.classList.add("compact");
-        sh.dataset.autoCompact = "1";
-        document.body.classList.add("rail-compact");
-      } else if (!narrow && auto) {
+      if (sh.classList.contains("compact")) {
         sh.classList.remove("compact");
         delete sh.dataset.autoCompact;
         document.body.classList.remove("rail-compact");
       }
     }
     window.addEventListener("resize", sync);
-    if (window.MutationObserver) {
-      new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class", "data-mode"] });
-    }
     sync();
   })();
 

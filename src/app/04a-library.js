@@ -78,7 +78,7 @@
       books = (r.books || []).map(mapBook);
       renderLibrary($("#libSearch").value);
       if (!books.length && grid) {
-        grid.innerHTML = '<div class="libempty">书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧</div>';
+        grid.innerHTML = window.emptyHTML({ icon: "book", title: "书架还空着呢", desc: "支持导入 TXT、Markdown 与 EPUB 电子书，放几本进来吧", btnText: "＋ 导入书籍", btnTarget: "#btnImport" });
         $("#libCount").textContent = "0 本";
       }
     }).catch(wsCatch("app"));
@@ -144,47 +144,164 @@
     document.documentElement.style.setProperty("--epub-img-max-h", Math.round(maxH) + "px");
   }
 
-  /* ---------- 插图全屏查看（灯箱） ---------- */
+  /* ---------- 插图全屏查看（灯箱：原位 FLIP 放大 + 缩放拖拽） ---------- */
   var imgLb = $("#imgLightbox");
   var imgLbImg = $("#imgLbImg");
   var imgLbTimer = 0;
+  var imgLbSourceEl = null;
+  var lbScale = 1, lbTx = 0, lbTy = 0;
+  var lbDrag = null, lbJustDragged = false;
 
-  function openImageLightbox(src, alt) {
+  function lbReducedMotion() {
+    return document.body.classList.contains("no-anim") ||
+      (window.ANIM && ANIM.reduced && ANIM.reduced());
+  }
+
+  function applyLbTransform(animate) {
+    if (!imgLbImg) return;
+    imgLbImg.classList.toggle("zoomed", lbScale > 1.02);
+    imgLbImg.style.transition = animate ? "transform 180ms cubic-bezier(.16, 1, .3, 1)" : "none";
+    imgLbImg.style.transform = (lbScale === 1 && lbTx === 0 && lbTy === 0)
+      ? ""
+      : "translate(" + lbTx.toFixed(1) + "px, " + lbTy.toFixed(1) + "px) scale(" + lbScale.toFixed(3) + ")";
+  }
+
+  function resetLbTransform() {
+    lbScale = 1; lbTx = 0; lbTy = 0;
+    if (imgLbImg) {
+      imgLbImg.classList.remove("zoomed");
+      imgLbImg.style.transition = "";
+      imgLbImg.style.transform = "";
+      imgLbImg.style.opacity = "";
+    }
+  }
+
+  function openImageLightbox(src, alt, sourceEl) {
     if (!imgLb || !imgLbImg || !src) return;
     clearTimeout(imgLbTimer);
+    imgLbSourceEl = sourceEl || null;
+    resetLbTransform();
+    imgLb.classList.remove("out", "flip-anim");
     imgLbImg.src = src;
     imgLbImg.alt = alt || "";
-    imgLb.classList.remove("out");
     imgLb.hidden = false;
+
+    if (imgLbSourceEl && !lbReducedMotion()) {
+      var srcRect = imgLbSourceEl.getBoundingClientRect();
+      if (srcRect.width > 4 && srcRect.height > 4) {
+        imgLb.classList.add("flip-anim");
+        requestAnimationFrame(function () {
+          if (imgLb.hidden) return;
+          var dstRect = imgLbImg.getBoundingClientRect();
+          if (dstRect.width > 4 && dstRect.height > 4) {
+            var dx = (srcRect.left + srcRect.width / 2) - (dstRect.left + dstRect.width / 2);
+            var dy = (srcRect.top + srcRect.height / 2) - (dstRect.top + dstRect.height / 2);
+            var sx = Math.max(0.08, srcRect.width / dstRect.width);
+            var sy = Math.max(0.08, srcRect.height / dstRect.height);
+            imgLbImg.style.transition = "none";
+            imgLbImg.style.transform = "translate(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px) scale(" + sx.toFixed(3) + ", " + sy.toFixed(3) + ")";
+            imgLbImg.style.opacity = "0.75";
+            void imgLbImg.offsetWidth;
+            requestAnimationFrame(function () {
+              if (imgLb.hidden) return;
+              imgLbImg.style.transition = "transform 280ms cubic-bezier(.16, 1, .3, 1), opacity 220ms ease-out";
+              imgLbImg.style.transform = "none";
+              imgLbImg.style.opacity = "1";
+            });
+          }
+        });
+      }
+    }
   }
 
   function closeImageLightbox(instant) {
     if (!imgLb || imgLb.hidden) return;
-    if (instant || (window.ANIM && ANIM.reduced && ANIM.reduced())) {
+    if (instant || lbReducedMotion()) {
       clearTimeout(imgLbTimer);
       imgLb.hidden = true;
-      imgLb.classList.remove("out");
+      imgLb.classList.remove("out", "flip-anim");
+      resetLbTransform();
       imgLbImg.removeAttribute("src");
+      imgLbSourceEl = null;
       return;
     }
     if (imgLb.classList.contains("out")) return;
     imgLb.classList.add("out");
     clearTimeout(imgLbTimer);
+
+    var didFlipOut = false;
+    if (imgLbSourceEl && document.body.contains(imgLbSourceEl) && lbScale <= 1.05) {
+      var srcRect = imgLbSourceEl.getBoundingClientRect();
+      var dstRect = imgLbImg.getBoundingClientRect();
+      if (srcRect.width > 4 && srcRect.height > 4 && dstRect.width > 4 && dstRect.height > 4) {
+        didFlipOut = true;
+        imgLb.classList.add("flip-anim");
+        var dx = (srcRect.left + srcRect.width / 2) - (dstRect.left + dstRect.width / 2);
+        var dy = (srcRect.top + srcRect.height / 2) - (dstRect.top + dstRect.height / 2);
+        var sx = Math.max(0.08, srcRect.width / dstRect.width);
+        var sy = Math.max(0.08, srcRect.height / dstRect.height);
+        imgLbImg.style.transition = "transform 200ms cubic-bezier(.4, 0, .2, 1), opacity 180ms ease-out";
+        imgLbImg.style.transform = "translate(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px) scale(" + sx.toFixed(3) + ", " + sy.toFixed(3) + ")";
+        imgLbImg.style.opacity = "0";
+      }
+    }
+
     imgLbTimer = setTimeout(function () {
       imgLb.hidden = true;
-      imgLb.classList.remove("out");
+      imgLb.classList.remove("out", "flip-anim");
+      resetLbTransform();
       imgLbImg.removeAttribute("src");
-    }, 180);
+      imgLbSourceEl = null;
+    }, didFlipOut ? 210 : 180);
   }
 
   (function bindImageLightbox() {
     if (!imgLb) return;
     imgLb.addEventListener("click", function (e) {
+      if (lbJustDragged) { lbJustDragged = false; return; }
       if (e.target === imgLb) closeImageLightbox();
     });
     if ($("#imgLbClose")) $("#imgLbClose").addEventListener("click", function () {
       closeImageLightbox();
     });
+    if (imgLbImg) {
+      imgLbImg.addEventListener("dblclick", function (e) {
+        e.stopPropagation();
+        if (lbScale > 1.05) {
+          lbScale = 1; lbTx = 0; lbTy = 0;
+        } else {
+          lbScale = 2; lbTx = 0; lbTy = 0;
+        }
+        applyLbTransform(true);
+      });
+      imgLb.addEventListener("wheel", function (e) {
+        if (imgLb.hidden) return;
+        e.preventDefault();
+        var next = lbScale * (e.deltaY < 0 ? 1.16 : 0.86);
+        lbScale = Math.max(1, Math.min(3.5, next));
+        if (lbScale <= 1.02) { lbScale = 1; lbTx = 0; lbTy = 0; }
+        applyLbTransform(false);
+      }, { passive: false });
+      imgLbImg.addEventListener("mousedown", function (e) {
+        if (lbScale <= 1.02 || e.button !== 0) return;
+        e.preventDefault();
+        lbDrag = { sx: e.clientX, sy: e.clientY, ox: lbTx, oy: lbTy, moved: false };
+      });
+      window.addEventListener("mousemove", function (e) {
+        if (!lbDrag) return;
+        var dx = e.clientX - lbDrag.sx;
+        var dy = e.clientY - lbDrag.sy;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lbDrag.moved = true;
+        lbTx = lbDrag.ox + dx;
+        lbTy = lbDrag.oy + dy;
+        applyLbTransform(false);
+      });
+      window.addEventListener("mouseup", function () {
+        if (!lbDrag) return;
+        if (lbDrag.moved) lbJustDragged = true;
+        lbDrag = null;
+      });
+    }
   })();
 
   function paintEpubChapter(r) {
@@ -236,12 +353,12 @@
       img.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        openImageLightbox(img.currentSrc || img.src, img.alt || "");
+        openImageLightbox(img.currentSrc || img.src, img.alt || "", img);
       });
       img.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          openImageLightbox(img.currentSrc || img.src, img.alt || "");
+          openImageLightbox(img.currentSrc || img.src, img.alt || "", img);
         }
       });
       img.addEventListener("load", epubRepaginate);
@@ -381,10 +498,15 @@
     var seq = ++libRenderSeq;      /* 重渲染作废上一轮的分批补全 */
     if (!list.length) {
       var hitsShown = $("#libHits") && !$("#libHits").hidden;
-      grid.innerHTML = '<div class="libempty">' +
-        (kw ? (hitsShown ? "书名没对上，不过正文里搜到了，看上面"
-                : "没找到符合的书；想搜书里的正文，点「搜正文」")
-            : "书架还空着呢，点右上角「＋ 导入书籍」放几本进来吧") + "</div>";
+      grid.innerHTML = kw
+        ? window.emptyHTML({
+            icon: "search",
+            title: hitsShown ? "书名没对上，不过正文里搜到了" : "没找到符合的书",
+            desc: hitsShown ? "可以看看上面展开的正文命中结果" : "想按正文内容查找，点一下「搜正文」",
+            btnText: hitsShown ? "" : "搜正文",
+            btnTarget: "#btnLibSearchText"
+          })
+        : window.emptyHTML({ icon: "book", title: "书架还空着呢", desc: "支持导入 TXT、Markdown 与 EPUB 电子书，放几本进来吧", btnText: "＋ 导入书籍", btnTarget: "#btnImport" });
     } else {
       grid.innerHTML = "";
       var i = 0;

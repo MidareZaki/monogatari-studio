@@ -116,9 +116,12 @@
         var r = canvas.getBoundingClientRect();
         graphDrag = { id: cid, ch: ch, rect: r, sx: e.clientX, sy: e.clientY, ogx: ch.gx, ogy: ch.gy, moved: false };
         node.classList.add("dragging");
-        selectedId = cid;
-        renderGraph();
-        renderEditor();
+        if (selectedId !== cid) {
+          selectedId = cid;
+          $$(".lg-node", $("#loreGraphNodes")).forEach(function (x) {
+            x.classList.toggle("on", x.dataset.lid === cid);
+          });
+        }
         return;
       }
       panDrag = { sx: e.clientX, sy: e.clientY, ox: gPanX, oy: gPanY, moved: false };
@@ -162,8 +165,22 @@
         graphDrag.moved = true;
         var dxPct = ((e.clientX - graphDrag.sx) / gZoom / STAGE_W) * 100;
         var dyPct = ((e.clientY - graphDrag.sy) / gZoom / STAGE_H) * 100;
-        graphDrag.ch.gx = Math.max(-40, Math.min(140, graphDrag.ogx + dxPct));
-        graphDrag.ch.gy = Math.max(-40, Math.min(140, graphDrag.ogy + dyPct));
+        var nx = Math.max(-40, Math.min(140, graphDrag.ogx + dxPct));
+        var ny = Math.max(-40, Math.min(140, graphDrag.ogy + dyPct));
+        var snapX = null, snapY = null, bestDx = 1.25, bestDy = 1.25;
+        if (!e.altKey) {
+          var candX = [50], candY = [50];
+          (data.characters || []).forEach(function (oc) {
+            if (oc.id !== graphDrag.id && typeof oc.gx === "number") { candX.push(oc.gx); candY.push(oc.gy); }
+          });
+          candX.forEach(function (cx) { var d = Math.abs(nx - cx); if (d < bestDx) { bestDx = d; snapX = cx; } });
+          candY.forEach(function (cy) { var d = Math.abs(ny - cy); if (d < bestDy) { bestDy = d; snapY = cy; } });
+          if (snapX !== null) nx = snapX;
+          if (snapY !== null) ny = snapY;
+        }
+        graphSnapGuide = (snapX !== null || snapY !== null) ? { x: snapX, y: snapY } : null;
+        graphDrag.ch.gx = nx;
+        graphDrag.ch.gy = ny;
         renderGraph();
         return;
       }
@@ -199,8 +216,12 @@
       if (graphDrag) {
         var moved = graphDrag.moved;
         graphDrag = null;
+        graphSnapGuide = null;
         $$(".lg-node.dragging", $("#loreGraphNodes")).forEach(function (x) { x.classList.remove("dragging"); });
-        if (moved) persistSoon();
+        if (moved) {
+          renderGraph();
+          persistSoon();
+        }
       }
       if (panDrag) {
         var pMoved = panDrag.moved;
@@ -225,14 +246,37 @@
       var edgeEl = e.target.closest(".lg-edge-hit, .lg-edge, .lg-edge-label");
       if (node) {
         var cid = node.dataset.lid || "";
-        if (!charById(cid)) return;
+        var charObj = charById(cid);
+        if (!charObj) return;
         openMenu([
+          { type: "slider", label: "角色球大小", min: 0.65, max: 1.75, step: 0.05, value: Number(charObj.size) || 1,
+            format: function (v) { return v.toFixed(2).replace(/\.?0+$/, "") + "×"; },
+            onInput: function (v) {
+              charObj.size = v;
+              node.style.setProperty("--node-scale", String(v));
+            },
+            onChange: function (v) {
+              charObj.size = v;
+              charObj.updated = nowStr();
+              renderGraph();
+              persistSoon();
+            } },
+          { sep: true },
+          { label: charObj.highlight ? "取消高亮角色球" : "★ 高亮角色球", act: function () {
+            charObj.highlight = !charObj.highlight;
+            if (charObj.highlight && !charObj.highlightColor) charObj.highlightColor = charObj.color || COLORS[0];
+            charObj.updated = nowStr();
+            renderGraph();
+            if (selectedId === cid) renderEditor();
+            persistSoon();
+          } },
           { label: "编辑角色", act: function () {
             selectedId = cid;
             renderGraph();
             renderEditor();
+            if ($("#loreEditorCol")) $("#loreEditorCol").scrollTop = 0;
             var inp = $("#lfName");
-            if (inp) { inp.focus(); inp.select(); }
+            if (inp) { try { inp.focus({ preventScroll: true }); } catch (err) { inp.focus(); } inp.select(); }
           } },
           { label: "从此角色开始连线…", act: function () {
             selectedId = cid;
@@ -276,8 +320,9 @@
         selectedId = cid2;
         renderGraph();
         renderEditor();
+        if ($("#loreEditorCol")) $("#loreEditorCol").scrollTop = 0;
         var inp2 = $("#lfName");
-        if (inp2) { inp2.focus(); inp2.select(); }
+        if (inp2) { try { inp2.focus({ preventScroll: true }); } catch (err) { inp2.focus(); } inp2.select(); }
         return;
       }
       var edgeEl2 = e.target.closest(".lg-edge-hit, .lg-edge, .lg-edge-label");
@@ -311,6 +356,12 @@
   }
 
   function handleFilterClick(e) {
+    var relBtn = e.target.closest("[data-lrel]");
+    if (relBtn) {
+      activeRelType = relBtn.dataset.lrel || "all";
+      renderList(false);
+      return;
+    }
     var btn = e.target.closest("[data-lf]");
     if (!btn) return;
     activeFilter = btn.dataset.lf;

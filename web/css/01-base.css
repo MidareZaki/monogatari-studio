@@ -164,6 +164,30 @@ body[data-theme="paper"] {
   --shadow-sm: 0 1px 3px rgba(90, 70, 45, .10);
 }
 
+/* 青瓷松绿：米白浅灰绿纸底 + 红/绿/白多色功能按钮 */
+body[data-theme="celadon"] {
+  --bg: #f1f4ef;
+  --text: #1f2923;
+  --sub: #647068;
+  --line: rgba(31, 41, 35, .10);
+  --line-strong: rgba(31, 41, 35, .20);
+  --hover: rgba(47, 133, 90, .08);
+
+  --accent: #2f855a;
+  --accent-h: #256d49;
+  --accent-soft: rgba(47, 133, 90, .13);
+  --on-accent: #ffffff;
+  --ok: #2f855a;
+  --warn: #c07a24;
+  --danger: #c93d37;
+
+  --face: #f6f8f4;
+  --face-2: #e9eee7;
+  --face-3: #ffffff;
+  --shadow: 0 8px 26px rgba(31, 45, 36, .10);
+  --shadow-sm: 0 1px 3px rgba(31, 45, 36, .08);
+}
+
 /* 墨紫：深紫底 + 紫罗兰强调 */
 body.dark[data-theme="violet"] {
   --bg: #13101c;

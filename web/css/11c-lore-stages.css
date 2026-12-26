@@ -1,0 +1,409 @@
+/* ============================================================================
+   33. 世界观词条分类专属右侧检查器面板
+   ============================================================================ */
+.lf-type-box {
+  margin: 6px 0 8px;
+  padding: 10px 12px 6px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--type-accent, var(--accent)) 28%, var(--line));
+  background: color-mix(in srgb, var(--type-accent, var(--accent)) 6%, var(--face-2));
+}
+.lf-type-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--type-accent, var(--accent)) 26%, var(--line));
+}
+.lf-type-head span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+.lf-type-head em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--sub);
+}
+.lf-type-box textarea {
+  min-height: 54px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.lf-link-box {
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--face-2);
+}
+.lf-link-add-row {
+  margin-top: 6px;
+}
+.lf-link-add-row select {
+  width: 100%;
+}
+.lf-link-group {
+  margin-top: 8px;
+}
+.lf-link-lab {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+  margin-bottom: 4px;
+}
+.lf-link-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lf-link-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--chip-accent, var(--accent)) 36%, var(--line));
+  background: color-mix(in srgb, var(--chip-accent, var(--accent)) 10%, var(--face-3));
+  overflow: hidden;
+  font-size: 11.5px;
+}
+.lf-link-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.lf-link-go:hover {
+  background: color-mix(in srgb, var(--chip-accent, var(--accent)) 18%, transparent);
+}
+.lf-link-pre {
+  font-size: 10.5px;
+  color: var(--sub);
+}
+.lf-link-del {
+  padding: 3px 7px 3px 2px;
+  color: var(--sub);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.lf-link-del:hover {
+  color: var(--danger);
+}
+
+/* ============================================================================
+   34. 专属舞台组件：境界阶梯、并列对比、势力徽章与成员墙
+   ============================================================================ */
+.lf-stage-sec {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--type-accent, var(--accent)) 26%, var(--line));
+}
+.lf-tier-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lf-tier-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--face-3);
+}
+.lf-tier-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.lf-tier-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--type-accent, var(--accent)) 20%, transparent);
+  color: var(--type-accent, var(--accent));
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.lf-tier-name {
+  flex: 1;
+  font-weight: 600;
+}
+.lf-tier-ops {
+  display: flex;
+  gap: 2px;
+}
+.lf-tier-ops button {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--sub);
+}
+.lf-tier-ops button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.lf-tier-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lf-tier-card input {
+  background: var(--face-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  font: inherit;
+  outline: none;
+  padding: 5px 8px;
+}
+.lf-tier-card input:focus {
+  border-color: var(--accent);
+}
+.lf-tier-grid input {
+  font-size: 11.5px;
+}
+.lf-tier-cmp {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--type-accent, var(--accent)) 35%, var(--line));
+  background: var(--face-3);
+  font-size: 11.5px;
+}
+.lf-cmp-head,
+.lf-cmp-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+}
+.lf-cmp-head {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  color: var(--sub);
+}
+.lf-cmp-row {
+  border-bottom: 1px dashed var(--line);
+}
+.lf-cmp-row:last-child { border-bottom: 0; }
+.lf-cmp-row b { color: var(--sub); font-weight: 600; }
+.lf-cmp-row span { color: var(--text); word-break: break-word; }
+
+.lf-emblem-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.lf-emblem-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--face-3);
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.lf-emblem-btn:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.lf-emblem-btn.on {
+  border-color: var(--type-accent, var(--accent));
+  background: color-mix(in srgb, var(--type-accent, var(--accent)) 18%, var(--face-3));
+}
+.lf-emblem-btn.clear { font-size: 11px; color: var(--sub); }
+
+.lf-member-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.lf-member-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--face-3);
+  overflow: hidden;
+}
+.lf-member-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+  font-size: 11.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.lf-member-go:hover { background: var(--hover); }
+.lf-member-go em { font-style: normal; font-size: 10.5px; color: var(--sub); }
+.lf-member-ava {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  overflow: hidden;
+}
+.lf-member-ava img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ============================================================================
+   35. 世界观多词条对照标签栏（单击预览 / 双击或编辑固定）
+   ============================================================================ */
+.lore-entry-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--face);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lore-entry-tabs::-webkit-scrollbar { display: none; }
+.lore-entry-tabs[hidden] { display: none; }
+
+.let-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--face-2);
+  color: var(--sub);
+  font-size: 12px;
+  cursor: pointer;
+  flex: none;
+  max-width: 180px;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
+}
+.let-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.let-tab.is-preview {
+  border-style: dashed;
+}
+.let-tab.is-preview .let-title {
+  font-style: italic;
+}
+.let-tab.on {
+  border-color: color-mix(in srgb, var(--tab-accent, var(--accent)) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--tab-accent, var(--accent)) 12%, var(--face-3));
+  color: var(--text);
+  font-weight: 600;
+}
+.let-ico {
+  font-size: 12px;
+  flex: none;
+}
+.let-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.let-close {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--sub);
+  opacity: .7;
+  flex: none;
+}
+.let-close:hover {
+  background: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+
+/* ============================================================================
+   36. 自定义分类与字段表管理
+   ============================================================================ */
+.ls-add-cat {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px dashed var(--line-strong);
+  color: var(--sub);
+  font-size: 11.5px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
+}
+.ls-add-cat:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lf-field-mgr {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, var(--type-accent, var(--accent)) 40%, var(--line));
+  background: var(--face-3);
+}
+.lf-fm-sec {
+  margin-bottom: 8px;
+}
+.lf-fm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lf-fm-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--face-2);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.lf-fm-pill.is-hid {
+  opacity: .55;
+  text-decoration: line-through;
+}
+.lf-fm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.lf-fm-row em {
+  font-style: normal;
+  color: var(--sub);
+  font-size: 10.5px;
+}
+.lf-fm-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.lf-fm-add input { flex: 1; min-width: 0; }
+.lf-fm-add select { width: 68px; flex: none; }

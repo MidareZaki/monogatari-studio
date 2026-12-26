@@ -42,18 +42,15 @@
   });
   panelMask.addEventListener("click", closeSideDrawer);
 
-  /* 设置：配色主题（13 套经典 + 夜航 / 暖炭陶土 / 酒红鎏金 / 灯塔薄荷 / 霓虹酸橙 / 夜阑诸色 / 旧纸茶褐） */
+  /* 设置：配色主题（15 套精选主题 + 旧版主题名兼容映射） */
+  var THEME_ALIAS = { teapaper: "paper", teal: "ink", beacon: "ink", slate: "night", ember: "clay" };
   var THEMES = {
     night: { name: "暗夜", dark: true },
     ink: { name: "墨青", dark: true },
-    ember: { name: "暖褐", dark: true },
     violet: { name: "墨紫", dark: true },
-    teal: { name: "深青", dark: true },
-    slate: { name: "石墨", dark: true },
     voyage: { name: "夜航", dark: true },
     clay: { name: "暖炭陶土", dark: true },
     velvet: { name: "酒红鎏金", dark: true },
-    beacon: { name: "灯塔薄荷", dark: true },
     neon: { name: "霓虹酸橙", dark: true },
     prism: { name: "夜阑诸色", dark: true },
     mist: { name: "雾灰", dark: true },
@@ -62,7 +59,7 @@
     light: { name: "亮白", dark: false },
     paper: { name: "米黄", dark: false },
     parchment: { name: "羊皮", dark: false },
-    teapaper: { name: "旧纸茶褐", dark: false }
+    celadon: { name: "青瓷松绿", dark: false }
   };
 
   function themeInfo(name) {
@@ -78,6 +75,7 @@
   }
 
   function applyTheme(name) {
+    if (THEME_ALIAS[name]) name = THEME_ALIAS[name];
     var info = themeInfo(name);
     if (!info) { name = "clay"; info = THEMES[name]; }
     clearThemeInlineVars();
@@ -303,6 +301,19 @@
       }
     }
 
+    function inlinePairHtml(oldStr, newStr) {
+      var a = String(oldStr || ""), b = String(newStr || "");
+      var pre = 0, minL = Math.min(a.length, b.length);
+      while (pre < minL && a.charAt(pre) === b.charAt(pre)) pre++;
+      var suf = 0;
+      while (suf < minL - pre && a.charAt(a.length - 1 - suf) === b.charAt(b.length - 1 - suf)) suf++;
+      var aMid = a.slice(pre, a.length - suf), bMid = b.slice(pre, b.length - suf);
+      return {
+        delHtml: esc(a.slice(0, pre)) + (aMid ? '<mark class="diff-char-del">' + esc(aMid) + "</mark>" : "") + esc(a.slice(a.length - suf)),
+        addHtml: esc(b.slice(0, pre)) + (bMid ? '<mark class="diff-char-add">' + esc(bMid) + "</mark>" : "") + esc(b.slice(b.length - suf))
+      };
+    }
+
     var html = [];
     var skipped = false;
     for (var idx = 0; idx < rows.length; idx++) {
@@ -315,6 +326,14 @@
       }
       skipped = false;
       var r = rows[idx];
+      var nextR = (idx + 1 < rows.length) ? rows[idx + 1] : null;
+      if (r.t === "del" && nextR && nextR.t === "add" && keep[idx + 1]) {
+        var pair = inlinePairHtml(r.text, nextR.text);
+        html.push('<div class="diff-line del"><span class="dn">' + (r.oldNo || "") + '</span><span class="ds">-</span><span class="dt">' + pair.delHtml + "</span></div>");
+        html.push('<div class="diff-line add"><span class="dn">' + (nextR.newNo || "") + '</span><span class="ds">+</span><span class="dt">' + pair.addHtml + "</span></div>");
+        idx++;
+        continue;
+      }
       var sig = r.t === "add" ? "+" : (r.t === "del" ? "-" : " ");
       var no = r.t === "add" ? r.newNo : r.oldNo;
       html.push('<div class="diff-line ' + r.t + '">' +

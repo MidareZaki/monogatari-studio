@@ -31,6 +31,11 @@
         <button data-cmd="calendar" class="st-cal-name" id="stName" title="打开纪年设置"></button>
         <div class="st-scales" aria-label="切换时间刻度"><button data-cmd="year">年</button><button data-cmd="month">月</button><button data-cmd="day">日</button></div>
         <div class="st-grow"></div>
+        <div class="st-add-grp" role="group" aria-label="新建时间线条目">
+          <button type="button" class="st-add-btn" data-cmd="newPoint" title="添加独立时间点">＋ 独立时间点</button>
+          <button type="button" class="st-add-btn" data-cmd="newOutline" title="添加大纲节点（同步到大纲与伏笔）">＋ 大纲节点</button>
+        </div>
+        <span class="st-sep"></span>
         <button data-cmd="undo" title="撤销时间或布局调整" aria-label="撤销时间或布局调整"><svg class="ico" viewBox="0 0 24 24"><use href="#i-undo"/></svg></button>
         <button data-cmd="redo" title="重做时间或布局调整" aria-label="重做时间或布局调整"><svg class="ico" viewBox="0 0 24 24"><use href="#i-redo"/></svg></button>
         <span class="st-sep"></span>
@@ -50,6 +55,7 @@
         </div>
         <div id="stTip" class="st-tip" hidden></div>
       </div>
+      <div class="st-overview" id="stOverview" title="拖动或点击快速定位时间段"><canvas id="stOverviewCvs"></canvas></div>
       <div class="st-hint"><span>滚轮缩放 · 拖动空白平移 · 双击添加</span><span>单击编辑 · 拖气泡排版 · 拖箭头改时间</span></div>`;
     $("#loreLeftCol").prepend(pane);
     const surface = $("#stCanvas"), svg = $(".st-lines", pane), cards = $(".st-bubbles", pane);
@@ -456,7 +462,59 @@
         hint.style.left = clamp(drag.p.x,74,width-74)+"px";
         hint.style.top = clamp(drag.p.y-46,6,height-35)+"px";
       }
+      drawOverview();
     }
+    function drawOverview() {
+      const ov = $("#stOverview", pane), cvs = $("#stOverviewCvs", pane);
+      if (!ov || !cvs || pane.hidden) return;
+      const w = ov.clientWidth || width || 600, h = ov.clientHeight || 26;
+      if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+      const c2 = cvs.getContext("2d");
+      c2.clearRect(0, 0, w, h);
+      if (!rows.length) return;
+      let minT = rows[0].t, maxT = rows[0].t;
+      for (const r of rows) { if (r.t < minT) minT = r.t; if (r.t > maxT) maxT = r.t; }
+      const span = Math.max(DAY, maxT - minT);
+      minT -= span * 0.08; maxT += span * 0.08;
+      const fullSpan = Math.max(1, maxT - minT);
+      c2.strokeStyle = "rgba(150,150,150,0.28)";
+      c2.lineWidth = 1;
+      c2.beginPath(); c2.moveTo(0, h / 2); c2.lineTo(w, h / 2); c2.stroke();
+      for (const r of rows) {
+        const px = ((r.t - minT) / fullSpan) * w;
+        c2.fillStyle = hasPoint(r.o) ? "#7aa2f7" : (r.o.tone === "knife" ? "#ef7d6a" : (r.o.tone === "sugar" ? "#ff8fa3" : "#d99b52"));
+        c2.beginPath(); c2.arc(px, h / 2, r.o.id === selectedId ? 3.5 : 2.3, 0, Math.PI * 2); c2.fill();
+      }
+      const vt0 = toTime(0), vt1 = toTime(width);
+      const vx0 = clamp(((vt0 - minT) / fullSpan) * w, 0, w);
+      const vx1 = clamp(((vt1 - minT) / fullSpan) * w, 0, w);
+      const vw = Math.max(12, vx1 - vx0);
+      c2.fillStyle = "rgba(217, 119, 87, 0.16)";
+      c2.fillRect(vx0, 2, vw, h - 4);
+      c2.strokeStyle = "#d97757";
+      c2.lineWidth = 1.5;
+      c2.strokeRect(vx0, 2, vw, h - 4);
+    }
+    (function bindOverview() {
+      const ov = $("#stOverview", pane);
+      if (!ov) return;
+      let draggingOv = false;
+      function scrub(e) {
+        if (!rows.length) return;
+        let minT = rows[0].t, maxT = rows[0].t;
+        for (const r of rows) { if (r.t < minT) minT = r.t; if (r.t > maxT) maxT = r.t; }
+        const span = Math.max(DAY, maxT - minT);
+        minT -= span * 0.08; maxT += span * 0.08;
+        const rect = ov.getBoundingClientRect();
+        const frac = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+        autoFit = false; follow = "";
+        middle = minT + frac * (maxT - minT);
+        schedule();
+      }
+      ov.addEventListener("pointerdown", e => { if (e.button !== 0) return; draggingOv = true; ov.setPointerCapture(e.pointerId); scrub(e); });
+      ov.addEventListener("pointermove", e => { if (draggingOv) scrub(e); });
+      ov.addEventListener("pointerup", () => { draggingOv = false; });
+    })();
     function schedule() {
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
     }
@@ -624,6 +682,8 @@
           const current=rows.find(r=>r.o.id===selectedId);
           goScale(b.dataset.cmd,current?current.t:middle);break;
         }
+        case "newPoint": newPoint(); break;
+        case "newOutline": createItem({ outline: true }); break;
         case "undo": replay(false); break;
         case "redo": replay(true); break;
         case "tidy":
@@ -890,5 +950,3 @@
     else window.addEventListener("resize",resize);
     return { show, render, editor, locate, place, openCalendar, pointEditor, newPoint };
   }
-
-})();

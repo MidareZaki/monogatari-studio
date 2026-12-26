@@ -342,7 +342,11 @@ def compute_stats():
     for i in range(6, -1, -1):
         k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
         last7.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
-    return {"today": today_chars, "streak": streak, "last7": last7}
+    last84 = []
+    for i in range(83, -1, -1):
+        k = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
+        last84.append({"date": k, "chars": int((days.get(k) or {}).get("chars", 0))})
+    return {"today": today_chars, "streak": streak, "last7": last7, "last84": last84}
 
 
 # --------------------------------------------------------------------------- #

@@ -215,6 +215,7 @@
     document.body.classList.toggle("notebook-lines", notebookLines);
     if ($("#setNotebookLines")) $("#setNotebookLines").checked = notebookLines;
     if ($("#readNotebookLines")) $("#readNotebookLines").checked = notebookLines;
+    if ($("#btnNotebookLines")) $("#btnNotebookLines").classList.toggle("on", notebookLines);
     if (!silent && typeof scheduleSaveSettings === "function") scheduleSaveSettings();
   }
   if ($("#setNotebookLines")) {
@@ -222,6 +223,9 @@
   }
   if ($("#readNotebookLines")) {
     $("#readNotebookLines").addEventListener("change", function () { applyNotebookLines(this.checked, false); });
+  }
+  if ($("#btnNotebookLines")) {
+    $("#btnNotebookLines").addEventListener("click", function () { applyNotebookLines(!notebookLines, false); });
   }
 
   /* 侧栏宽度（收起态仍用 --rail-c） */
@@ -348,7 +352,7 @@
 
     /* 窗口四边 6px = 缩放；顶栏空白 = 拖窗口移动。
        两者都走 window_rect + window_set_rect（自己这套窗口逻辑，不用 pywebview 的 move）。 */
-    var HEADER_ZONE = ".railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
+    var HEADER_ZONE = ".rail, .railhead, .tabs, .libhead, .readerbar, .writerbar, .lore-head, .lore-subbar, .set-top";
     var DRAG_SKIP = "button, a, input, select, textarea, label, [contenteditable], [data-win]";
 
     document.addEventListener("mousedown", function (e) {
@@ -499,12 +503,15 @@
   }
   function assistSyncButtons() {
     var open = !!assistCur;
-    var map = [["#btnQuickRef", "ref"], ["#btnIdeas", "idea"], ["#btnHistory", "hist"], ["#btnSerialGauge", "prog"]];
+    var map = [["#btnQuickRef", "ref"], ["#btnIdeas", "idea"], ["#btnHistory", "hist"]];
     map.forEach(function (pair) {
       var b = $(pair[0]);
       if (b) b.classList.toggle("on", open && assistCur === pair[1]);
     });
-    if ($("#btnSerialGauge")) $("#btnSerialGauge").title = (assistCur === "prog" ? "收起进度" : "展开进度") + " (Ctrl+])";
+    if ($("#btnSerialGauge")) {
+      $("#btnSerialGauge").classList.toggle("on", open);
+      $("#btnSerialGauge").title = (open ? "收起右侧栏" : "展开进度") + " (Ctrl+])";
+    }
     $$("#assistPane .assist-tab").forEach(function (t) {
       var on = open && t.dataset.atab === assistCur;
       t.classList.toggle("on", on);
@@ -534,6 +541,9 @@
   function assistIsOpen() { var pane = assistPane(); return !!(pane && !pane.classList.contains("assist-off") && assistCur); }
   function assistToggle(tab) {
     if (assistIsOpen() && assistCur === tab) assistClose(); else assistOpen(tab);
+  }
+  function assistToggleHandle() {
+    if (assistIsOpen()) assistClose(); else assistOpen("prog");
   }
   (function bindAssist() {
     try { assistApplyWidth(Number(localStorage.getItem(ASSIST_W_KEY)) || 288); } catch (e) { assistApplyWidth(288); }
@@ -738,23 +748,13 @@
     function sync() {
       var w = window.innerWidth || 0;
       document.body.dataset.bp = w >= 1440 ? "xl" : (w >= 1200 ? "lg" : (w >= 960 ? "md" : (w >= 720 ? "sm" : "xs")));
-      var serialWrite = document.body.dataset.mode === "serial" && document.body.classList.contains("writing-serial");
-      var narrow = w < 1200 || serialWrite;
-      var auto = sh.dataset.autoCompact === "1";
-      if (narrow && !sh.classList.contains("compact")) {
-        sh.classList.add("compact");
-        sh.dataset.autoCompact = "1";
-        document.body.classList.add("rail-compact");
-      } else if (!narrow && auto) {
+      if (sh.classList.contains("compact")) {
         sh.classList.remove("compact");
         delete sh.dataset.autoCompact;
         document.body.classList.remove("rail-compact");
       }
     }
     window.addEventListener("resize", sync);
-    if (window.MutationObserver) {
-      new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class", "data-mode"] });
-    }
     sync();
   })();
 

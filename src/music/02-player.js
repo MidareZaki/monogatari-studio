@@ -13,6 +13,7 @@
     if (!t) return;
     $("#mpPlay").textContent = playing ? "" : "▶";
     $("#mpPlay").dataset.playing = playing ? "1" : "0";
+    document.body.classList.toggle("music-playing", !!playing);
     $("#mpCur").textContent = fmt(curSec());
     $("#mpSeekFill").style.width = prog.toFixed(2) + "%";
     $("#mpDur").textContent = fmt(t.sec);

@@ -179,12 +179,26 @@
     });
   }
 
+  function flashExportCheck() {
+    var btn = $("#btnExportChapter");
+    if (!btn) return;
+    if (!btn.dataset.origSvg) btn.dataset.origSvg = btn.innerHTML;
+    btn.classList.add("is-ok-done");
+    btn.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    clearTimeout(btn._okTimer);
+    btn._okTimer = setTimeout(function () {
+      btn.classList.remove("is-ok-done");
+      if (btn.dataset.origSvg) btn.innerHTML = btn.dataset.origSvg;
+    }, 1600);
+  }
+
   function runExport(index, opts) {
     var fmt = (opts && opts.format) || "txt";
     var label = (fmt === "md" ? "Markdown " : (fmt === "docx" ? "DOCX " : "")) + (index === undefined ? "整本" : "本章");
     return window.WSAPI.exportBook(serialProject.dir, index, opts).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || "导出失败");
       rememberExport(serialProject.dir, index, r.path, r.format || fmt);
+      flashExportCheck();
       flashStatus((r.overwritten ? "已覆盖上次导出：" : "已导出" + label + "：") + r.path, "ok");
       return r;
     });
@@ -264,7 +278,7 @@
           flashStatus("已还原章节", "ok");
         }).catch(function (err) { flashStatus("还原失败：" + err.message, "err"); });
       } else if (btn.dataset.trashOp === "purge") {
-        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了", { danger: true, okLabel: "删除" })
+        askConfirm("彻底删除？", "这份章节备份会被彻底删掉，删完就找不回了", { danger: true, hold: true, okLabel: "删除" })
           .then(function (ok) {
             if (!ok) return;
             return window.WSAPI.projectTrashPurge(serialProject.dir, file, false).then(function (r) {
@@ -279,7 +293,7 @@
   if ($("#trashClearAll")) {
     $("#trashClearAll").addEventListener("click", function () {
       if (!serialProject || !serialProject.dir) return;
-      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了", { danger: true, okLabel: "清空" })
+      askConfirm("清空回收站？", "这个项目回收站里的章节备份都会彻底删掉，删完就找不回了", { danger: true, hold: true, okLabel: "清空" })
         .then(function (ok) {
           if (!ok) return;
           return window.WSAPI.projectTrashPurge(serialProject.dir, "", true).then(function (r) {
