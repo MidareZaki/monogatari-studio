@@ -22,10 +22,10 @@
         { title: "打开回收站", sub: "恢复已删除的文档或章节", kw: "huishouzhan trash 回收站", act: function () { if ($("#btnRecycle")) $("#btnRecycle").click(); } }
       ];
       [
-        ["clay", "主题：暖炭陶土（默认）"],
+        ["clay", "主题：暖炭陶土"],
         ["celadon", "主题：青瓷松绿"],
         ["night", "主题：夜阑诸色"],
-        ["parchment", "主题：羊皮卷"]
+        ["parchment", "主题：羊皮卷（默认）"]
       ].forEach(function (pair) {
         var chip = $('.theme-chip[data-theme="' + pair[0] + '"]');
         if (chip) {

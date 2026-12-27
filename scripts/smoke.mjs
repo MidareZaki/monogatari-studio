@@ -43,7 +43,7 @@ try {
   await page.waitForFunction(() => !!(window.__WS_DEBUG__ && window.__WS_DEBUG__.daily), null, { timeout: 6000 });
 
   ok("启动无 pageerror", errs.length === 0, errs.join(" | "));
-  ok("默认主题为暖炭陶土 clay", await page.evaluate(() => document.body.dataset.theme === "clay"));
+  ok("默认主题为羊皮 parchment", await page.evaluate(() => document.body.dataset.theme === "parchment"));
 
   /* 四模式切换 */
   for (const m of ["read", "serial", "lore", "daily"]) {
@@ -187,8 +187,8 @@ try {
   ok("设置页可打开", await page.locator("#view-settings").isVisible());
   await page.locator('#themeGrid .theme-chip[data-theme="prism"]').click();
   ok("主题能切到夜阑诸色", await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme)) === "prism", 2000));
-  await page.locator('#themeGrid .theme-chip[data-theme="clay"]').click();
-  ok("主题能切回暖炭陶土", await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme)) === "clay", 2000));
+  await page.locator('#themeGrid .theme-chip[data-theme="parchment"]').click();
+  ok("主题能切回羊皮", await waitUntil(async () => (await page.evaluate(() => document.body.dataset.theme)) === "parchment", 2000));
   await page.locator("#settingsClose").click();
 
   /* 音乐球：变球后按钮不与字数卡重叠，悬停面板跟随音乐球 */

@@ -30,7 +30,7 @@
   ];
   var TE_ALL_SEEDS = TE_SEEDS.concat(TE_ADV_SEEDS);
 
-  var teEdit = { id: "", base: "", seeds: {}, dark: true, vars: {}, prevTheme: "clay", open: false };
+  var teEdit = { id: "", base: "", seeds: {}, dark: false, vars: {}, prevTheme: "parchment", open: false };
 
   /* ---------- 颜色小工具（#rrggbb / rgb() 解析、混合、相对亮度、对比度） ---------- */
   function teHex2Rgb(v) {
@@ -325,7 +325,7 @@
     var seeds = null, name = "", dark = document.body.classList.contains("dark");
     teEdit.id = "";
     teEdit.base = "";
-    teEdit.prevTheme = document.body.dataset.theme || "clay";
+    teEdit.prevTheme = document.body.dataset.theme || "parchment";
 
     if (opts.id && CUSTOM_THEMES[opts.id]) {
       var ex = CUSTOM_THEMES[opts.id];
@@ -365,7 +365,7 @@
     if (!m || m.hidden) return;
     m.hidden = true;
     teEdit.open = false;
-    if (!keepPreview) applyTheme(teEdit.prevTheme || "clay");
+    if (!keepPreview) applyTheme(teEdit.prevTheme || "parchment");
   }
 
   function teBuildTheme(themeId) {
@@ -434,7 +434,7 @@
         delete CUSTOM_THEMES[id];
         tePersistLocal();
         teCloseEditor(true);
-        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
+        if ((document.body.dataset.theme || "") === id) applyTheme("parchment");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");
@@ -517,7 +517,7 @@
       function done() {
         delete CUSTOM_THEMES[id];
         tePersistLocal();
-        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
+        if ((document.body.dataset.theme || "") === id) applyTheme("parchment");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");

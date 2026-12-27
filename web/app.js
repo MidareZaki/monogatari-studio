@@ -3515,7 +3515,7 @@
   function applyTheme(name) {
     if (THEME_ALIAS[name]) name = THEME_ALIAS[name];
     var info = themeInfo(name);
-    if (!info) { name = "clay"; info = THEMES[name]; }
+    if (!info) { name = "parchment"; info = THEMES[name]; }
     clearThemeInlineVars();
     if (!THEMES[name] && info.vars && typeof info.vars === "object") {
       /* 自定义主题：把派生好的变量写到 body 行内样式，盖过 01-base.css 默认的暗/亮变量 */
@@ -3878,7 +3878,7 @@
   var settingsSection = "look";
   var settingsPrevTitle = "";
   var SETTING_DEFAULTS = {
-    uiZoom: 100, railWidth: 184, theme: "clay", fontSize: 18, lineWidth: 43,
+    uiZoom: 100, railWidth: 184, theme: "parchment", fontSize: 18, lineWidth: 43,
     readBg: "night", notebookLines: true, pageAnim: 480,
     writeFont: "", readFont: "default",
     formatIndent: false, dividerStyle: "★   ★   ★",
@@ -3986,7 +3986,7 @@
       case "uiZoom": setRangeValue("#setUiZoom", SETTING_DEFAULTS.uiZoom); break;
       case "railWidth": setRangeValue("#setRailWidth", SETTING_DEFAULTS.railWidth); break;
       case "theme": {
-        var tb = $('#themeGrid .theme-chip[data-theme="clay"]');
+        var tb = $('#themeGrid .theme-chip[data-theme="parchment"]');
         if (tb) tb.click();
         break;
       }
@@ -7876,7 +7876,7 @@
       }
       $$("[data-ob-theme]", m).forEach(function (btn) {
         btn.addEventListener("click", function () {
-          var t = btn.dataset.obTheme || "clay";
+          var t = btn.dataset.obTheme || "parchment";
           $$("[data-ob-theme]", m).forEach(function (x) { x.classList.toggle("on", x === btn); });
           if (typeof setTheme === "function") {
             setTheme(t);
@@ -7912,7 +7912,7 @@
 
   function collectSettings() {
     return {
-      theme: document.body.dataset.theme || "clay",
+      theme: document.body.dataset.theme || "parchment",
       fontSize: Number(($("#setFontSize") || {}).value) || 18,
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
@@ -7989,6 +7989,7 @@
     if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "clay" : s.theme);
+    else applyTheme("parchment");
 
     if (s.fontSize) {
       $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });
@@ -9867,10 +9868,10 @@
         { title: "打开回收站", sub: "恢复已删除的文档或章节", kw: "huishouzhan trash 回收站", act: function () { if ($("#btnRecycle")) $("#btnRecycle").click(); } }
       ];
       [
-        ["clay", "主题：暖炭陶土（默认）"],
+        ["clay", "主题：暖炭陶土"],
         ["celadon", "主题：青瓷松绿"],
         ["night", "主题：夜阑诸色"],
-        ["parchment", "主题：羊皮卷"]
+        ["parchment", "主题：羊皮卷（默认）"]
       ].forEach(function (pair) {
         var chip = $('.theme-chip[data-theme="' + pair[0] + '"]');
         if (chip) {
@@ -10442,7 +10443,7 @@
   ];
   var TE_ALL_SEEDS = TE_SEEDS.concat(TE_ADV_SEEDS);
 
-  var teEdit = { id: "", base: "", seeds: {}, dark: true, vars: {}, prevTheme: "clay", open: false };
+  var teEdit = { id: "", base: "", seeds: {}, dark: false, vars: {}, prevTheme: "parchment", open: false };
 
   /* ---------- 颜色小工具（#rrggbb / rgb() 解析、混合、相对亮度、对比度） ---------- */
   function teHex2Rgb(v) {
@@ -10737,7 +10738,7 @@
     var seeds = null, name = "", dark = document.body.classList.contains("dark");
     teEdit.id = "";
     teEdit.base = "";
-    teEdit.prevTheme = document.body.dataset.theme || "clay";
+    teEdit.prevTheme = document.body.dataset.theme || "parchment";
 
     if (opts.id && CUSTOM_THEMES[opts.id]) {
       var ex = CUSTOM_THEMES[opts.id];
@@ -10777,7 +10778,7 @@
     if (!m || m.hidden) return;
     m.hidden = true;
     teEdit.open = false;
-    if (!keepPreview) applyTheme(teEdit.prevTheme || "clay");
+    if (!keepPreview) applyTheme(teEdit.prevTheme || "parchment");
   }
 
   function teBuildTheme(themeId) {
@@ -10846,7 +10847,7 @@
         delete CUSTOM_THEMES[id];
         tePersistLocal();
         teCloseEditor(true);
-        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
+        if ((document.body.dataset.theme || "") === id) applyTheme("parchment");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");
@@ -10929,7 +10930,7 @@
       function done() {
         delete CUSTOM_THEMES[id];
         tePersistLocal();
-        if ((document.body.dataset.theme || "") === id) applyTheme("clay");
+        if ((document.body.dataset.theme || "") === id) applyTheme("parchment");
         paintCustomThemeChips();
         if (typeof scheduleSaveSettings === "function") scheduleSaveSettings();
         flashStatus("已删除自定义主题：" + nm, "ok");

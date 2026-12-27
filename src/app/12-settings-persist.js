@@ -136,7 +136,7 @@
       }
       $$("[data-ob-theme]", m).forEach(function (btn) {
         btn.addEventListener("click", function () {
-          var t = btn.dataset.obTheme || "clay";
+          var t = btn.dataset.obTheme || "parchment";
           $$("[data-ob-theme]", m).forEach(function (x) { x.classList.toggle("on", x === btn); });
           if (typeof setTheme === "function") {
             setTheme(t);
@@ -172,7 +172,7 @@
 
   function collectSettings() {
     return {
-      theme: document.body.dataset.theme || "clay",
+      theme: document.body.dataset.theme || "parchment",
       fontSize: Number(($("#setFontSize") || {}).value) || 18,
       lineWidth: Number(($("#setLineWidth") || {}).value) || 43,
       readBg: $("#readerView") ? ($("#readerView").dataset.bg || "paper") : "paper",
@@ -249,6 +249,7 @@
     if (typeof renderPubBall === "function") renderPubBall();
     paintDefaultSaveDir();
     if (s.theme) applyTheme(s.theme === "dark" ? "clay" : s.theme);
+    else applyTheme("parchment");
 
     if (s.fontSize) {
       $$(".editor").forEach(function (e) { e.style.fontSize = s.fontSize + "px"; });

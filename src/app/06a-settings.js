@@ -77,7 +77,7 @@
   function applyTheme(name) {
     if (THEME_ALIAS[name]) name = THEME_ALIAS[name];
     var info = themeInfo(name);
-    if (!info) { name = "clay"; info = THEMES[name]; }
+    if (!info) { name = "parchment"; info = THEMES[name]; }
     clearThemeInlineVars();
     if (!THEMES[name] && info.vars && typeof info.vars === "object") {
       /* 自定义主题：把派生好的变量写到 body 行内样式，盖过 01-base.css 默认的暗/亮变量 */
