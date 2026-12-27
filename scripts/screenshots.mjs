@@ -78,7 +78,7 @@ const server = await startTestServer({
 });
 
 const browser = await chromium.launch({ channel: "msedge", headless: true });
-const page = await browser.newPage({ viewport: { width: 1200, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 1676, height: 943 } });
 try {
   await page.goto(server.base + "/index.html", { waitUntil: "load" });
   await page.waitForSelector("#onboardModal", { state: "visible", timeout: 10000 });
