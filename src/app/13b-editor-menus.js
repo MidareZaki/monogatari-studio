@@ -730,10 +730,9 @@
       items.push(item("#btnIdeas", "灵感卡片"));
       items.push({ sep: true });
       items.push(item("#btnFontCycle", "切换正文字号"));
-      if (!serial) {
-        items.push(item("#btnHistory", "历史版本"));
-        items.push(item("#btnFocus", "专注模式", "F9"));
-      }
+      if (!serial) items.push(item("#btnHistory", "历史版本"));
+      items.push(item("#stOutline", "大纲速览小窗", "Alt+O"));
+      items.push(item("#btnFocus", "专注模式", "F9"));
       items = items.filter(Boolean);
       if (!items.length) return;
       window.openMenu(items, { anchor: btn, placement: "up" });

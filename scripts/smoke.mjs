@@ -71,6 +71,28 @@ try {
     (await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString())).includes("SMOKE-EDIT"), 4000);
   ok("重载后日常仍读到改动", (await page.evaluate(() => window.__WS_DEBUG__.daily.state.doc.toString())).includes("SMOKE-EDIT"));
 
+  /* F9 专注模式（隐藏底部工具栏，保留底部字数与日期状态栏）+ 可拖动大纲小窗 */
+  await page.keyboard.press("F9");
+  const focusOn = await waitUntil(async () => await page.evaluate(() => document.body.classList.contains("focus")), 2000);
+  const btoolsHidden = !(await page.locator(".bottomtools").isVisible());
+  const statusVisible = await page.locator(".statusbar").isVisible();
+  ok("专注模式：F9 隐藏工具栏并保留状态栏", focusOn && btoolsHidden && statusVisible);
+
+  await page.locator("#stOutline").click();
+  const ofOpen = await waitUntil(async () => await page.locator("#outlineFloat").isVisible(), 2000);
+  const ob0 = await page.locator("#outlineFloat").boundingBox();
+  const dh = await page.locator("#outlineDragHandle").boundingBox();
+  await page.mouse.move(dh.x + dh.width / 2, dh.y + dh.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dh.x + dh.width / 2 + 60, dh.y + dh.height / 2 + 30);
+  await page.mouse.up();
+  const ob1 = await page.locator("#outlineFloat").boundingBox();
+  await page.locator("#ofBtnClose").click();
+  const ofClosed = await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
+  ok("大纲小窗：专注模式下可打开、拖动与关闭", ofOpen && ob1.x > ob0.x + 20 && ofClosed);
+  await page.keyboard.press("F9");
+  await waitUntil(async () => !(await page.evaluate(() => document.body.classList.contains("focus"))), 2000);
+
   /* 阅读：导入的书能打开 */
   await page.locator('.navitem[data-mode="read"]').click();
   await waitUntil(async () => (await page.locator("#thumbgrid .bookcard").count()) >= 1, 4000);

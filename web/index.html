@@ -1117,6 +1117,7 @@
           <button type="button" class="st-tm-btn" id="stTimerBtn" title="写作计时器：左键开始/暂停，右键重置"><span class="st-tm-dot" aria-hidden="true"></span><span id="stTimerVal">25:00</span></button>
           <button type="button" class="st-tm-dur" id="stTimerDur" title="切换计时模式">▾</button>
         </span>
+        <button class="stfocus" id="stOutline" title="大纲速览小窗（Alt+O）" aria-label="大纲小窗">大纲</button>
         <button class="stfocus" id="stFocus" title="专注模式（F9）" aria-label="专注模式">专注 F9</button>
         <span class="stright" id="stRight">12:34</span>
       </span>
@@ -1754,6 +1755,33 @@
           <label><input type="checkbox" id="pomoCfgAuto"> 自动开始下一轮</label>
           <label><input type="checkbox" id="pomoCfgSound" checked> 结束提示音</label>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 可拖动悬浮大纲速览小窗（日常 / 连载 / 专注模式下均可随时查阅大纲与伏笔） -->
+  <section class="outline-float" id="outlineFloat" hidden aria-label="大纲速览">
+    <header class="of-head" id="outlineDragHandle">
+      <div class="of-head-l">
+        <span class="of-dot" aria-hidden="true"></span>
+        <b>大纲速览</b>
+        <select class="of-work-sel" id="ofWorkSel" aria-label="选择设定作品"></select>
+      </div>
+      <div class="of-head-r">
+        <button type="button" class="of-ic" id="ofBtnFore" title="只看未回收伏笔" aria-pressed="false">伏</button>
+        <button type="button" class="of-ic" id="ofBtnRefresh" title="刷新大纲数据" aria-label="刷新">↻</button>
+        <button type="button" class="of-ic" id="ofBtnMini" title="折叠 / 展开" aria-label="折叠">—</button>
+        <button type="button" class="of-ic" id="ofBtnClose" title="关闭大纲小窗（Alt+O）" aria-label="关闭">✕</button>
+      </div>
+    </header>
+    <div class="of-body" id="ofBody">
+      <div class="of-draft-wrap" id="ofDraftWrap">
+        <div class="of-sec-lbl">总纲</div>
+        <div class="of-draft" id="ofDraft">暂无总纲内容</div>
+      </div>
+      <div class="of-nodes-wrap">
+        <div class="of-sec-lbl">大纲节点与伏笔 <span id="ofNodeCnt">0</span></div>
+        <div class="of-list" id="ofList"></div>
       </div>
     </div>
   </section>

@@ -391,13 +391,27 @@ body.dark .ctxmenu { background: var(--face-3); }
 .insmenu button:hover { background: var(--hover); }
 .insmenu button.danger:hover { background: var(--danger); color: #fff; }
 
-/* ============================ 专注模式 ============================ */
+/* ============================ 专注模式（F9：只留正文写作区 + 底部字数/日期状态栏） ============================ */
 body.focus .rail,
 body.focus .titlebar,
 body.focus .tabs,
-body.focus .statusbar { display: none; }
+body.focus .writerbar,
+body.focus .bottomtools,
+body.focus .side,
+body.focus .side-grip,
+body.focus .assist-col,
+body.focus .gauge-handle,
+body.focus .recent-files,
+body.focus #recentPane { display: none !important; }
 body.focus .stage { background: var(--bg); }
-body.focus .editorwrap { padding-top: 7vh; }
+body.focus .editorwrap { padding-top: 5vh; }
+body.focus .statusbar {
+  background: transparent;
+  border-top-color: transparent;
+  opacity: .72;
+  transition: opacity var(--t-fast) ease;
+}
+body.focus .statusbar:hover { opacity: 1; }
 
 .focus-exit {
   position: fixed;

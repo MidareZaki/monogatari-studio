@@ -642,3 +642,133 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
   border-color: var(--ok) !important;
   background: color-mix(in srgb, var(--ok) 16%, var(--face-3)) !important;
 }
+
+/* ---------- 可拖动悬浮大纲速览小窗 ---------- */
+.outline-float {
+  position: fixed;
+  left: 50%;
+  top: 60px;
+  z-index: 96;
+  width: 460px;
+  min-width: 300px;
+  max-width: 82vw;
+  height: 250px;
+  min-height: 110px;
+  max-height: 70vh;
+  resize: both;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--face-3);
+  box-shadow: var(--shadow);
+  transition: opacity var(--t-fast) ease, box-shadow var(--t-fast) ease;
+}
+.outline-float[hidden] { display: none !important; }
+.outline-float.is-drag { opacity: .94; user-select: none; }
+.outline-float.mini {
+  height: auto !important;
+  min-height: 0 !important;
+  width: 320px;
+  resize: none;
+}
+.outline-float.mini .of-body { display: none; }
+.of-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--face-2);
+  cursor: move;
+}
+.outline-float.mini .of-head { border-bottom-color: transparent; }
+.of-head-l { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+.of-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.of-work-sel {
+  max-width: 140px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--sub);
+  background: var(--face-3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.of-head-r { display: flex; align-items: center; gap: 2px; flex: none; }
+.of-ic {
+  width: 24px; height: 24px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--sub); font-size: 12px;
+  display: grid; place-items: center; cursor: pointer;
+}
+.of-ic:hover { background: var(--hover); color: var(--text); }
+.of-ic.on { color: var(--accent); background: var(--accent-soft); }
+.of-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.of-sec-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--sub);
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.of-sec-lbl span {
+  padding: 0 6px; border-radius: 999px;
+  background: var(--face-2); border: 1px solid var(--line);
+  font-size: 10px; font-variant-numeric: tabular-nums;
+}
+.of-draft {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  max-height: 92px;
+  overflow-y: auto;
+}
+.of-draft.empty { color: var(--sub); font-style: italic; }
+.of-list { display: flex; flex-direction: column; gap: 5px; }
+.of-item {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--face-2);
+  padding: 6px 9px;
+  cursor: pointer;
+  transition: border-color var(--t-fast) ease, background-color var(--t-fast) ease;
+}
+.of-item:hover { border-color: var(--line-strong); background: var(--hover); }
+.of-item-top { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.of-item-title { font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-item-time { font-size: 10.5px; color: var(--sub); margin-left: auto; flex: none; }
+.of-badge {
+  font-size: 10px; padding: 1px 5px; border-radius: 999px; flex: none;
+  border: 1px solid var(--line); color: var(--sub); background: var(--face-3);
+}
+.of-badge.fore-open { color: var(--warn, #d98a2b); border-color: color-mix(in srgb, var(--warn, #d98a2b) 45%, transparent); }
+.of-badge.fore-done { color: var(--ok); text-decoration: line-through; opacity: .78; }
+.of-item-detail {
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line);
+  font-size: 12px; line-height: 1.6; color: var(--sub);
+  white-space: pre-wrap; word-break: break-word;
+  display: none;
+}
+.of-item.open .of-item-detail { display: block; }
+.of-empty { font-size: 12px; color: var(--sub); text-align: center; padding: 14px 6px; }

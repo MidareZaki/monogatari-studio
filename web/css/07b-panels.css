@@ -128,10 +128,9 @@ body.dark .mpill { background: var(--face-3); }
   pointer-events: none;
 }
 
-/* 连载模式只保留「文件」：查找 / 历史 / 专注 属日常与阅读的能力 */
+/* 连载模式只保留「文件」：查找 / 历史属日常与阅读的能力，专注模式 F9 与日常共用 */
 body[data-mode="serial"] #btnFind,
-body[data-mode="serial"] #btnHistory,
-body[data-mode="serial"] #btnFocus { display: none; }
+body[data-mode="serial"] #btnHistory { display: none; }
 
 /* ============================ 底部工具条（照番茄作家助手） ============================ */
 .bottomtools {
