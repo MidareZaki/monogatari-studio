@@ -1785,6 +1785,11 @@
       </div>
     </header>
     <div class="of-body" id="ofBody">
+      <div class="of-seg" id="ofSeg" role="tablist" aria-label="大纲视图">
+        <button type="button" class="of-seg-btn on" data-ofview="all" role="tab" aria-selected="true">总览</button>
+        <button type="button" class="of-seg-btn" data-ofview="draft" role="tab" aria-selected="false">总纲</button>
+        <button type="button" class="of-seg-btn" data-ofview="fore" role="tab" aria-selected="false">未回收伏笔</button>
+      </div>
       <div class="of-draft-wrap" id="ofDraftWrap">
         <div class="of-sec-lbl">总纲 <span class="of-save-state" id="ofSaveState"></span></div>
         <textarea class="of-draft-ta" id="ofDraft" rows="4" placeholder="在这里直接查看或编辑整部作品的总纲…" spellcheck="false"></textarea>
@@ -1809,6 +1814,18 @@
       </div>
     </div>
   </section>
+
+  <!-- 快捷命令面板（Ctrl+P） -->
+  <div class="cmdpal-mask" id="cmdPalMask" hidden>
+    <div class="cmdpal" role="dialog" aria-modal="true" aria-label="快捷命令面板">
+      <div class="cmdpal-head">
+        <svg class="ico cp-search-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="text" id="cmdPalInput" placeholder="输入命令、模式、主题或工具名称…" autocomplete="off" spellcheck="false">
+        <span class="kbd">Esc</span>
+      </div>
+      <div class="cmdpal-list" id="cmdPalList" role="listbox"></div>
+    </div>
+  </div>
 
 <script src="vendor/cm6.js"></script>
 <script src="vendor/pinyin.js"></script>

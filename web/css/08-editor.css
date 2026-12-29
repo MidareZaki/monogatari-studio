@@ -727,6 +727,32 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
   flex-direction: column;
   gap: 10px;
 }
+.of-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  flex: none;
+}
+.of-seg-btn {
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sub);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.of-seg-btn:hover { color: var(--text); }
+.of-seg-btn.on { background: var(--face-3); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.outline-float[data-view="draft"] .of-nodes-wrap { display: none; }
+.outline-float[data-view="draft"] .of-draft-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.outline-float[data-view="draft"] .of-draft-ta { flex: 1 1 auto; min-height: 120px; }
+.outline-float[data-view="fore"] .of-draft-wrap { display: none; }
 .of-sec-lbl {
   font-size: 10.5px;
   font-weight: 700;

@@ -4,6 +4,12 @@
     if (e.key !== "Escape") return;
     /* 叠层栈：只关最上层（z-index 最高；同层取 DOM 靠后的那个） */
     if (window.menuIsOpen && menuIsOpen()) return;   /* 菜单由 util.js 自己处理 */
+    var cmdMask = $("#cmdPalMask");
+    if (cmdMask && !cmdMask.hidden) {
+      if (typeof window.closeCommandPalette === "function") window.closeCommandPalette();
+      e.preventDefault();
+      return;
+    }
     var lbEl = $("#imgLightbox");
     if (lbEl && !lbEl.hidden) {
       if (typeof closeImageLightbox === "function") closeImageLightbox();
@@ -70,6 +76,11 @@
   document.addEventListener("keydown", function (e) {
     var k = (e.key || "").toLowerCase();
 
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "p") {
+      e.preventDefault();
+      if (typeof window.toggleCommandPalette === "function") window.toggleCommandPalette();
+      return;
+    }
     if (e.ctrlKey && !e.shiftKey && k === "b") {
       e.preventDefault(); toggleRail(); return;
     }

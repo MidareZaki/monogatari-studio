@@ -357,7 +357,17 @@ body.dark .ctxmenu { background: var(--face-3); }
   color: var(--text);
   border-radius: var(--radius-xs);
 }
-.ctxmenu button .ctx-ico { width: 15px; height: 15px; flex: none; opacity: .82; }
+.ctxmenu button .ctx-ico {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .84;
+}
 .ctxmenu button .ctx-lbl { flex: 1 1 auto; min-width: 0; }
 .ctxmenu button .kbd { margin-left: 10px; flex: none; }
 .ctxmenu button:hover { background: var(--hover); }
@@ -427,6 +437,118 @@ body.typewriter-on .paper-page { padding-bottom: 46vh !important; }
 body.typewriter-on .cm-line { transition: opacity .16s ease; }
 body.typewriter-on .cm-line:not(.cm-activeLine) { opacity: .42; }
 body.typewriter-on .cm-line.cm-activeLine { opacity: 1; }
+
+/* 全局兜底：任何新引入的 .ico 图标都保持线条描边，绝不回退成默认实心黑填充 */
+svg.ico {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 统一轻量 Tooltip 组件（自动把括号里的快捷键渲染成胶囊） */
+.ws-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--face-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  font-size: 11.5px;
+  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(3px) scale(.97);
+  transition: opacity .14s ease, transform .14s cubic-bezier(.16, 1, .3, 1);
+}
+.ws-tooltip.open { opacity: 1; transform: translateY(0) scale(1); }
+.ws-tooltip[hidden] { display: none; }
+.ws-tooltip .kbd { font-size: 10px; padding: 1px 5px; opacity: .85; }
+
+/* 快捷命令面板（Ctrl+K） */
+.cmdpal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: color-mix(in srgb, #000 32%, transparent);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 13vh;
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+.cmdpal-mask.open { opacity: 1; }
+.cmdpal-mask[hidden] { display: none; }
+.cmdpal {
+  width: min(520px, 90vw);
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--face-3);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transform: translateY(-8px) scale(.98);
+  transition: transform .18s cubic-bezier(.16, 1, .3, 1);
+}
+.cmdpal-mask.open .cmdpal { transform: translateY(0) scale(1); }
+.cmdpal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--face-2);
+}
+.cp-search-ico { width: 16px; height: 16px; color: var(--sub); flex: none; }
+.cmdpal-head input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: inherit;
+  outline: none;
+}
+.cmdpal-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cp-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cp-item:hover, .cp-item.on { background: var(--accent-soft); color: var(--text); }
+.cp-item.on .cp-ico { color: var(--accent); opacity: 1; }
+.cp-ico { width: 15px; height: 15px; color: var(--sub); flex: none; }
+.cp-lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-cat { font-size: 11px; color: var(--sub); flex: none; }
+.cp-empty { padding: 22px 12px; text-align: center; font-size: 12.5px; color: var(--sub); }
 
 .focus-exit {
   position: fixed;

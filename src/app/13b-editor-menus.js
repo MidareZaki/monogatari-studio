@@ -752,6 +752,14 @@
         }
       });
       items.push(item("#btnFocus", "专注模式", "F9", "#i-focus"));
+      items.push({
+        label: "快捷命令面板",
+        hint: "Ctrl+P",
+        icon: "#i-search",
+        act: function () {
+          if (typeof window.openCommandPalette === "function") window.openCommandPalette();
+        }
+      });
       items = items.filter(Boolean);
       if (!items.length) return;
       window.openMenu(items, { anchor: btn, placement: "up" });

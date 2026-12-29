@@ -134,19 +134,34 @@ try {
     const op = nonActive ? parseFloat(getComputedStyle(nonActive).opacity) : 1;
     return !!(wrap && wrap.scrollTop > 0 && op < 0.6);
   });
-  /* 验证「更多」菜单里的图标与大纲/打字机入口 */
+  /* 验证「更多」菜单里的图标与大纲/打字机入口（且图标不能是实心黑 fill） */
   await page.locator("#btnMoreTools").click();
   const moreMenuOk = await waitUntil(async () => await page.evaluate(() => {
     const m = document.querySelector(".ctxmenu.open");
     if (!m) return false;
-    const icos = m.querySelectorAll(".ctx-ico").length;
+    const icos = Array.from(m.querySelectorAll(".ctx-ico"));
+    const allStroke = icos.length >= 5 && icos.every((i) => getComputedStyle(i).fill === "none");
     const txt = m.textContent || "";
-    return icos >= 5 && txt.includes("大纲速览小窗") && txt.includes("打字机模式");
+    return allStroke && txt.includes("大纲速览小窗") && txt.includes("打字机模式") && txt.includes("快捷命令面板");
   }), 2000);
   await page.keyboard.press("Escape");
   await page.locator("#btnTypewriter").click();
-  ok("大纲小窗与打字机：工具栏按钮、更多菜单图标、Alt+O、幽灵模式、节点/伏笔及打字机居中聚焦生效",
-    btnOutlineVis && altOOpen && ofGhost && nodeAdded && nodeExpanded && foreToggled && altOClosed && twOn && twEffective && moreMenuOk);
+  /* 验证大纲小窗分段切换组件 & Ctrl+K 命令面板 */
+  await page.keyboard.press("Alt+o");
+  await waitUntil(async () => await page.locator("#outlineFloat.is-open").isVisible(), 2000);
+  await page.locator('#ofSeg [data-ofview="draft"]').click();
+  const segDraftOk = await page.evaluate(() => document.querySelector("#outlineFloat").getAttribute("data-view") === "draft" && getComputedStyle(document.querySelector(".of-nodes-wrap")).display === "none");
+  await page.locator('#ofSeg [data-ofview="all"]').click();
+  await page.keyboard.press("Alt+o");
+  await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
+  await page.keyboard.press("Control+p");
+  const cpOpen = await waitUntil(async () => await page.locator("#cmdPalMask.open").isVisible(), 2000);
+  await page.fill("#cmdPalInput", "打字机");
+  await page.keyboard.press("Enter");
+  const cpExecuted = await waitUntil(async () => await page.evaluate(() => document.body.classList.contains("typewriter-on") && document.querySelector("#cmdPalMask").hidden), 2000);
+  await page.locator("#btnTypewriter").click();
+  ok("大纲小窗、命令面板与打字机：工具栏/更多菜单描边图标、分段控件、Ctrl+P 与打字机居中聚焦生效",
+    btnOutlineVis && altOOpen && ofGhost && nodeAdded && nodeExpanded && foreToggled && altOClosed && twOn && twEffective && moreMenuOk && segDraftOk && cpOpen && cpExecuted);
 
   /* 阅读：导入的书能打开 */
   await page.locator('.navitem[data-mode="read"]').click();

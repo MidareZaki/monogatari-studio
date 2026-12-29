@@ -985,6 +985,35 @@
         onlyFore = !onlyFore;
         this.classList.toggle("on", onlyFore);
         this.setAttribute("aria-pressed", onlyFore ? "true" : "false");
+        if ($("#ofSeg")) {
+          var targetView = onlyFore ? "fore" : "all";
+          box.setAttribute("data-view", targetView);
+          $$("#ofSeg .of-seg-btn").forEach(function (b) {
+            var on = b.dataset.ofview === targetView;
+            b.classList.toggle("on", on);
+            b.setAttribute("aria-selected", on ? "true" : "false");
+          });
+        }
+        var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || cachedWorks[0] || null;
+        renderWorkContent(cur);
+      });
+    }
+    if ($("#ofSeg")) {
+      $("#ofSeg").addEventListener("click", function (e) {
+        var btn = e.target.closest(".of-seg-btn");
+        if (!btn) return;
+        var v = btn.dataset.ofview || "all";
+        box.setAttribute("data-view", v);
+        $$("#ofSeg .of-seg-btn").forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        onlyFore = (v === "fore");
+        if ($("#ofBtnFore")) {
+          $("#ofBtnFore").classList.toggle("on", onlyFore);
+          $("#ofBtnFore").setAttribute("aria-pressed", onlyFore ? "true" : "false");
+        }
         var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || cachedWorks[0] || null;
         renderWorkContent(cur);
       });
@@ -1484,4 +1513,201 @@
     }, true);
 
     syncSoundButtons();
+  })();
+
+  /* ---------------------------------------------------------- 统一轻量 Tooltip 组件 */
+  (function initTooltip() {
+    var tip = document.createElement("div");
+    tip.className = "ws-tooltip";
+    tip.id = "wsTooltip";
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    var curEl = null;
+    var showTimer = 0;
+
+    function formatTipHtml(raw) {
+      var m = raw.match(/^(.*?)[（(]([^（）()]+)[）)]$/);
+      if (m && m[1].trim()) {
+        return "<span>" + esc(m[1].trim()) + '</span><span class="kbd">' + esc(m[2].trim()) + "</span>";
+      }
+      return "<span>" + esc(raw) + "</span>";
+    }
+
+    function placeTip(target) {
+      var z = parseFloat(document.body.style.zoom) || 1;
+      if (!(z > 0.1)) z = 1;
+      var r = target.getBoundingClientRect();
+      var vw = window.innerWidth / z, vh = window.innerHeight / z;
+      var tw = tip.offsetWidth || 120, th = tip.offsetHeight || 28;
+      var x = (r.left + r.width / 2) / z - tw / 2;
+      x = Math.max(8, Math.min(x, vw - tw - 8));
+      var y = r.top / z - th - 8;
+      if (y < 8) y = r.bottom / z + 8;
+      if (y + th > vh - 8) y = Math.max(8, vh - th - 8);
+      tip.style.left = Math.round(x) + "px";
+      tip.style.top = Math.round(y) + "px";
+    }
+
+    function hideTip() {
+      clearTimeout(showTimer);
+      curEl = null;
+      tip.classList.remove("open");
+      tip.hidden = true;
+    }
+
+    document.addEventListener("pointerover", function (e) {
+      var t = e.target && e.target.closest ? e.target.closest("[title], [data-ws-tip]") : null;
+      if (!t || t.closest("#wsTooltip")) { if (curEl) hideTip(); return; }
+      if (t.hasAttribute("title")) {
+        var raw = t.getAttribute("title") || "";
+        if (raw.trim()) t.setAttribute("data-ws-tip", raw);
+        t.removeAttribute("title");
+      }
+      var text = t.getAttribute("data-ws-tip") || "";
+      if (!text) return;
+      if (curEl === t) return;
+      curEl = t;
+      clearTimeout(showTimer);
+      showTimer = setTimeout(function () {
+        if (curEl !== t) return;
+        tip.innerHTML = formatTipHtml(text);
+        tip.hidden = false;
+        placeTip(t);
+        void tip.offsetWidth;
+        tip.classList.add("open");
+      }, 220);
+    }, true);
+
+    document.addEventListener("pointerout", function (e) {
+      if (!curEl) return;
+      var rel = e.relatedTarget;
+      if (rel && curEl.contains(rel)) return;
+      hideTip();
+    }, true);
+    document.addEventListener("pointerdown", hideTip, true);
+    window.addEventListener("blur", hideTip);
+  })();
+
+  /* ---------------------------------------------------------- 快捷命令面板（Ctrl+K） */
+  (function initCommandPalette() {
+    var mask = $("#cmdPalMask");
+    var inp = $("#cmdPalInput");
+    var list = $("#cmdPalList");
+    if (!mask || !inp || !list) return;
+    var activeIdx = 0;
+    var filtered = [];
+    var closeTimer = 0;
+
+    function collectCommands() {
+      var cmds = [
+        { label: "切换到「日常」写作", cat: "模式", kbd: "Ctrl+2", ico: "#i-pen", act: function () { setMode("daily"); } },
+        { label: "切换到「连载」写作", cat: "模式", kbd: "Ctrl+3", ico: "#i-bolt", act: function () { setMode("serial"); } },
+        { label: "切换到「阅读」书库", cat: "模式", kbd: "Ctrl+1", ico: "#i-book", act: function () { setMode("read"); } },
+        { label: "打开「设定」- 角色卡", cat: "设定", ico: "#i-lore", act: function () { setMode("lore"); var b = $('.lore-subitem[data-lsub="characters"]'); if (b) b.click(); } },
+        { label: "打开「设定」- 世界观", cat: "设定", ico: "#i-lore", act: function () { setMode("lore"); var b = $('.lore-subitem[data-lsub="entries"]'); if (b) b.click(); } },
+        { label: "打开「设定」- 大纲与伏笔", cat: "设定", ico: "#i-outline-win", act: function () { setMode("lore"); var b = $('.lore-subitem[data-lsub="outlines"]'); if (b) b.click(); } },
+        { label: "打开「设定」- 时间线", cat: "设定", ico: "#i-list", act: function () { setMode("lore"); var b = $('.lore-subitem[data-lsub="timeline"]'); if (b) b.click(); } },
+        { label: "打开「设定」- 世界地图", cat: "设定", ico: "#i-lore", act: function () { setMode("lore"); var b = $('.lore-subitem[data-lsub="map"]'); if (b) b.click(); } },
+        { label: "大纲速览小窗", cat: "写作", kbd: "Alt+O", ico: "#i-outline-win", act: function () { if (typeof window.toggleOutlineFloat === "function") window.toggleOutlineFloat(); } },
+        { label: (document.body.classList.contains("typewriter-on") ? "关闭" : "开启") + "打字机模式", cat: "写作", ico: "#i-typewriter", act: function () { var b = $("#btnTypewriter") || $("#stTypewriter"); if (b) b.click(); } },
+        { label: (document.body.classList.contains("focus") ? "退出" : "进入") + "专注模式", cat: "写作", kbd: "F9", ico: "#i-focus", act: function () { var b = $("#btnFocus") || $("#stFocus"); if (b) b.click(); } },
+        { label: "资料速查", cat: "写作", ico: "#i-quickref", act: function () { var b = $("#btnQuickRef"); if (b) b.click(); } },
+        { label: "灵感卡片", cat: "写作", ico: "#i-idea", act: function () { var b = $("#btnIdeas"); if (b) b.click(); } },
+        { label: "一键排版", cat: "写作", kbd: "Ctrl+Shift+L", ico: "#i-format", act: function () { var b = $("#btnFormatDoc"); if (b) b.click(); } },
+        { label: "错别字与标点检查", cat: "写作", ico: "#i-spell", act: function () { var b = $("#btnTypoCheck"); if (b) b.click(); } },
+        { label: "查找与替换", cat: "写作", kbd: "Ctrl+F", ico: "#i-search", act: function () { var b = $("#btnFind"); if (b) b.click(); } },
+        { label: "立即保存", cat: "文件", kbd: "Ctrl+S", ico: "#i-save", act: function () { var b = $(".js-save"); if (b) b.click(); } },
+        { label: "全局搜索", cat: "导航", kbd: "Ctrl+K", ico: "#i-search", act: function () { var b = $("#btnGlobalSearch"); if (b) b.click(); } },
+        { label: "打开软件设置", cat: "系统", ico: "#i-gear", act: function () { var b = $("#btnTheme"); if (b) b.click(); } },
+        { label: "打开回收站", cat: "系统", ico: "#i-trash", act: function () { var b = $("#btnRecycle"); if (b) b.click(); } }
+      ];
+      $$("#themeGrid .theme-chip").forEach(function (chip) {
+        var name = (chip.textContent || "").trim();
+        if (!name) return;
+        cmds.push({
+          label: "切换主题：" + name,
+          cat: "主题",
+          ico: "#i-palette",
+          act: function () { chip.click(); }
+        });
+      });
+      return cmds;
+    }
+
+    function render(kw) {
+      var all = collectCommands();
+      var q = (kw || "").trim().toLowerCase();
+      filtered = q
+        ? all.filter(function (c) { return (c.label + " " + c.cat + " " + (c.kbd || "")).toLowerCase().indexOf(q) >= 0; })
+        : all;
+      activeIdx = 0;
+      if (!filtered.length) {
+        list.innerHTML = '<div class="cp-empty">没有匹配的命令</div>';
+        return;
+      }
+      list.innerHTML = filtered.map(function (c, i) {
+        return '<button type="button" class="cp-item' + (i === 0 ? " on" : "") + '" data-ci="' + i + '" role="option">' +
+          '<svg class="ico cp-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="' + esc(c.ico) + '"/></svg>' +
+          '<span class="cp-lbl">' + esc(c.label) + '</span>' +
+          '<span class="cp-cat">' + esc(c.cat) + '</span>' +
+          (c.kbd ? '<span class="kbd">' + esc(c.kbd) + "</span>" : "") +
+        "</button>";
+      }).join("");
+    }
+
+    function highlight(idx) {
+      if (!filtered.length) return;
+      activeIdx = (idx + filtered.length) % filtered.length;
+      $$("#cmdPalList .cp-item").forEach(function (el, i) {
+        el.classList.toggle("on", i === activeIdx);
+        if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    function runItem(idx) {
+      var cmd = filtered[idx];
+      closePalette();
+      if (cmd && typeof cmd.act === "function") cmd.act();
+    }
+
+    function openPalette() {
+      clearTimeout(closeTimer);
+      mask.hidden = false;
+      inp.value = "";
+      render("");
+      void mask.offsetWidth;
+      mask.classList.add("open");
+      inp.focus();
+    }
+
+    function closePalette() {
+      clearTimeout(closeTimer);
+      mask.classList.remove("open");
+      closeTimer = setTimeout(function () {
+        if (!mask.classList.contains("open")) mask.hidden = true;
+      }, 170);
+    }
+
+    window.openCommandPalette = openPalette;
+    window.closeCommandPalette = closePalette;
+    window.toggleCommandPalette = function () {
+      if (mask.hidden || !mask.classList.contains("open")) openPalette();
+      else closePalette();
+    };
+
+    inp.addEventListener("input", function () { render(inp.value); });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); highlight(activeIdx + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlight(activeIdx - 1); }
+      else if (e.key === "Enter") { e.preventDefault(); runItem(activeIdx); }
+      else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+    });
+    list.addEventListener("click", function (e) {
+      var btn = e.target.closest(".cp-item");
+      if (!btn) return;
+      runItem(parseInt(btn.dataset.ci, 10) || 0);
+    });
+    mask.addEventListener("mousedown", function (e) {
+      if (e.target === mask) closePalette();
+    });
   })();
