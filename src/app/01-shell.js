@@ -772,11 +772,37 @@
     if (!box) return;
     var POS_KEY = "ws.outlineFloatPos";
     var WORK_KEY = "ws.outlineFloatWork";
+    var GHOST_KEY = "ws.outlineFloatGhost";
     var onlyFore = false;
+    var searchKw = "";
     var cachedLore = null;
     var cachedWorks = [];
     var curWorkId = "";
     var saveTimer = 0;
+
+    /* 打字机模式开关 */
+    var btnTw = $("#stTypewriter");
+    var TW_KEY = "ws.typewriter";
+    function syncTw(on) {
+      document.body.classList.toggle("typewriter-on", !!on);
+      if (btnTw) btnTw.classList.toggle("on", !!on);
+      try { localStorage.setItem(TW_KEY, on ? "1" : "0"); } catch (e) {}
+    }
+    try { if (localStorage.getItem(TW_KEY) === "1") syncTw(true); } catch (e) {}
+    if (btnTw) btnTw.addEventListener("click", function () { syncTw(!document.body.classList.contains("typewriter-on")); });
+
+    /* 幽灵半透明开关 */
+    var btnGhost = $("#ofBtnGhost");
+    function syncGhost(on) {
+      box.classList.toggle("ghost", !!on);
+      if (btnGhost) {
+        btnGhost.classList.toggle("on", !!on);
+        btnGhost.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      try { localStorage.setItem(GHOST_KEY, on ? "1" : "0"); } catch (e) {}
+    }
+    try { if (localStorage.getItem(GHOST_KEY) === "1") syncGhost(true); } catch (e) {}
+    if (btnGhost) btnGhost.addEventListener("click", function () { syncGhost(!box.classList.contains("ghost")); });
 
     function zFactor() {
       var z = parseFloat(document.body.style.zoom) || 1;
@@ -841,24 +867,31 @@
       if (onlyFore) {
         items = items.filter(function (o) { return o.foreshadow && !o.resolved; });
       }
+      if (searchKw) {
+        var kw = searchKw.toLowerCase();
+        items = items.filter(function (o) {
+          var hay = ((o.title || "") + " " + (o.notes || "") + " " + (o.foreshadow || "") + " " + (o.volume || "")).toLowerCase();
+          return hay.indexOf(kw) >= 0;
+        });
+      }
       if (cntEl) cntEl.textContent = String(items.length);
       if (!listEl) return;
       if (!items.length) {
-        listEl.innerHTML = '<div class="of-empty">' + (onlyFore ? "暂无未回收伏笔" : "暂无大纲节点") + "</div>";
+        listEl.innerHTML = '<div class="of-empty">' + (searchKw ? "没有匹配的节点" : (onlyFore ? "暂无未回收伏笔" : "暂无大纲节点")) + "</div>";
         return;
       }
       var toneMap = { sugar: "发糖", knife: "刀子", hype: "高燃" };
       listEl.innerHTML = items.map(function (o) {
         var tone = o.tone && toneMap[o.tone] ? '<span class="of-badge">' + esc(toneMap[o.tone]) + "</span>" : "";
         var fore = o.foreshadow
-          ? '<span class="of-badge ' + (o.resolved ? "fore-done" : "fore-open") + '">' + (o.resolved ? "已回收" : "未回收伏笔") + "</span>"
+          ? '<span class="of-badge js-of-fore ' + (o.resolved ? "fore-done" : "fore-open") + '" data-oid="' + esc(o.id) + '" title="点击切换已回收/未回收">' + (o.resolved ? "已回收" : "未回收伏笔") + "</span>"
           : "";
         var detail = [];
         if (o.volume) detail.push("分卷：" + o.volume);
         if (o.notes) detail.push(o.notes);
         if (o.foreshadow) detail.push("伏笔：" + o.foreshadow);
         var detailTxt = detail.length ? detail.join("\n") : "暂无节点备忘，可在「设定 → 大纲与伏笔」补充";
-        return '<div class="of-item">' +
+        return '<div class="of-item" data-oid="' + esc(o.id) + '">' +
           '<div class="of-item-top">' +
             '<span class="of-item-caret" aria-hidden="true">▸</span>' +
             '<span class="of-item-title">' + esc(o.title || "未命名节点") + "</span>" +
@@ -947,8 +980,72 @@
         window.openMenu(items, { anchor: this, placement: "down" });
       });
     }
+    if ($("#ofSearch")) {
+      $("#ofSearch").addEventListener("input", function () {
+        searchKw = (this.value || "").trim();
+        var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || cachedWorks[0] || null;
+        renderWorkContent(cur);
+      });
+    }
+    if ($("#ofBtnAddNode") && $("#ofQuickAdd")) {
+      $("#ofBtnAddNode").addEventListener("click", function () {
+        var qa = $("#ofQuickAdd");
+        qa.hidden = !qa.hidden;
+        if (!qa.hidden && $("#ofNewTitle")) $("#ofNewTitle").focus();
+      });
+      if ($("#ofNewCancel")) $("#ofNewCancel").addEventListener("click", function () { $("#ofQuickAdd").hidden = true; });
+      if ($("#ofNewSave")) {
+        $("#ofNewSave").addEventListener("click", function () {
+          var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || cachedWorks[0] || null;
+          if (!cur || !cachedLore) return;
+          var title = ($("#ofNewTitle") && $("#ofNewTitle").value.trim()) || ("大纲节点 " + ((cur.outlines || []).length + 1));
+          var fore = ($("#ofNewFore") && $("#ofNewFore").value.trim()) || "";
+          var notes = ($("#ofNewNotes") && $("#ofNewNotes").value.trim()) || "";
+          if (!Array.isArray(cur.outlines)) cur.outlines = [];
+          cur.outlines.push({
+            id: "o_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+            volume: "第一卷",
+            title: title,
+            status: "idea",
+            tone: "setup",
+            foreshadow: fore,
+            resolved: false,
+            notes: notes,
+            updated: new Date().toISOString().slice(0, 16).replace("T", " ")
+          });
+          if ($("#ofNewTitle")) $("#ofNewTitle").value = "";
+          if ($("#ofNewFore")) $("#ofNewFore").value = "";
+          if ($("#ofNewNotes")) $("#ofNewNotes").value = "";
+          $("#ofQuickAdd").hidden = true;
+          renderWorkContent(cur);
+          if (window.WSAPI && typeof window.WSAPI.saveLore === "function") {
+            window.WSAPI.saveLore(cachedLore).then(function () {
+              if ($("#ofSaveState")) $("#ofSaveState").textContent = "已添加";
+              if (window.WSLore && typeof window.WSLore.reload === "function") window.WSLore.reload();
+            }).catch(function () {});
+          }
+        });
+      }
+    }
     if ($("#ofList")) {
       $("#ofList").addEventListener("click", function (e) {
+        var foreBadge = e.target.closest(".js-of-fore");
+        if (foreBadge) {
+          e.stopPropagation();
+          var oid = foreBadge.dataset.oid;
+          var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || null;
+          var node = cur && (cur.outlines || []).find(function (x) { return x.id === oid; });
+          if (!node || !cachedLore) return;
+          node.resolved = !node.resolved;
+          renderWorkContent(cur);
+          if (window.WSAPI && typeof window.WSAPI.saveLore === "function") {
+            window.WSAPI.saveLore(cachedLore).then(function () {
+              if ($("#ofSaveState")) $("#ofSaveState").textContent = node.resolved ? "伏笔已回收" : "标为未回收";
+              if (window.WSLore && typeof window.WSLore.reload === "function") window.WSLore.reload();
+            }).catch(function () {});
+          }
+          return;
+        }
         var it = e.target.closest(".of-item");
         if (it) it.classList.toggle("open");
       });

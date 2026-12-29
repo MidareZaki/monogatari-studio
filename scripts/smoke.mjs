@@ -106,9 +106,26 @@ try {
   const btnOutlineVis = await page.locator("#btnOutlineFloat").isVisible();
   await page.keyboard.press("Alt+o");
   const altOOpen = await waitUntil(async () => await page.locator("#outlineFloat").isVisible(), 2000);
+  await page.locator("#ofBtnGhost").click();
+  const ofGhost = await page.evaluate(() => document.querySelector("#outlineFloat").classList.contains("ghost"));
+  await page.locator("#ofBtnGhost").click();
+  await page.locator("#ofBtnAddNode").click();
+  await page.fill("#ofNewTitle", "冒烟测试节点");
+  await page.fill("#ofNewFore", "测试伏笔");
+  await page.fill("#ofNewNotes", "节点备忘内容");
+  await page.locator("#ofNewSave").click();
+  const nodeAdded = await waitUntil(async () => (await page.locator("#ofList .of-item").count()) >= 1, 2000);
+  await page.locator("#ofList .of-item").first().click();
+  const nodeExpanded = await page.locator("#ofList .of-item .of-item-detail").first().isVisible();
+  await page.locator("#ofList .js-of-fore").first().click();
+  const foreToggled = await waitUntil(async () => (await page.locator("#ofList .js-of-fore").first().textContent()) === "已回收", 2000);
   await page.keyboard.press("Alt+o");
   const altOClosed = await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
-  ok("大纲小窗：工具栏按钮与 Alt+O 快捷键可用", btnOutlineVis && altOOpen && altOClosed);
+  await page.locator("#stTypewriter").click();
+  const twOn = await page.evaluate(() => document.body.classList.contains("typewriter-on"));
+  await page.locator("#stTypewriter").click();
+  ok("大纲小窗：工具栏按钮、Alt+O、幽灵模式、新建节点与伏笔切换及打字机模式可用",
+    btnOutlineVis && altOOpen && ofGhost && nodeAdded && nodeExpanded && foreToggled && altOClosed && twOn);
 
   /* 阅读：导入的书能打开 */
   await page.locator('.navitem[data-mode="read"]').click();

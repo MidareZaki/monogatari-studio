@@ -667,6 +667,7 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
 }
 .outline-float[hidden] { display: none !important; }
 .outline-float.is-drag { opacity: .94; user-select: none; }
+.outline-float.ghost:not(:hover):not(:focus-within) { opacity: .42; }
 .outline-float.mini {
   height: auto !important;
   min-height: 0 !important;
@@ -790,3 +791,60 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
 }
 .of-item.open .of-item-detail { display: block; }
 .of-empty { font-size: 12px; color: var(--sub); text-align: center; padding: 14px 6px; }
+.of-search {
+  margin-left: auto;
+  width: 112px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--face-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: none;
+}
+.of-search:focus { border-color: var(--accent); width: 136px; }
+.of-add-btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+  flex: none;
+}
+.of-add-btn:hover { filter: brightness(1.06); }
+.of-quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--face-2);
+  border: 1px solid var(--line-strong);
+}
+.of-quick-add[hidden] { display: none; }
+.of-quick-add input,
+.of-quick-add textarea {
+  width: 100%;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--face-3);
+  color: var(--text);
+  font-family: inherit;
+  outline: none;
+}
+.of-quick-add input:focus,
+.of-quick-add textarea:focus { border-color: var(--accent); }
+.of-qa-foot { display: flex; justify-content: flex-end; gap: 6px; }
+.of-qa-foot .btn { height: 24px; padding: 0 10px; font-size: 11.5px; }
+.of-badge.fore-open,
+.of-badge.fore-done { cursor: pointer; }
+.of-badge.fore-open:hover,
+.of-badge.fore-done:hover { filter: brightness(1.1); }

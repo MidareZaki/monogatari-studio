@@ -370,6 +370,21 @@
           if (u.view === cmSerial && (u.selectionSet || u.docChanged) && typeof syncStyleToolbarActive === "function") {
             syncStyleToolbarActive(u.state);
           }
+          if ((u.selectionSet || u.docChanged) && document.body.classList.contains("typewriter-on")) {
+            requestAnimationFrame(function () {
+              try {
+                var head = u.state.selection.main.head;
+                var coords = u.view.coordsAtPos(head);
+                if (!coords) return;
+                var scroller = u.view.dom && u.view.dom.closest(".editorwrap, .serial-editwrap") || u.view.scrollDOM;
+                if (!scroller) return;
+                var sr = scroller.getBoundingClientRect();
+                var targetTop = sr.top + sr.height * 0.42;
+                var delta = coords.top - targetTop;
+                if (Math.abs(delta) > 18) scroller.scrollTop += delta;
+              } catch (_e) {}
+            });
+          }
         })
       ].concat(textStyleExt(), dividerDecoExt()),
       parent: host

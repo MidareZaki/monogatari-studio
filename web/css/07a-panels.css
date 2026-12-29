@@ -412,6 +412,13 @@ body.focus .statusbar {
   transition: opacity var(--t-fast) ease;
 }
 body.focus .statusbar:hover { opacity: 1; }
+body.focus .statusbar .sttoday,
+body.focus .statusbar .st-timer { display: none; }
+
+/* 打字机聚焦模式：非当前行略降对比度，视线锁定正在写的那一行 */
+body.typewriter-on .cm-line { transition: opacity .16s ease; }
+body.typewriter-on .cm-line:not(.cm-activeLine) { opacity: .48; }
+body.typewriter-on .cm-line.cm-activeLine { opacity: 1; }
 
 .focus-exit {
   position: fixed;

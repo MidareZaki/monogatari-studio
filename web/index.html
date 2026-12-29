@@ -1120,7 +1120,8 @@
           <button type="button" class="st-tm-btn" id="stTimerBtn" title="写作计时器：左键开始/暂停，右键重置"><span class="st-tm-dot" aria-hidden="true"></span><span id="stTimerVal">25:00</span></button>
           <button type="button" class="st-tm-dur" id="stTimerDur" title="切换计时模式">▾</button>
         </span>
-        <button class="stfocus" id="stOutline" title="大纲速览小窗（Alt+O）" aria-label="大纲小窗">大纲</button>
+        <button class="stfocus" id="stOutline" title="大纲速览小窗（Alt+O / Ctrl+Shift+O）" aria-label="大纲小窗">大纲</button>
+        <button class="stfocus" id="stTypewriter" title="打字机居中与当前行聚焦" aria-label="打字机模式">打字机</button>
         <button class="stfocus" id="stFocus" title="专注模式（F9）" aria-label="专注模式">专注 F9</button>
         <span class="stright" id="stRight">12:34</span>
       </span>
@@ -1771,6 +1772,7 @@
         <button type="button" class="of-work-btn" id="ofWorkBtn" title="切换设定作品"><span id="ofWorkName">我的第一部作品</span> ▾</button>
       </div>
       <div class="of-head-r">
+        <button type="button" class="of-ic" id="ofBtnGhost" title="幽灵半透明（移开鼠标变透明，不遮正文）" aria-pressed="false">透</button>
         <button type="button" class="of-ic" id="ofBtnFore" title="只看未回收伏笔" aria-pressed="false">伏</button>
         <button type="button" class="of-ic" id="ofBtnRefresh" title="刷新大纲数据" aria-label="刷新">↻</button>
         <button type="button" class="of-ic" id="ofBtnMini" title="折叠 / 展开" aria-label="折叠">—</button>
@@ -1783,7 +1785,21 @@
         <textarea class="of-draft-ta" id="ofDraft" rows="4" placeholder="在这里直接查看或编辑整部作品的总纲…" spellcheck="false"></textarea>
       </div>
       <div class="of-nodes-wrap">
-        <div class="of-sec-lbl">大纲节点与伏笔 <span id="ofNodeCnt">0</span></div>
+        <div class="of-sec-lbl">
+          <span>大纲节点与伏笔</span>
+          <span id="ofNodeCnt">0</span>
+          <input type="text" class="of-search" id="ofSearch" placeholder="筛选…" spellcheck="false" aria-label="筛选大纲节点">
+          <button type="button" class="of-add-btn" id="ofBtnAddNode" title="快速新建大纲节点">＋ 节点</button>
+        </div>
+        <div class="of-quick-add" id="ofQuickAdd" hidden>
+          <input type="text" id="ofNewTitle" placeholder="节点标题（如：第三章 初遇）" maxlength="40" spellcheck="false">
+          <input type="text" id="ofNewFore" placeholder="伏笔内容（选填）" maxlength="60" spellcheck="false">
+          <textarea id="ofNewNotes" rows="2" placeholder="节点备忘（选填）" spellcheck="false"></textarea>
+          <div class="of-qa-foot">
+            <button type="button" class="btn ghost" id="ofNewCancel">取消</button>
+            <button type="button" class="btn accent" id="ofNewSave">添加</button>
+          </div>
+        </div>
         <div class="of-list" id="ofList"></div>
       </div>
     </div>
