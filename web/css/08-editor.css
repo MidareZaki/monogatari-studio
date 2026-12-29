@@ -688,17 +688,21 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
 .outline-float.mini .of-head { border-bottom-color: transparent; }
 .of-head-l { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
 .of-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-.of-work-sel {
-  max-width: 140px;
+.of-work-btn {
+  max-width: 150px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 11px;
   color: var(--sub);
   background: var(--face-3);
   border: 1px solid var(--line);
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.of-work-btn:hover { color: var(--text); border-color: var(--line-strong); }
 .of-head-r { display: flex; align-items: center; gap: 2px; flex: none; }
 .of-ic {
   width: 24px; height: 24px; border: 0; border-radius: 6px;
@@ -731,20 +735,32 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
   background: var(--face-2); border: 1px solid var(--line);
   font-size: 10px; font-variant-numeric: tabular-nums;
 }
-.of-draft {
+.of-save-state {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ok);
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+.of-draft-ta {
+  width: 100%;
+  min-height: 86px;
+  max-height: 220px;
   font-size: 12.5px;
   line-height: 1.65;
   color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-word;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border-radius: 8px;
   background: var(--face-2);
   border: 1px solid var(--line);
-  max-height: 92px;
-  overflow-y: auto;
+  resize: vertical;
+  font-family: inherit;
+  outline: none;
+  transition: border-color var(--t-fast) ease;
 }
-.of-draft.empty { color: var(--sub); font-style: italic; }
+.of-draft-ta:focus { border-color: var(--accent); }
 .of-list { display: flex; flex-direction: column; gap: 5px; }
 .of-item {
   border-radius: 8px;
@@ -756,6 +772,8 @@ body.no-anim .pomo-float.is-run .pomo-dot { animation: none !important; transiti
 }
 .of-item:hover { border-color: var(--line-strong); background: var(--hover); }
 .of-item-top { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.of-item-caret { font-size: 10px; color: var(--sub); transition: transform .16s ease; flex: none; }
+.of-item.open .of-item-caret { transform: rotate(90deg); color: var(--accent); }
 .of-item-title { font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .of-item-time { font-size: 10.5px; color: var(--sub); margin-left: auto; flex: none; }
 .of-badge {

@@ -764,15 +764,19 @@
     syncUI();
   })();
 
-  /* ---------------------------------------------------------- 可拖动悬浮大纲小窗（Alt+O / 状态栏按钮） */
+  /* ---------------------------------------------------------- 可拖动悬浮大纲小窗（Alt+O / Ctrl+Shift+O / 工具栏按钮） */
   (function initOutlineFloat() {
     var box = $("#outlineFloat");
-    var btnToggle = $("#stOutline");
+    var btnStatus = $("#stOutline");
+    var btnTool = $("#btnOutlineFloat");
     if (!box) return;
     var POS_KEY = "ws.outlineFloatPos";
     var WORK_KEY = "ws.outlineFloatWork";
     var onlyFore = false;
+    var cachedLore = null;
     var cachedWorks = [];
+    var curWorkId = "";
+    var saveTimer = 0;
 
     function zFactor() {
       var z = parseFloat(document.body.style.zoom) || 1;
@@ -814,19 +818,24 @@
     }
 
     function renderWorkContent(work) {
+      var nameEl = $("#ofWorkName");
       var draftEl = $("#ofDraft");
       var listEl = $("#ofList");
       var cntEl = $("#ofNodeCnt");
+      var saveEl = $("#ofSaveState");
+      if (saveEl) saveEl.textContent = "";
       if (!work) {
-        if (draftEl) { draftEl.textContent = "暂无设定作品，可在「设定」中新建作品与大纲。"; draftEl.classList.add("empty"); }
+        if (nameEl) nameEl.textContent = "暂无作品";
+        if (draftEl) { draftEl.value = ""; draftEl.disabled = true; }
         if (listEl) listEl.innerHTML = "";
         if (cntEl) cntEl.textContent = "0";
         return;
       }
-      var draft = String(work.outlineDraft || "").trim();
+      curWorkId = work.id;
+      if (nameEl) nameEl.textContent = work.name || "未命名作品";
       if (draftEl) {
-        draftEl.textContent = draft || "暂无总纲内容（可在「设定 → 大纲与伏笔」编写总纲）";
-        draftEl.classList.toggle("empty", !draft);
+        draftEl.disabled = false;
+        if (document.activeElement !== draftEl) draftEl.value = String(work.outlineDraft || "");
       }
       var items = (work.outlines || []).slice();
       if (onlyFore) {
@@ -845,15 +854,18 @@
           ? '<span class="of-badge ' + (o.resolved ? "fore-done" : "fore-open") + '">' + (o.resolved ? "已回收" : "未回收伏笔") + "</span>"
           : "";
         var detail = [];
-        if (o.detail) detail.push(o.detail);
+        if (o.volume) detail.push("分卷：" + o.volume);
+        if (o.notes) detail.push(o.notes);
         if (o.foreshadow) detail.push("伏笔：" + o.foreshadow);
+        var detailTxt = detail.length ? detail.join("\n") : "暂无节点备忘，可在「设定 → 大纲与伏笔」补充";
         return '<div class="of-item">' +
           '<div class="of-item-top">' +
+            '<span class="of-item-caret" aria-hidden="true">▸</span>' +
             '<span class="of-item-title">' + esc(o.title || "未命名节点") + "</span>" +
             tone + fore +
             (o.time ? '<span class="of-item-time">' + esc(o.time) + "</span>" : "") +
           "</div>" +
-          (detail.length ? '<div class="of-item-detail">' + esc(detail.join("\n")) + "</div>" : "") +
+          '<div class="of-item-detail">' + esc(detailTxt) + "</div>" +
         "</div>";
       }).join("");
     }
@@ -862,24 +874,39 @@
       if (!window.WSAPI || typeof window.WSAPI.lore !== "function") return;
       window.WSAPI.lore().then(function (res) {
         var lore = (res && res.lore) || res || {};
+        cachedLore = lore;
         var works = lore.works || [];
         cachedWorks = works;
-        var sel = $("#ofWorkSel");
         var wid = pickDefaultWorkId(works, lore.activeWorkId);
-        if (sel) {
-          sel.innerHTML = works.map(function (w) {
-            return '<option value="' + esc(w.id) + '">' + esc(w.name || "未命名作品") + "</option>";
-          }).join("");
-          if (wid) sel.value = wid;
-        }
         var cur = works.find(function (w) { return w.id === wid; }) || works[0] || null;
         renderWorkContent(cur);
       }).catch(function () {});
     }
 
+    function saveDraftSoon() {
+      var draftEl = $("#ofDraft");
+      var saveEl = $("#ofSaveState");
+      if (!draftEl || !cachedLore || !curWorkId) return;
+      var cur = cachedWorks.find(function (w) { return w.id === curWorkId; });
+      if (!cur) return;
+      cur.outlineDraft = draftEl.value;
+      if (saveEl) saveEl.textContent = "保存中…";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () {
+        if (!window.WSAPI || typeof window.WSAPI.saveLore !== "function") return;
+        window.WSAPI.saveLore(cachedLore).then(function () {
+          if (saveEl) saveEl.textContent = "已保存";
+          if (window.WSLore && typeof window.WSLore.reload === "function") window.WSLore.reload();
+        }).catch(function () {
+          if (saveEl) saveEl.textContent = "保存失败";
+        });
+      }, 450);
+    }
+
     function setOpen(on) {
       box.hidden = !on;
-      if (btnToggle) btnToggle.classList.toggle("on", on);
+      if (btnStatus) btnStatus.classList.toggle("on", on);
+      if (btnTool) btnTool.classList.toggle("on", on);
       if (on) {
         placeDefault();
         refreshOutline();
@@ -887,27 +914,37 @@
     }
     window.toggleOutlineFloat = function () { setOpen(box.hidden); };
 
-    if (btnToggle) btnToggle.addEventListener("click", function () { setOpen(box.hidden); });
+    if (btnStatus) btnStatus.addEventListener("click", function () { setOpen(box.hidden); });
+    if (btnTool) btnTool.addEventListener("click", function () { setOpen(box.hidden); });
     if ($("#ofBtnClose")) $("#ofBtnClose").addEventListener("click", function () { setOpen(false); });
     if ($("#ofBtnMini")) $("#ofBtnMini").addEventListener("click", function () { box.classList.toggle("mini"); });
     if ($("#ofBtnRefresh")) $("#ofBtnRefresh").addEventListener("click", refreshOutline);
+    if ($("#ofDraft")) $("#ofDraft").addEventListener("input", saveDraftSoon);
     if ($("#ofBtnFore")) {
       $("#ofBtnFore").addEventListener("click", function () {
         onlyFore = !onlyFore;
         this.classList.toggle("on", onlyFore);
         this.setAttribute("aria-pressed", onlyFore ? "true" : "false");
-        var sel = $("#ofWorkSel");
-        var wid = sel ? sel.value : "";
-        var cur = cachedWorks.find(function (w) { return w.id === wid; }) || cachedWorks[0] || null;
+        var cur = cachedWorks.find(function (w) { return w.id === curWorkId; }) || cachedWorks[0] || null;
         renderWorkContent(cur);
       });
     }
-    if ($("#ofWorkSel")) {
-      $("#ofWorkSel").addEventListener("change", function () {
-        var wid = this.value;
-        try { localStorage.setItem(WORK_KEY, wid); } catch (e) {}
-        var cur = cachedWorks.find(function (w) { return w.id === wid; }) || null;
-        renderWorkContent(cur);
+    if ($("#ofWorkBtn")) {
+      $("#ofWorkBtn").addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (!cachedWorks.length || typeof window.openMenu !== "function") return;
+        var items = cachedWorks.map(function (w) {
+          return {
+            label: w.name || "未命名作品",
+            checked: w.id === curWorkId,
+            act: function () {
+              curWorkId = w.id;
+              try { localStorage.setItem(WORK_KEY, w.id); } catch (err) {}
+              renderWorkContent(w);
+            }
+          };
+        });
+        window.openMenu(items, { anchor: this, placement: "down" });
       });
     }
     if ($("#ofList")) {
@@ -947,14 +984,18 @@
     }
 
     document.addEventListener("keydown", function (e) {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "o" || e.key === "O")) {
+      var k = (e.key || "").toLowerCase();
+      var isAltO = e.altKey && !e.ctrlKey && !e.metaKey && k === "o";
+      var isCtrlShiftO = e.ctrlKey && e.shiftKey && !e.altKey && k === "o";
+      if (isAltO || isCtrlShiftO) {
         var m = document.body.dataset.mode;
         if (m === "daily" || m === "serial") {
           e.preventDefault();
+          e.stopPropagation();
           setOpen(box.hidden);
         }
       }
-    });
+    }, true);
   })();
 
   /* ---------------------------------------------------------- 打字音效 & 氛围音（日常与连载共用） */

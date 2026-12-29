@@ -1056,6 +1056,9 @@
       </div>
       <span class="bt-sep"></span>
       <div class="bt-group" data-group="more" role="group" aria-label="更多">
+        <button class="bt-btn" id="btnOutlineFloat" title="大纲速览小窗（Alt+O / Ctrl+Shift+O）" aria-label="大纲小窗">
+          <svg class="ico" viewBox="0 0 24 24"><use href="#i-list"/></svg>
+        </button>
         <button class="bt-btn wide" id="btnMoreTools" title="更多工具" aria-label="更多工具">
           <svg class="ico" viewBox="0 0 24 24"><use href="#i-more"/></svg><span>更多</span>
         </button>
@@ -1759,13 +1762,13 @@
     </div>
   </section>
 
-  <!-- 可拖动悬浮大纲速览小窗（日常 / 连载 / 专注模式下均可随时查阅大纲与伏笔） -->
+  <!-- 可拖动悬浮大纲速览小窗（日常 / 连载 / 专注模式下均可随时查阅与编辑总纲） -->
   <section class="outline-float" id="outlineFloat" hidden aria-label="大纲速览">
     <header class="of-head" id="outlineDragHandle">
       <div class="of-head-l">
         <span class="of-dot" aria-hidden="true"></span>
         <b>大纲速览</b>
-        <select class="of-work-sel" id="ofWorkSel" aria-label="选择设定作品"></select>
+        <button type="button" class="of-work-btn" id="ofWorkBtn" title="切换设定作品"><span id="ofWorkName">我的第一部作品</span> ▾</button>
       </div>
       <div class="of-head-r">
         <button type="button" class="of-ic" id="ofBtnFore" title="只看未回收伏笔" aria-pressed="false">伏</button>
@@ -1776,8 +1779,8 @@
     </header>
     <div class="of-body" id="ofBody">
       <div class="of-draft-wrap" id="ofDraftWrap">
-        <div class="of-sec-lbl">总纲</div>
-        <div class="of-draft" id="ofDraft">暂无总纲内容</div>
+        <div class="of-sec-lbl">总纲 <span class="of-save-state" id="ofSaveState"></span></div>
+        <textarea class="of-draft-ta" id="ofDraft" rows="4" placeholder="在这里直接查看或编辑整部作品的总纲…" spellcheck="false"></textarea>
       </div>
       <div class="of-nodes-wrap">
         <div class="of-sec-lbl">大纲节点与伏笔 <span id="ofNodeCnt">0</span></div>

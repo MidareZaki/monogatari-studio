@@ -80,6 +80,17 @@ try {
 
   await page.locator("#stOutline").click();
   const ofOpen = await waitUntil(async () => await page.locator("#outlineFloat").isVisible(), 2000);
+  const ofDraftEditable = await page.evaluate(() => {
+    const el = document.querySelector("#ofDraft");
+    return !!(el && el.tagName === "TEXTAREA" && el.getBoundingClientRect().height >= 60);
+  });
+  await page.locator("#ofWorkBtn").click();
+  const ofWorkMenuTop = await page.evaluate(() => {
+    const m = document.querySelector("#menu");
+    const f = document.querySelector("#outlineFloat");
+    return !!(m && f && Number(getComputedStyle(m).zIndex || 0) > Number(getComputedStyle(f).zIndex || 0));
+  });
+  await page.keyboard.press("Escape");
   const ob0 = await page.locator("#outlineFloat").boundingBox();
   const dh = await page.locator("#outlineDragHandle").boundingBox();
   await page.mouse.move(dh.x + dh.width / 2, dh.y + dh.height / 2);
@@ -89,9 +100,15 @@ try {
   const ob1 = await page.locator("#outlineFloat").boundingBox();
   await page.locator("#ofBtnClose").click();
   const ofClosed = await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
-  ok("大纲小窗：专注模式下可打开、拖动与关闭", ofOpen && ob1.x > ob0.x + 20 && ofClosed);
+  ok("大纲小窗：专注模式下可打开、编辑总纲、顶层切作品、拖动与关闭", ofOpen && ofDraftEditable && ofWorkMenuTop && ob1.x > ob0.x + 20 && ofClosed);
   await page.keyboard.press("F9");
   await waitUntil(async () => !(await page.evaluate(() => document.body.classList.contains("focus"))), 2000);
+  const btnOutlineVis = await page.locator("#btnOutlineFloat").isVisible();
+  await page.keyboard.press("Alt+o");
+  const altOOpen = await waitUntil(async () => await page.locator("#outlineFloat").isVisible(), 2000);
+  await page.keyboard.press("Alt+o");
+  const altOClosed = await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
+  ok("大纲小窗：工具栏按钮与 Alt+O 快捷键可用", btnOutlineVis && altOOpen && altOClosed);
 
   /* 阅读：导入的书能打开 */
   await page.locator('.navitem[data-mode="read"]').click();

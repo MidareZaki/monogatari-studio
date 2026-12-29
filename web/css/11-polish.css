@@ -536,6 +536,7 @@ body[data-mode="serial"]:not(.settings-open):not(.trash-open) .bt-btn.on {
 .ctxmenu,
 .insmenu,
 .menu {
+  z-index: 260;
   transform: scale(.92);
   transition: opacity var(--t-fast) ease-out,
               transform .24s cubic-bezier(.22, 1.35, .36, 1);
