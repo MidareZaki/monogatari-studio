@@ -371,25 +371,37 @@
             syncStyleToolbarActive(u.state);
           }
           if ((u.selectionSet || u.docChanged) && document.body.classList.contains("typewriter-on")) {
-            requestAnimationFrame(function () {
-              try {
-                var head = u.state.selection.main.head;
-                var coords = u.view.coordsAtPos(head);
-                if (!coords) return;
-                var scroller = u.view.dom && u.view.dom.closest(".editorwrap, .serial-editwrap") || u.view.scrollDOM;
-                if (!scroller) return;
-                var sr = scroller.getBoundingClientRect();
-                var targetTop = sr.top + sr.height * 0.42;
-                var delta = coords.top - targetTop;
-                if (Math.abs(delta) > 18) scroller.scrollTop += delta;
-              } catch (_e) {}
-            });
+            centerTypewriterView(u.view);
           }
         })
       ].concat(textStyleExt(), dividerDecoExt()),
       parent: host
     });
   }
+
+  function centerTypewriterView(view, focusFirst) {
+    if (!view) return;
+    if (focusFirst && typeof view.focus === "function") {
+      try { view.focus(); } catch (_e) {}
+    }
+    requestAnimationFrame(function () {
+      try {
+        var head = view.state.selection.main.head;
+        var coords = view.coordsAtPos(head);
+        if (!coords) return;
+        var scroller = (view.dom && view.dom.closest(".editorwrap")) || view.scrollDOM;
+        if (!scroller) return;
+        var sr = scroller.getBoundingClientRect();
+        var targetTop = sr.top + sr.height * 0.42;
+        var delta = coords.top - targetTop;
+        if (Math.abs(delta) > 4) scroller.scrollTop += delta;
+      } catch (_e) {}
+    });
+  }
+  window.centerTypewriterActive = function (focusFirst) {
+    var serial = document.body.dataset.mode === "serial" || document.body.classList.contains("writing-serial");
+    centerTypewriterView(serial ? cmSerial : cmDaily, focusFirst);
+  };
 
   var DAILY_TEXT = [
     "物语工坊",

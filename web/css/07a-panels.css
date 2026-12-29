@@ -348,12 +348,18 @@ body.dark .sidedrawer { background: rgba(22, 26, 33, .97); }
 .ctxmenu.open { opacity: 1; transform: none; }
 body.dark .ctxmenu { background: var(--face-3); }
 .ctxmenu button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   padding: 7px 10px;
   text-align: left;
   font-size: 12.5px;
   color: var(--text);
   border-radius: var(--radius-xs);
 }
+.ctxmenu button .ctx-ico { width: 15px; height: 15px; flex: none; opacity: .82; }
+.ctxmenu button .ctx-lbl { flex: 1 1 auto; min-width: 0; }
+.ctxmenu button .kbd { margin-left: 10px; flex: none; }
 .ctxmenu button:hover { background: var(--hover); }
 .ctxmenu button.danger:hover { background: var(--danger); color: #fff; }
 .ctxmenu button:disabled { opacity: .42; cursor: default; }
@@ -415,9 +421,11 @@ body.focus .statusbar:hover { opacity: 1; }
 body.focus .statusbar .sttoday,
 body.focus .statusbar .st-timer { display: none; }
 
-/* 打字机聚焦模式：非当前行略降对比度，视线锁定正在写的那一行 */
+/* 打字机聚焦模式：底部留出滚动缓冲，光标始终居中，非当前行淡化聚焦 */
+body.typewriter-on .editorwrap,
+body.typewriter-on .paper-page { padding-bottom: 46vh !important; }
 body.typewriter-on .cm-line { transition: opacity .16s ease; }
-body.typewriter-on .cm-line:not(.cm-activeLine) { opacity: .48; }
+body.typewriter-on .cm-line:not(.cm-activeLine) { opacity: .42; }
 body.typewriter-on .cm-line.cm-activeLine { opacity: 1; }
 
 .focus-exit {

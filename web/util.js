@@ -144,10 +144,11 @@
       var dis = it.disabled ? " disabled" : "";
       var idAttr = it.id ? ' data-act="' + window.esc(it.id) + '"' : "";
       var chk = it.checked ? '<span class="ctx-chk" aria-hidden="true">✓</span>' : "";
+      var ico = it.icon ? '<svg class="ico ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="' + window.esc(it.icon) + '"/></svg>' : "";
       var hint = it.hint ? '<span class="kbd">' + window.esc(it.hint) + "</span>" : "";
       var title = it.title ? ' title="' + window.esc(it.title) + '"' : "";
       return '<button data-i="' + i + '"' + cls + dis + idAttr + title + ">" +
-        chk + window.esc(it.label || "") + hint + "</button>";
+        chk + ico + '<span class="ctx-lbl">' + window.esc(it.label || "") + "</span>" + hint + "</button>";
     }).join("");
 
     Array.prototype.slice.call(el.querySelectorAll(".ctx-slider-row")).forEach(function (row) {

@@ -704,10 +704,10 @@
   (function initMoreTools() {
     var btn = $("#btnMoreTools");
     if (!btn) return;
-    function item(sel, label, hint) {
+    function item(sel, label, hint, icon) {
       var el = $(sel);
       if (!el) return null;
-      return { label: label, hint: hint || "", act: function () { el.click(); } };
+      return { label: label, hint: hint || "", icon: icon || "", act: function () { el.click(); } };
     }
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -715,24 +715,43 @@
       var serial = document.body.classList.contains("writing-serial");
       var items = [];
       if (serial) {
-        items.push(item("#btnStyleFont", "更换选中文字的字体"));
+        items.push(item("#btnStyleFont", "更换选中文字的字体", "", "#i-type"));
         items.push(item("#btnStyleIndent",
           ($("#btnStyleIndent") && $("#btnStyleIndent").classList.contains("on"))
-            ? "取消首行缩进两格" : "首行缩进两格"));
-        items.push(item("#btnStyleClear", "清除选中文字的样式"));
+            ? "取消首行缩进两格" : "首行缩进两格", "", "#i-indent"));
+        items.push(item("#btnStyleClear", "清除选中文字的样式", "", "#i-clearfmt"));
         items.push({ sep: true });
       }
-      items.push(item("#btnTypoCheck", "错别字与标点检查"));
-      items.push(item("#btnFormatDoc", "一键排版", "Ctrl+Shift+L"));
-      if (serial) items.push(item("#btnInsertQuote", "插入「」", "Ctrl+Shift+["));
+      items.push(item("#btnTypoCheck", "错别字与标点检查", "", "#i-spell"));
+      items.push(item("#btnFormatDoc", "一键排版", "Ctrl+Shift+L", "#i-format"));
+      if (serial) items.push(item("#btnInsertQuote", "插入「」", "Ctrl+Shift+[", "#i-quote"));
       items.push({ sep: true });
-      items.push(item("#btnQuickRef", "资料速查"));
-      items.push(item("#btnIdeas", "灵感卡片"));
+      items.push(item("#btnQuickRef", "资料速查", "", "#i-quickref"));
+      items.push(item("#btnIdeas", "灵感卡片", "", "#i-idea"));
       items.push({ sep: true });
-      items.push(item("#btnFontCycle", "切换正文字号"));
-      if (!serial) items.push(item("#btnHistory", "历史版本"));
-      items.push(item("#stOutline", "大纲速览小窗", "Alt+O"));
-      items.push(item("#btnFocus", "专注模式", "F9"));
+      items.push(item("#btnFontCycle", "切换正文字号", "", "#i-fontsize"));
+      if (!serial) items.push(item("#btnHistory", "历史版本", "", "#i-list"));
+      items.push({
+        label: "大纲速览小窗",
+        hint: "Alt+O",
+        icon: "#i-outline-win",
+        checked: !!($("#outlineFloat") && $("#outlineFloat").classList.contains("is-open")),
+        act: function () {
+          var el = $("#btnOutlineFloat") || $("#stOutline");
+          if (el) el.click();
+        }
+      });
+      items.push({
+        label: "打字机模式",
+        hint: "居中聚焦",
+        icon: "#i-typewriter",
+        checked: document.body.classList.contains("typewriter-on"),
+        act: function () {
+          var el = $("#btnTypewriter") || $("#stTypewriter");
+          if (el) el.click();
+        }
+      });
+      items.push(item("#btnFocus", "专注模式", "F9", "#i-focus"));
       items = items.filter(Boolean);
       if (!items.length) return;
       window.openMenu(items, { anchor: btn, placement: "up" });

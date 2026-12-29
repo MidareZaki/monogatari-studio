@@ -780,16 +780,30 @@
     var curWorkId = "";
     var saveTimer = 0;
 
-    /* 打字机模式开关 */
-    var btnTw = $("#stTypewriter");
+    /* 打字机模式开关（状态栏 + 工具栏按钮同步） */
+    var btnTwStatus = $("#stTypewriter");
+    var btnTwTool = $("#btnTypewriter");
     var TW_KEY = "ws.typewriter";
-    function syncTw(on) {
-      document.body.classList.toggle("typewriter-on", !!on);
-      if (btnTw) btnTw.classList.toggle("on", !!on);
-      try { localStorage.setItem(TW_KEY, on ? "1" : "0"); } catch (e) {}
+    function syncTw(on, interactive) {
+      var active = !!on;
+      document.body.classList.toggle("typewriter-on", active);
+      [btnTwStatus, btnTwTool].forEach(function (b) {
+        if (!b) return;
+        b.classList.toggle("on", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      try { localStorage.setItem(TW_KEY, active ? "1" : "0"); } catch (e) {}
+      if (active && typeof window.centerTypewriterActive === "function") {
+        window.centerTypewriterActive(!!interactive);
+      }
+      if (interactive && typeof window.showTip === "function") {
+        window.showTip(active ? "打字机模式已开启：光标居中 · 当前行聚焦" : "已关闭打字机模式");
+      }
     }
-    try { if (localStorage.getItem(TW_KEY) === "1") syncTw(true); } catch (e) {}
-    if (btnTw) btnTw.addEventListener("click", function () { syncTw(!document.body.classList.contains("typewriter-on")); });
+    try { if (localStorage.getItem(TW_KEY) === "1") syncTw(true, false); } catch (e) {}
+    [btnTwStatus, btnTwTool].forEach(function (b) {
+      if (b) b.addEventListener("click", function () { syncTw(!document.body.classList.contains("typewriter-on"), true); });
+    });
 
     /* 幽灵半透明开关 */
     var btnGhost = $("#ofBtnGhost");
@@ -936,19 +950,32 @@
       }, 450);
     }
 
+    var hideTimer = 0;
     function setOpen(on) {
-      box.hidden = !on;
-      if (btnStatus) btnStatus.classList.toggle("on", on);
-      if (btnTool) btnTool.classList.toggle("on", on);
-      if (on) {
+      clearTimeout(hideTimer);
+      var active = !!on;
+      [btnStatus, btnTool].forEach(function (b) {
+        if (!b) return;
+        b.classList.toggle("on", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      if (active) {
+        box.hidden = false;
         placeDefault();
         refreshOutline();
+        void box.offsetWidth;
+        box.classList.add("is-open");
+      } else {
+        box.classList.remove("is-open");
+        hideTimer = setTimeout(function () {
+          if (!box.classList.contains("is-open")) box.hidden = true;
+        }, 210);
       }
     }
-    window.toggleOutlineFloat = function () { setOpen(box.hidden); };
+    window.toggleOutlineFloat = function () { setOpen(!box.classList.contains("is-open")); };
 
-    if (btnStatus) btnStatus.addEventListener("click", function () { setOpen(box.hidden); });
-    if (btnTool) btnTool.addEventListener("click", function () { setOpen(box.hidden); });
+    if (btnStatus) btnStatus.addEventListener("click", function () { setOpen(!box.classList.contains("is-open")); });
+    if (btnTool) btnTool.addEventListener("click", function () { setOpen(!box.classList.contains("is-open")); });
     if ($("#ofBtnClose")) $("#ofBtnClose").addEventListener("click", function () { setOpen(false); });
     if ($("#ofBtnMini")) $("#ofBtnMini").addEventListener("click", function () { box.classList.toggle("mini"); });
     if ($("#ofBtnRefresh")) $("#ofBtnRefresh").addEventListener("click", refreshOutline);

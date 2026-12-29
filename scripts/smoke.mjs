@@ -121,11 +121,32 @@ try {
   const foreToggled = await waitUntil(async () => (await page.locator("#ofList .js-of-fore").first().textContent()) === "已回收", 2000);
   await page.keyboard.press("Alt+o");
   const altOClosed = await waitUntil(async () => !(await page.locator("#outlineFloat").isVisible()), 2000);
-  await page.locator("#stTypewriter").click();
-  const twOn = await page.evaluate(() => document.body.classList.contains("typewriter-on"));
-  await page.locator("#stTypewriter").click();
-  ok("大纲小窗：工具栏按钮、Alt+O、幽灵模式、新建节点与伏笔切换及打字机模式可用",
-    btnOutlineVis && altOOpen && ofGhost && nodeAdded && nodeExpanded && foreToggled && altOClosed && twOn);
+  await page.locator("#btnTypewriter").click();
+  const twOn = await page.evaluate(() => document.body.classList.contains("typewriter-on") && document.querySelector("#btnTypewriter").classList.contains("on") && document.querySelector("#stTypewriter").classList.contains("on"));
+  /* 验证打字机模式真正生效：写入多行后底部留白可滚动居中，且非当前行变暗 */
+  await page.locator("#dailyEditor .cm-content").click();
+  await page.keyboard.type("\n" + Array.from({ length: 28 }, (_, i) => "第" + (i + 1) + "行测试内容").join("\n"));
+  await page.waitForTimeout(120);
+  const twEffective = await page.evaluate(() => {
+    const wrap = document.querySelector("#view-daily .editorwrap");
+    const lines = Array.from(document.querySelectorAll("#dailyEditor .cm-line"));
+    const nonActive = lines.find((l) => !l.classList.contains("cm-activeLine"));
+    const op = nonActive ? parseFloat(getComputedStyle(nonActive).opacity) : 1;
+    return !!(wrap && wrap.scrollTop > 0 && op < 0.6);
+  });
+  /* 验证「更多」菜单里的图标与大纲/打字机入口 */
+  await page.locator("#btnMoreTools").click();
+  const moreMenuOk = await waitUntil(async () => await page.evaluate(() => {
+    const m = document.querySelector(".ctxmenu.open");
+    if (!m) return false;
+    const icos = m.querySelectorAll(".ctx-ico").length;
+    const txt = m.textContent || "";
+    return icos >= 5 && txt.includes("大纲速览小窗") && txt.includes("打字机模式");
+  }), 2000);
+  await page.keyboard.press("Escape");
+  await page.locator("#btnTypewriter").click();
+  ok("大纲小窗与打字机：工具栏按钮、更多菜单图标、Alt+O、幽灵模式、节点/伏笔及打字机居中聚焦生效",
+    btnOutlineVis && altOOpen && ofGhost && nodeAdded && nodeExpanded && foreToggled && altOClosed && twOn && twEffective && moreMenuOk);
 
   /* 阅读：导入的书能打开 */
   await page.locator('.navitem[data-mode="read"]').click();

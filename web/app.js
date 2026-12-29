@@ -807,16 +807,30 @@
     var curWorkId = "";
     var saveTimer = 0;
 
-    /* 打字机模式开关 */
-    var btnTw = $("#stTypewriter");
+    /* 打字机模式开关（状态栏 + 工具栏按钮同步） */
+    var btnTwStatus = $("#stTypewriter");
+    var btnTwTool = $("#btnTypewriter");
     var TW_KEY = "ws.typewriter";
-    function syncTw(on) {
-      document.body.classList.toggle("typewriter-on", !!on);
-      if (btnTw) btnTw.classList.toggle("on", !!on);
-      try { localStorage.setItem(TW_KEY, on ? "1" : "0"); } catch (e) {}
+    function syncTw(on, interactive) {
+      var active = !!on;
+      document.body.classList.toggle("typewriter-on", active);
+      [btnTwStatus, btnTwTool].forEach(function (b) {
+        if (!b) return;
+        b.classList.toggle("on", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      try { localStorage.setItem(TW_KEY, active ? "1" : "0"); } catch (e) {}
+      if (active && typeof window.centerTypewriterActive === "function") {
+        window.centerTypewriterActive(!!interactive);
+      }
+      if (interactive && typeof window.showTip === "function") {
+        window.showTip(active ? "打字机模式已开启：光标居中 · 当前行聚焦" : "已关闭打字机模式");
+      }
     }
-    try { if (localStorage.getItem(TW_KEY) === "1") syncTw(true); } catch (e) {}
-    if (btnTw) btnTw.addEventListener("click", function () { syncTw(!document.body.classList.contains("typewriter-on")); });
+    try { if (localStorage.getItem(TW_KEY) === "1") syncTw(true, false); } catch (e) {}
+    [btnTwStatus, btnTwTool].forEach(function (b) {
+      if (b) b.addEventListener("click", function () { syncTw(!document.body.classList.contains("typewriter-on"), true); });
+    });
 
     /* 幽灵半透明开关 */
     var btnGhost = $("#ofBtnGhost");
@@ -963,19 +977,32 @@
       }, 450);
     }
 
+    var hideTimer = 0;
     function setOpen(on) {
-      box.hidden = !on;
-      if (btnStatus) btnStatus.classList.toggle("on", on);
-      if (btnTool) btnTool.classList.toggle("on", on);
-      if (on) {
+      clearTimeout(hideTimer);
+      var active = !!on;
+      [btnStatus, btnTool].forEach(function (b) {
+        if (!b) return;
+        b.classList.toggle("on", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      if (active) {
+        box.hidden = false;
         placeDefault();
         refreshOutline();
+        void box.offsetWidth;
+        box.classList.add("is-open");
+      } else {
+        box.classList.remove("is-open");
+        hideTimer = setTimeout(function () {
+          if (!box.classList.contains("is-open")) box.hidden = true;
+        }, 210);
       }
     }
-    window.toggleOutlineFloat = function () { setOpen(box.hidden); };
+    window.toggleOutlineFloat = function () { setOpen(!box.classList.contains("is-open")); };
 
-    if (btnStatus) btnStatus.addEventListener("click", function () { setOpen(box.hidden); });
-    if (btnTool) btnTool.addEventListener("click", function () { setOpen(box.hidden); });
+    if (btnStatus) btnStatus.addEventListener("click", function () { setOpen(!box.classList.contains("is-open")); });
+    if (btnTool) btnTool.addEventListener("click", function () { setOpen(!box.classList.contains("is-open")); });
     if ($("#ofBtnClose")) $("#ofBtnClose").addEventListener("click", function () { setOpen(false); });
     if ($("#ofBtnMini")) $("#ofBtnMini").addEventListener("click", function () { box.classList.toggle("mini"); });
     if ($("#ofBtnRefresh")) $("#ofBtnRefresh").addEventListener("click", refreshOutline);
@@ -9043,25 +9070,37 @@
             syncStyleToolbarActive(u.state);
           }
           if ((u.selectionSet || u.docChanged) && document.body.classList.contains("typewriter-on")) {
-            requestAnimationFrame(function () {
-              try {
-                var head = u.state.selection.main.head;
-                var coords = u.view.coordsAtPos(head);
-                if (!coords) return;
-                var scroller = u.view.dom && u.view.dom.closest(".editorwrap, .serial-editwrap") || u.view.scrollDOM;
-                if (!scroller) return;
-                var sr = scroller.getBoundingClientRect();
-                var targetTop = sr.top + sr.height * 0.42;
-                var delta = coords.top - targetTop;
-                if (Math.abs(delta) > 18) scroller.scrollTop += delta;
-              } catch (_e) {}
-            });
+            centerTypewriterView(u.view);
           }
         })
       ].concat(textStyleExt(), dividerDecoExt()),
       parent: host
     });
   }
+
+  function centerTypewriterView(view, focusFirst) {
+    if (!view) return;
+    if (focusFirst && typeof view.focus === "function") {
+      try { view.focus(); } catch (_e) {}
+    }
+    requestAnimationFrame(function () {
+      try {
+        var head = view.state.selection.main.head;
+        var coords = view.coordsAtPos(head);
+        if (!coords) return;
+        var scroller = (view.dom && view.dom.closest(".editorwrap")) || view.scrollDOM;
+        if (!scroller) return;
+        var sr = scroller.getBoundingClientRect();
+        var targetTop = sr.top + sr.height * 0.42;
+        var delta = coords.top - targetTop;
+        if (Math.abs(delta) > 4) scroller.scrollTop += delta;
+      } catch (_e) {}
+    });
+  }
+  window.centerTypewriterActive = function (focusFirst) {
+    var serial = document.body.dataset.mode === "serial" || document.body.classList.contains("writing-serial");
+    centerTypewriterView(serial ? cmSerial : cmDaily, focusFirst);
+  };
 
   var DAILY_TEXT = [
     "物语工坊",
@@ -10154,10 +10193,10 @@
   (function initMoreTools() {
     var btn = $("#btnMoreTools");
     if (!btn) return;
-    function item(sel, label, hint) {
+    function item(sel, label, hint, icon) {
       var el = $(sel);
       if (!el) return null;
-      return { label: label, hint: hint || "", act: function () { el.click(); } };
+      return { label: label, hint: hint || "", icon: icon || "", act: function () { el.click(); } };
     }
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -10165,24 +10204,43 @@
       var serial = document.body.classList.contains("writing-serial");
       var items = [];
       if (serial) {
-        items.push(item("#btnStyleFont", "更换选中文字的字体"));
+        items.push(item("#btnStyleFont", "更换选中文字的字体", "", "#i-type"));
         items.push(item("#btnStyleIndent",
           ($("#btnStyleIndent") && $("#btnStyleIndent").classList.contains("on"))
-            ? "取消首行缩进两格" : "首行缩进两格"));
-        items.push(item("#btnStyleClear", "清除选中文字的样式"));
+            ? "取消首行缩进两格" : "首行缩进两格", "", "#i-indent"));
+        items.push(item("#btnStyleClear", "清除选中文字的样式", "", "#i-clearfmt"));
         items.push({ sep: true });
       }
-      items.push(item("#btnTypoCheck", "错别字与标点检查"));
-      items.push(item("#btnFormatDoc", "一键排版", "Ctrl+Shift+L"));
-      if (serial) items.push(item("#btnInsertQuote", "插入「」", "Ctrl+Shift+["));
+      items.push(item("#btnTypoCheck", "错别字与标点检查", "", "#i-spell"));
+      items.push(item("#btnFormatDoc", "一键排版", "Ctrl+Shift+L", "#i-format"));
+      if (serial) items.push(item("#btnInsertQuote", "插入「」", "Ctrl+Shift+[", "#i-quote"));
       items.push({ sep: true });
-      items.push(item("#btnQuickRef", "资料速查"));
-      items.push(item("#btnIdeas", "灵感卡片"));
+      items.push(item("#btnQuickRef", "资料速查", "", "#i-quickref"));
+      items.push(item("#btnIdeas", "灵感卡片", "", "#i-idea"));
       items.push({ sep: true });
-      items.push(item("#btnFontCycle", "切换正文字号"));
-      if (!serial) items.push(item("#btnHistory", "历史版本"));
-      items.push(item("#stOutline", "大纲速览小窗", "Alt+O"));
-      items.push(item("#btnFocus", "专注模式", "F9"));
+      items.push(item("#btnFontCycle", "切换正文字号", "", "#i-fontsize"));
+      if (!serial) items.push(item("#btnHistory", "历史版本", "", "#i-list"));
+      items.push({
+        label: "大纲速览小窗",
+        hint: "Alt+O",
+        icon: "#i-outline-win",
+        checked: !!($("#outlineFloat") && $("#outlineFloat").classList.contains("is-open")),
+        act: function () {
+          var el = $("#btnOutlineFloat") || $("#stOutline");
+          if (el) el.click();
+        }
+      });
+      items.push({
+        label: "打字机模式",
+        hint: "居中聚焦",
+        icon: "#i-typewriter",
+        checked: document.body.classList.contains("typewriter-on"),
+        act: function () {
+          var el = $("#btnTypewriter") || $("#stTypewriter");
+          if (el) el.click();
+        }
+      });
+      items.push(item("#btnFocus", "专注模式", "F9", "#i-focus"));
       items = items.filter(Boolean);
       if (!items.length) return;
       window.openMenu(items, { anchor: btn, placement: "up" });
